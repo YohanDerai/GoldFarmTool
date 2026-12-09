@@ -262,9 +262,30 @@ function ns.L(text) return ns.Lang() == "en" and EN[text] or text end
 -- Texte fixe confié au thème, qui le traduit : K"texte" le laisse en français.
 function ns.K(text) return text end
 
+-- Nom d'un donjon ou d'une zone (anglais ou français, tel que le jeu l'a donné) dans la langue de l'addon.
+local mapIndex
+function ns.MapName(name)
+  if not mapIndex then
+    if type(ns.MAP_NAMES) ~= "table" then return nil end
+    mapIndex = {}
+    for _, list in ipairs({ ns.ZONE_NAMES or {}, ns.MAP_NAMES }) do
+      for _, pair in pairs(list) do mapIndex[pair[1]], mapIndex[pair[2]] = pair, pair end
+    end
+  end
+  local pair = mapIndex[name]
+  if not pair then -- « Gangrebois (Felwood) » : le jeu donne parfois les deux noms
+    local a, b = name:match("^(.-) %((.-)%)$")
+    pair = a and mapIndex[a]
+    if not (pair and (b == pair[1] or b == pair[2])) then pair = nil end
+  end
+  return pair and pair[ns.Lang() == "fr" and 2 or 1]
+end
+
 -- Nom de zone enregistré (toujours en français pour l'aile) : « Pic Rochenoire - inférieur ».
 function ns.ZoneText(name)
   if type(name) ~= "string" then return name end
   local base, wing = name:match("^(.+) %- (.-)$")
-  return wing and EN[wing] and base .. " - " .. ns.L(wing) or ns.L(name)
+  if not (wing and EN[wing]) then base, wing = name, nil end
+  local text = ns.MapName(base) or ns.L(base)
+  return wing and text .. " - " .. ns.L(wing) or text
 end

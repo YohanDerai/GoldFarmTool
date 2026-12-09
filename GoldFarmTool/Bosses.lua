@@ -56,6 +56,12 @@ function B.Name(b)
   return loc == "frFR" and b.fr or names[b.npcs[1] or b[1]] or b[1]
 end
 
+-- Nom affiché, dans la langue de l'addon (le ciblage garde B.Name, le nom exact du jeu).
+function B.Label(b)
+  if ns.Lang() == "fr" then return b.fr or B.Name(b) end
+  return b[1]
+end
+
 local function ask(npc)
   local info = _G.C_TooltipInfo
   local data = ns.Call(info and info.GetHyperlink, ("unit:Creature-0-0-0-0-%d-0000000000"):format(npc))

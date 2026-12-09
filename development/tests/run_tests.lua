@@ -1104,6 +1104,32 @@ local ZF = { name = "Zul'Farrak", map = 209 }
 local function go(inst) W.inst = inst; fire("PLAYER_ENTERING_WORLD") end
 local function bossKill(id, name) fire("ENCOUNTER_END", id, name, 1, 5, 1); fire("BOSS_KILL", id, name) end
 
+test("donjon en anglais sur un client français : nom, portraits, loots, liste et historique en anglais", function()
+  local ns = dungeonSetup({ db = { lang = "en" } })
+  local S, D, UI = ns.Session, ns.Dungeon, ns.UI
+  UI.frame:SetSize(321, 347)
+  go({ name = "Mortemines", map = 36 }); fire("PLAYER_REGEN_DISABLED"); wait(60)
+  local first = D.List().bosses[1]
+  bossKill(first.id, D.BossName(first.boss)); UI.Layout(); UI.Refresh()
+  eq(UI.stats.place.text, "Deadmines")
+  local function french(list, where)
+    for _, f in ipairs(list) do
+      local t = type(f.text) == "string" and f.text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+      if t and t ~= "Français" then assert(not t:find("[\195]"), where .. " : " .. t) end
+    end
+  end
+  for _, c in ipairs(UI.cells) do if c.entry and c.scripts and c.scripts.OnEnter then c.scripts.OnEnter(c) end end
+  french(W.frames, "fenêtre"); french(W.tooltipLines or {}, "infobulle")
+  UI.ToggleBossLoot(first); french(W.frames, "loots")
+  UI.arrow.scripts.OnClick()
+  for _, r in ipairs(UI.dungeons.data) do if r.key == "TheDeadmines" then r.click() end end
+  for _, r in ipairs(UI.dungeons.data) do assert(not tostring(r.left):find("[\195]"), tostring(r.left)) end
+  french(W.frames, "liste des donjons")
+  go(nil); UI.DoReset(); UI.SetView("dungeon"); UI.Refresh(); french(W.frames, "historique")
+  eq(ns.char.history[1].zone, "Mortemines", "enregistré tel que le jeu le donne")
+  eq(ns.ZoneText(ns.char.history[1].zone), "Deadmines")
+end)
+
 test("donjon : entrée = onglet Donjon et farm en pause, chrono au premier combat, dehors il continue", function()
   local ns = dungeonSetup()
   local S, D, UI = ns.Session, ns.Dungeon, ns.UI
@@ -1725,12 +1751,31 @@ test("langue : tout est traduit, anglais hors client français, choix dans les o
   noAccent(W.frames); for _, x in ipairs({ ns.UI.cancelBtn, ns.UI.views.dungeon.label, ns.UI.lootCheck.label, ns.UI.gphCard.label, ns.UI.bossPane.rares }) do assert(ns.EN and x.text ~= "" and not x.text:find("[\128-\255]"), x.text) end
   eq(ns.UI.cancelBtn.text, "Cancel"); eq(ns.UI.views.dungeon.label.text, "Dungeon"); eq(ns.UI.startBtn.text, "Start")
   ns.UI.langBtns.fr.scripts.OnClick(); eq(ns.UI.cancelBtn.text, "Annuler"); ns.UI.langBtns.en.scripts.OnClick()
-  ns = boot({ db = ns.db, t = W.t }); eq(ns.Lang(), "en"); eq(ns.UI.startBtn.text, "Start"); eq(ns.ZoneText("Pic Rochenoire - inférieur"), "Pic Rochenoire - Lower")
+  ns = boot({ db = ns.db, t = W.t }); eq(ns.Lang(), "en"); eq(ns.UI.startBtn.text, "Start"); eq(ns.ZoneText("Pic Rochenoire - inférieur"), "Blackrock Spire - Lower")
   ns.Commands.Handle("help"); ns.Commands.Handle("stats"); ns.Commands.Handle("debug"); ns.Commands.Handle("large"); ns.UI.SetView("dungeon"); ns.UI.ToggleOptions()
   for _, m in ipairs(W.chat) do assert(not m:find("[\128-\255]"), m) end
   for _, f in ipairs(W.frames) do if type(f.text) == "string" and f.text ~= "Français" then assert(not f.text:find("\195"), f.text) end end
   eq(boot({ locale = "deDE" }).Lang(), "en"); eq(boot({ locale = "deDE", db = { lang = "fr" } }).Lang(), "fr")
   _G.ReloadUI = nil
+end)
+
+test("langue : donjons, ailes et boss suivent la langue de l'addon, le ciblage garde le nom du jeu", function()
+  local ns = boot()  -- client français
+  local D, n = ns.Dungeon, 0
+  ns.db.lang = "en"
+  for _, d in ipairs(ns.DUNGEONS) do
+    local name = ns.ZoneText(D.NameOf(d.key))
+    eq(name:find("[\128-\255]"), nil, name)
+    for _, b in ipairs(d.bosses) do
+      eq(D.BossLabel(b), b[1])
+      if b.fr then eq(D.BossName(b), b.fr, "ciblage"); n = n + 1 end
+    end
+  end
+  assert(n > 50, "noms français présents")
+  eq(ns.ZoneText("Mortemines"), "Deadmines"); eq(ns.ZoneText("Durotar"), "Durotar"); eq(ns.ZoneText("Vallée de Strangleronce"), "Stranglethorn Vale"); eq(ns.ZoneText("Gangrebois (Felwood)"), "Felwood"); eq(ns.ZoneText("Bois (Felwood)"), "Bois (Felwood)"); eq(ns.ZoneText("Gorge du Wumpus"), "Gorge du Wumpus")
+  ns.db.lang = "fr"
+  eq(ns.ZoneText("Deadmines"), "Mortemines"); eq(ns.ZoneText("Blackrock Spire - inférieur"), "Pic Rochenoire - inférieur")
+  for _, d in ipairs(ns.DUNGEONS) do for _, b in ipairs(d.bosses) do if b.fr then eq(D.BossLabel(b), b.fr) end end end
 end)
 
 test("thèmes : trois thèmes, changés en direct, gardés après un /reload", function()

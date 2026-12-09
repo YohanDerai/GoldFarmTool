@@ -2,6 +2,8 @@
 
 Auteur : Loktar. Ancien nom : GPH (les réglages et l'historique sont gardés).
 
+<p><img src="docs/screenshots/dungeon.png" width="300" alt="Donjon"> <img src="docs/screenshots/dungeon-list.png" width="200" alt="Liste des donjons"> <img src="docs/screenshots/theme-classic.png" width="300" alt="Thème Classique"></p>
+
 Petite fenêtre déplaçable qui mesure la rentabilité d'un farm :
 monstres tués, butin et sa valeur, chrono de run, or total et or par heure.
 **Autonome : aucun autre addon n'est nécessaire.**

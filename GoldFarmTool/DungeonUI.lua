@@ -64,11 +64,11 @@ local function showTooltip(anchor, e)
   local T = _G.GameTooltip
   if not T or not e or not UI.bossPane:IsVisible() then return end
   T:SetOwner(anchor, "ANCHOR_RIGHT")
-  T:SetText((ns.Dungeon.BossName(e.boss)))
+  T:SetText((ns.Dungeon.BossLabel(e.boss)))
   if e.rare then T:AddLine(L"Boss rare", RING.rare[1], RING.rare[2], RING.rare[3]) end
   for _, o in ipairs(UI.List().rares) do
     for _, name in ipairs(ns.Bosses.Mates(e)) do
-      if o.boss[1] == name then T:AddLine(L"Jamais en même temps que : " .. ns.Dungeon.BossName(o.boss), 0.76, 0.79, 0.85) end
+      if o.boss[1] == name then T:AddLine(L"Jamais en même temps que : " .. ns.Dungeon.BossLabel(o.boss), 0.76, 0.79, 0.85) end
     end
   end
   local k = ns.Dungeon.Killed(e.kill)
@@ -221,7 +221,7 @@ function UI.AfterFind(rares, hits)
   local D, names, last = ns.Dungeon, {}, nil
   for i, e in ipairs(rares) do
     if hits[i] then
-      names[#names + 1], last = ns.Dungeon.BossName(e.boss), e
+      names[#names + 1], last = ns.Dungeon.BossLabel(e.boss), e
       D.found[e.id] = true
     else
       D.found[e.id] = nil
@@ -236,7 +236,7 @@ end
 
 function UI.AfterTarget(e)
   if inCombat() then return end -- la macro a pu rendre l'ancienne cible : on ne sait pas
-  local name = ns.Dungeon.BossName(e.boss)
+  local name = ns.Dungeon.BossLabel(e.boss)
   if ns.Call("UnitExists", "target") then
     ns.Dungeon.found[e.id], UI.info = true, GREEN .. name .. L" : trouvé !|r"
     UI.infoAt = ns.now()
@@ -504,7 +504,7 @@ function UI.LayoutBosses()
       for _, t in ipairs({ c.ring, c.shade, c.shineTex }) do t:SetSize(size, size) end
       c.cross:SetSize(size * 0.8, size * 0.8)
       c.name:SetWidth(g[1] - 2)
-      c.name:SetText(g[4] and ns.Dungeon.BossName(e.boss) or "")
+      c.name:SetText(g[4] and ns.Dungeon.BossLabel(e.boss) or "")
       c.face:SetSize(size - 4, size - 4)
       if c.entry ~= e or not c.faceOK then c.entry, c.tries = e, 0; drawFace(c) end
       if visible then c:Show() else c:Hide() end -- jamais hors de la fenêtre
@@ -751,7 +751,7 @@ local function addLoot(rows, boss, indent)
     local ah = ns.Prices.AHUnit(entry)
     rows[#rows + 1] = { icon = T.ItemIcon(id), h = 24, id = id, link = entry.link, indent = indent,
       left = (got[id] and GREEN .. L"reçu|r " or "") .. T.ItemName(entry, L"Objet " .. id),
-      right = ah and MUTED .. "HV|r " .. M(ah) or (entry.vendor or 0) > 0 and MUTED .. "PNJ|r " .. M(entry.vendor) or MUTED .. "-|r" }
+      right = ah and MUTED .. L"HV" .. "|r " .. M(ah) or (entry.vendor or 0) > 0 and MUTED .. L"PNJ" .. "|r " .. M(entry.vendor) or MUTED .. "-|r" }
   end
   return rows
 end
@@ -759,7 +759,7 @@ end
 function UI.DrawBossLoot()
   local f, e = UI.lootFrame, UI.lootEntry
   if not f or not e or not f:IsShown() then return end
-  f.title:SetText((ns.Dungeon.BossName(e.boss)))
+  f.title:SetText((ns.Dungeon.BossLabel(e.boss)))
   local rows = addLoot({}, e.boss)
   -- La fenêtre s'adapte au nombre d'objets
   local h = math.min(LOOT_MAX, 44 + math.max(1, #rows) * 24)
@@ -840,7 +840,7 @@ function UI.DungeonRows()
       for _, group in ipairs({ list.rares, list.bosses }) do
         for _, e in ipairs(group) do
           local shown = f.boss == e
-          rows[#rows + 1] = { key = e, h = 28, indent = 10, disc = rowFace(e), left = D.BossName(e.boss), color = shown and T.violet,
+          rows[#rows + 1] = { key = e, h = 28, indent = 10, disc = rowFace(e), left = D.BossLabel(e.boss), color = shown and T.violet,
             right = e.rare and L"|cff5cadffrare|r" or "",
             click = function() f.boss = not shown and e or nil; UI.DrawDungeons(e) end }
           if shown then

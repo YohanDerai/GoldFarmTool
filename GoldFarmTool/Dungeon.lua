@@ -35,6 +35,7 @@ function D.Keys()
 end
 
 D.BossName = B.Name
+D.BossLabel = B.Label
 
 local function build(keys)
   local alliance = ns.Call("UnitFactionGroup", "player") == "Alliance"
