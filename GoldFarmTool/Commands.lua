@@ -17,7 +17,7 @@ local HELP = {
   "/gft mini | normal | grand  - taille de la fenêtre (ou tirer ses bords à la souris)",
   "/gft recolte  - résumé par activité (pêche, plantes, filons, malles...)",
   "/gft options  - options (aussi : clic droit sur la fenêtre)",
-  "/gft theme moderne | classique | holo  - apparence   /gft tuto  - revoir le tutoriel",
+  "/gft theme moderne | classique | holo | classe | murloc  - apparence   /gft tuto  - revoir le tutoriel",
   "/gft fond <0-100> | noir | transparent  - opacité du fond",
   "/gft remous <minutes>  - minuteur des remous élémentaires sur la minicarte (0 = off)",
   "/gft butin  - affiche / cache la liste des objets ramassés",
@@ -107,7 +107,7 @@ function C.Handle(input)
   elseif cmd == "options" or cmd == "option" then
     ns.UI.ToggleOptions()
   elseif cmd == "theme" or cmd == "thème" then
-    local map = { moderne = "modern", modern = "modern", classique = "classic", classic = "classic", holo = "holo" }
+    local map = { moderne = "modern", modern = "modern", classique = "classic", classic = "classic", holo = "holo", classe = "class", class = "class", murloc = "murloc" }
     if map[arg] then ns.UI.SetTheme(map[arg]) end
     ns.Print(L"thème : " .. L(ns.UI.THEME_NAMES[db.theme]))
   elseif cmd == "tuto" or cmd == "tutorial" then

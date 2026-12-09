@@ -1778,10 +1778,10 @@ test("langue : donjons, ailes et boss suivent la langue de l'addon, le ciblage g
   for _, d in ipairs(ns.DUNGEONS) do for _, b in ipairs(d.bosses) do if b.fr then eq(D.BossLabel(b), b.fr) end end end
 end)
 
-test("thèmes : trois thèmes, changés en direct, gardés après un /reload", function()
+test("thèmes : cinq thèmes, changés en direct, gardés après un /reload", function()
   local ns = boot()
   local UI, T = ns.UI, ns.Theme
-  eq(T.key, "modern"); eq(#T.KEYS, 3)
+  eq(T.key, "modern"); eq(#T.KEYS, 5)
   for _, k in ipairs(T.KEYS) do
     for c, v in pairs(T.THEMES.modern) do assert(type(T.THEMES[k][c]) == "table" and #T.THEMES[k][c] == #v, k .. " " .. c) end
     for _, c in ipairs({ "text", "muted", "label", "gold", "violet", "green" }) do -- lisible sur fond sombre
@@ -1797,6 +1797,52 @@ test("thèmes : trois thèmes, changés en direct, gardés après un /reload", f
   ns = boot({ db = ns.db, t = W.t }); eq(ns.Theme.key, "holo"); eq(ns.UI.frame.holo.shown, true)
   ns.Commands.Handle("theme moderne"); eq(ns.db.theme, "modern"); eq(ns.UI.frame.holo.shown, false); ns.Commands.Handle("theme nimporte"); eq(ns.db.theme, "modern")
   eq(boot({ db = { theme = "inconnu" } }).Theme.key, "modern")
+end)
+
+test("thème couleur de classe : suit la classe du personnage joué, lisible même en bleu chaman", function()
+  local class = "DRUID"
+  _G.UnitClass = function(u) if u == "player" then return "Druide", class end end
+  _G.RAID_CLASS_COLORS = { DRUID = { r = 1, g = 0.49, b = 0.04 }, MAGE = { r = 0.25, g = 0.78, b = 0.92 }, SHAMAN = { r = 0, g = 0.44, b = 0.87 } }
+  _G.CLASS_ICON_TCOORDS = { DRUID = { 0.75, 1, 0, 0.25 }, MAGE = { 0.25, 0.5, 0, 0.25 }, SHAMAN = { 0.25, 0.5, 0.25, 0.5 } }
+  local ns = boot({ db = { theme = "class" } })
+  local UI, T = ns.UI, ns.Theme
+  eq(T.key, "class"); eq(T.gold[1], 1); eq(T.gold[2], 0.49, "orange druide"); eq(T.line[3], 0.04)
+  eq(UI.frame.classDeco.shown, true); eq(UI.frame.classDeco.crest.texture, "Interface\\TargetingFrame\\UI-Classes-Circles")
+  -- Un autre personnage : un mage. Même thème choisi (réglage du compte), couleur du mage.
+  class = "MAGE"
+  ns = boot({ db = ns.db, t = W.t }); T = ns.Theme
+  eq(ns.db.theme, "class"); eq(T.line[1], 0.25); eq(T.line[2], 0.78, "bleu mage")
+  class = "SHAMAN"
+  ns = boot({ db = ns.db, t = W.t }); T = ns.Theme
+  eq(T.line[3], 0.87, "liseré : la vraie couleur")
+  for _, c in ipairs({ "gold", "violet", "label" }) do
+    local v = T[c]; assert(0.3 * v[1] + 0.59 * v[2] + 0.11 * v[3] > 0.55, c .. " trop sombre en chaman")
+  end
+  -- Sans RAID_CLASS_COLORS : couleurs du jeu en secours
+  _G.RAID_CLASS_COLORS = nil; class = "PALADIN"
+  ns = boot({ db = ns.db, t = W.t }); eq(ns.Theme.line[1], 0.96); eq(ns.Theme.line[2], 0.55, "rose paladin")
+  ns.UI.SetTheme("modern"); eq(ns.UI.frame.classDeco.shown, false)
+  ns.Commands.Handle("theme classe"); eq(ns.db.theme, "class")
+  _G.UnitClass, _G.CLASS_ICON_TCOORDS = nil, nil
+  eq(boot({ db = { theme = "class" } }).Theme.key, "class", "classe inconnue : thème quand même")
+end)
+
+test("thème murloc : bulles, petit murloc qui danse au clic, rien sur les autres fenêtres", function()
+  local ns = boot({ db = { theme = "murloc" } })
+  local UI, T = ns.UI, ns.Theme
+  eq(T.key, "murloc")
+  local d = UI.frame.murlocDeco
+  eq(d.shown, true); eq(#d.bubbles, 7); eq(d.mascot.shown, true)
+  eq(d.mascot.model.kind, "PlayerModel")
+  UI.SetBgAlpha(0); eq(d.bubbles[1].shown, false, "fond transparent : pas de bulles"); eq(d.mascot.shown, true, "le murloc reste")
+  UI.SetBgAlpha(0.8); eq(d.bubbles[1].shown, true); eq(d.bubbles[1].anim.playing, true)
+  local anim
+  d.mascot.model.SetAnimation = function(_, a) anim = a end
+  d.mascot.scripts.OnClick(d.mascot); eq(anim, 69, "il danse")
+  W.afters[#W.afters](); eq(anim, 0, "puis se calme")
+  UI.ToggleOptions(); eq(UI.options.murlocDeco.mascot, nil, "un seul murloc")
+  ns.Commands.Handle("theme modern"); eq(d.shown, false); eq(d.mascot.shown, false); eq(d.bubbles[1].anim.playing, false)
+  ns.Commands.Handle("theme murloc"); eq(ns.db.theme, "murloc"); eq(d.mascot.shown, true)
 end)
 
 test("bienvenue : une seule fois, langue, thème, puis un bouton par page ; l'onglet d'avant revient", function()

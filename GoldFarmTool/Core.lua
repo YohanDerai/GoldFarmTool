@@ -25,7 +25,7 @@ ns.DEFAULTS = {
   bgAlpha = 0.75,        -- opacité du fond : 0 = transparent, 1 = noir
   portraitSize = 28,     -- portraits des boss (onglet Donjon), en pixels
   lang = nil,            -- fr | en ; nil = celle du jeu
-  theme = "modern",      -- modern | classic | holo
+  theme = "modern",      -- modern | classic | holo | class | murloc
   welcomed = false,      -- fenêtre de bienvenue déjà vue
   width = nil,           -- taille de la fenêtre (redimensionnable par les bords)
   height = nil,

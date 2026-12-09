@@ -8,16 +8,20 @@ local W, H = 430, 296
 local TEXT = {
   fr = { theme = "Choisissez votre thème", later = "Langue et thème se changent à tout moment dans les options.",
     next = "Suivant", back = "Retour", tour = "Tutoriel", skip = "Passer", done = "C'est parti !",
-    modern = "Moderne", classic = "Classique", holo = "Hologramme",
+    modern = "Moderne", classic = "Classique", holo = "Hologramme", class = "Classe", murloc = "Murloc",
     modernTip = "Épuré et discret. Parfait sur fond transparent.",
     classicTip = "L'interface d'origine : pierre, métal et boutons rouges.",
-    holoTip = "Un hologramme gnome : verre bleu nuit et néons." },
+    holoTip = "Un hologramme gnome : verre bleu nuit et néons.",
+    classTip = "Aux couleurs de votre classe : il suit le personnage que vous jouez.",
+    murlocTip = "Mrglglgl ! Fonds marins, bulles et un petit murloc qui danse." },
   en = { theme = "Choose your theme", later = "Language and theme can be changed at any time in the options.",
     next = "Next", back = "Back", tour = "Tutorial", skip = "Skip", done = "Let's go!",
-    modern = "Modern", classic = "Classic", holo = "Hologram",
+    modern = "Modern", classic = "Classic", holo = "Hologram", class = "Class color", murloc = "Murloc",
     modernTip = "Clean and discreet. Perfect on a transparent background.",
     classicTip = "The original interface: stone, metal and red buttons.",
-    holoTip = "A gnomish hologram: midnight blue glass and neon." },
+    holoTip = "A gnomish hologram: midnight blue glass and neon.",
+    classTip = "In your class colors: it follows the character you play.",
+    murlocTip = "Mrglglgl! Deep sea, bubbles and a little dancing murloc." },
 }
 
 -- view : onglet du haut à montrer. at : ce qu'on entoure (caché, par exemple fenêtre trop petite : toute la fenêtre).
@@ -128,26 +132,26 @@ end
 local function themeCard(parent, key, x)
   local th = T.THEMES[key]
   local c = _G.CreateFrame("Button", nil, parent)
-  c:SetSize(124, 122)
+  c:SetSize(78, 112)
   c:SetPoint("TOPLEFT", x, -66)
   c.box = T.Box(c, "OVERLAY", 2)
   local p = _G.CreateFrame("Frame", nil, c)
-  p:SetSize(94, 70)
-  p:SetPoint("TOP", 0, -16)
+  p:SetSize(68, 62)
+  p:SetPoint("TOP", 0, -10)
   p.bg = p:CreateTexture(nil, "BACKGROUND")
   p.bg:SetAllPoints(p)
   T.Decorate(p, 1, key)
-  local function text(size, color, str, y)
+  local function text(size, color, str, y, font)
     local fs = p:CreateFontString(nil, "OVERLAY", "GPHFontBold")
-    pcall(fs.SetFont, fs, T.FontFile(key), size, "")
+    pcall(fs.SetFont, fs, T.FontFile(key, nil, font), size, "")
     fs:SetTextColor(color[1], color[2], color[3])
-    fs:SetPoint("TOPLEFT", 8, y)
+    fs:SetPoint("TOPLEFT", 6, y)
     fs:SetText(str)
   end
-  text(15, th.text, "01:24:36", -7)
-  text(11, th.green, "42 / h", -26)
-  local b = T.Button(p, "Reset", 46, 17, key)
-  b:SetPoint("BOTTOMLEFT", 8, 7)
+  text(th.titles and 14 or 12, th.text, "01:24:36", -6, "GPHFontTimer")
+  text(10, th.green, "42 / h", -23)
+  local b = T.Button(p, "Reset", 40, 15, key)
+  b:SetPoint("BOTTOMLEFT", 6, 6)
   b:EnableMouse(false) -- le clic va à la carte
   c.name = T.Text(c, "Bold")
   c.name:SetPoint("BOTTOM", 0, 8)
@@ -202,7 +206,7 @@ local function create()
   look:SetAllPoints(f)
   f.lookTitle = wrapped(look, "Big", T.gold, -26, true)
   f.cards = {}
-  for i, k in ipairs(T.KEYS) do f.cards[k] = themeCard(look, k, 20 + (i - 1) * 133) end
+  for i, k in ipairs(T.KEYS) do f.cards[k] = themeCard(look, k, 15 + (i - 1) * 81) end
   f.lookTip = wrapped(look, "Body", nil, -200, true)
   f.lookLater = wrapped(look, "Tiny", T.muted, -224, true)
 

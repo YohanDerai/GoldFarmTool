@@ -195,13 +195,13 @@ end
 --------------------------------------------------------------------------------
 -- Panneau d'options (clic droit sur la fenêtre, bouton engrenage ou /gft options)
 --------------------------------------------------------------------------------
-UI.THEME_NAMES = { modern = K"Moderne", classic = K"Classique", holo = "Holo" }
+UI.THEME_NAMES = { modern = K"Moderne", classic = K"Classique", holo = "Holo", class = K"Classe", murloc = "Murloc" }
 
 function UI.CreateOptions()
   if UI.options then return UI.options end
   local o = _G.CreateFrame("Frame", "GPHOptions", _G.UIParent)
   UI.options = o
-  o:SetSize(230, 322)
+  o:SetSize(230, 348)
   o:SetFrameStrata("DIALOG")
   o:SetClampedToScreen(true)
   o:EnableMouse(true)
@@ -264,13 +264,14 @@ function UI.CreateOptions()
   T.Say(theme, K"Thème")
   UI.themeBtns = {}
   for i, k in ipairs(T.KEYS) do
-    local b = T.Button(o, UI.THEME_NAMES[k], 64, 20)
-    b:SetPoint("TOPLEFT", 14 + (i - 1) * 69, -248)
+    local row = i > 3 and 1 or 0 -- 3 boutons sur la première ligne, 2 plus larges sur la deuxième
+    local b = T.Button(o, UI.THEME_NAMES[k], row == 1 and 98 or 64, 20)
+    b:SetPoint("TOPLEFT", 14 + (i - 1 - row * 3) * (row == 1 and 104 or 69), -248 - row * 26)
     b:SetScript("OnClick", function() UI.SetTheme(k) end)
     UI.themeBtns[k] = b
   end
   UI.tutoBtn = T.Button(o, K"Revoir le tutoriel", 202, 22)
-  UI.tutoBtn:SetPoint("TOPLEFT", 14, -284)
+  UI.tutoBtn:SetPoint("TOPLEFT", 14, -310)
   UI.tutoBtn:SetScript("OnClick", function() o:Hide(); UI.StartTour() end)
 
   o:Hide()
@@ -355,6 +356,7 @@ function UI.Create()
   if UI.frame then return UI.frame end
   local f = _G.CreateFrame("Frame", "GPHFrame", _G.UIParent)
   UI.frame = f
+  f.isMain = true -- décor en plus (blason de classe, petit murloc)
   f:SetSize(ns.db.width or UI.PRESETS.normal[1], ns.db.height or UI.PRESETS.normal[2])
   f:SetFrameStrata("MEDIUM")
   f:SetClampedToScreen(true)

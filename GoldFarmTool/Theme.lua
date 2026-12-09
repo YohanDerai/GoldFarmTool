@@ -1,4 +1,4 @@
--- Theme.lua : l'apparence de GFT. Trois thèmes, polices, couleurs, et les briques de l'interface
+-- Theme.lua : l'apparence de GFT. Cinq thèmes, polices, couleurs, et les briques de l'interface
 -- (boutons plats, onglets soulignés, curseurs, listes en colonnes avec barre de défilement fine).
 local _, ns = ...
 local L = ns.L
@@ -9,7 +9,7 @@ local BUTTON, GLOW = "Interface\\Buttons\\UI-Panel-Button-Up", "Interface\\Butto
 
 -- Thèmes. Couleurs : rouge, vert, bleu de 0 à 1. gold = accent Farming, violet = accent Donjon, label = texte des boutons,
 -- line = traits et survols, dark = fond des boutons, bg = fond de la fenêtre, panel = fond des options.
-T.KEYS = { "modern", "classic", "holo" }
+T.KEYS = { "modern", "classic", "holo", "class", "murloc" }
 T.THEMES = {
   modern = { gold = { 1, 0.79, 0.30 }, violet = { 0.72, 0.60, 1 }, green = { 0.36, 0.89, 0.56 }, red = { 1, 0.42, 0.42 },
     text = { 0.95, 0.95, 0.97 }, muted = { 0.76, 0.79, 0.85 }, label = { 0.95, 0.95, 0.97 }, line = { 1, 1, 1 },
@@ -22,7 +22,56 @@ T.THEMES = {
   holo = { gold = { 0.25, 0.93, 1 }, violet = { 1, 0.45, 0.88 }, green = { 0.35, 1, 0.72 }, red = { 1, 0.38, 0.48 },
     text = { 0.88, 0.98, 1 }, muted = { 0.56, 0.80, 0.90 }, label = { 0.70, 0.96, 1 }, line = { 0.35, 0.90, 1 },
     dark = { 0.01, 0.10, 0.16 }, bg = { 0.005, 0.045, 0.09 }, panel = { 0.01, 0.06, 0.11 } },
+  -- Couleur de classe : rempli par classTheme() avec la couleur de la classe du personnage joué
+  class = {},
+  -- Murloc : fonds marins, vert murloc, nageoires orange, bulles et un petit murloc sur la fenêtre. Mrglglgl !
+  murloc = { gold = { 0.52, 0.96, 0.38 }, violet = { 1, 0.60, 0.28 }, green = { 0.38, 1, 0.78 }, red = { 1, 0.42, 0.36 },
+    text = { 0.90, 1, 0.94 }, muted = { 0.62, 0.86, 0.80 }, label = { 0.82, 1, 0.76 }, line = { 0.36, 0.95, 0.86 },
+    dark = { 0.02, 0.17, 0.16 }, bg = { 0.01, 0.07, 0.09 }, panel = { 0.015, 0.09, 0.10 }, titles = "Fonts\\SKURRI.TTF" },
 }
+
+-- Couleurs de classe de WoW Forever (table ChrClasses du jeu), si le jeu ne donne pas RAID_CLASS_COLORS.
+T.CLASS_COLORS = {
+  WARRIOR = { 0.78, 0.61, 0.43 }, PALADIN = { 0.96, 0.55, 0.73 }, HUNTER = { 0.67, 0.83, 0.45 }, ROGUE = { 1, 0.96, 0.41 },
+  PRIEST = { 1, 1, 1 }, SHAMAN = { 0, 0.44, 0.87 }, MAGE = { 0.25, 0.78, 0.92 }, WARLOCK = { 0.53, 0.53, 0.93 },
+  DRUID = { 1, 0.49, 0.04 },
+}
+
+-- Classe du personnage joué (WARRIOR, MAGE...) et sa couleur.
+function T.PlayerClass()
+  if not _G.UnitClass then return nil end
+  local ok, _, file = pcall(_G.UnitClass, "player")
+  return ok and type(file) == "string" and file or nil
+end
+
+function T.ClassColor(file)
+  file = file or T.PlayerClass()
+  local c = file and (_G.CUSTOM_CLASS_COLORS or _G.RAID_CLASS_COLORS or {})[file]
+  if type(c) == "table" and type(c.r) == "number" then return { c.r, c.g, c.b } end
+  return T.CLASS_COLORS[file] or T.THEMES.modern.gold
+end
+
+local function mix(c, d, t) return { c[1] + (d[1] - c[1]) * t, c[2] + (d[2] - c[2]) * t, c[3] + (d[3] - c[3]) * t } end
+local function light(c) return 0.3 * c[1] + 0.59 * c[2] + 0.11 * c[3] end
+-- Éclaircie jusqu'à être lisible sur fond sombre (bleu chaman, violet démoniste).
+local function readable(c, min)
+  local t = 0
+  while light(mix(c, { 1, 1, 1 }, t)) < min and t < 1 do t = t + 0.05 end
+  return mix(c, { 1, 1, 1 }, t)
+end
+
+-- Remplit le thème « classe » sur place (les aperçus gardent la même table).
+local function classTheme(c)
+  local th, base = T.THEMES.class, T.THEMES.modern
+  for k, v in pairs(base) do th[k] = v end
+  th.gold = readable(c, 0.56)
+  th.violet = th.gold -- Farming et Donjon : la même couleur, celle de la classe
+  th.label, th.line = readable(mix(c, { 1, 1, 1 }, 0.55), 0.75), c
+  th.dark = mix({ 0.07, 0.075, 0.09 }, c, 0.16)
+  th.bg, th.panel = mix({ 0, 0, 0 }, c, 0.07), mix({ 0.03, 0.035, 0.045 }, c, 0.09)
+  th.classFile = T.PlayerClass()
+end
+classTheme(T.ClassColor())
 T.key = "modern"
 for k in pairs(T.THEMES.modern) do T[k] = {} end -- mêmes tables pour tous les thèmes : seules les valeurs changent
 
@@ -33,6 +82,7 @@ end
 
 local function setColors(key)
   T.key = T.THEMES[key] and key or "modern"
+  if T.key == "class" then classTheme(T.ClassColor()) end -- le personnage a pu changer depuis le chargement
   for k, c in pairs(T.THEMES[T.key]) do if type(c) == "table" then for i = 1, 3 do T[k][i] = c[i] end end end
   T.MUTED, T.TEXT, T.GREEN, T.RED, T.GOLD = hex(T.muted), hex(T.text), hex(T.green), hex(T.red), hex(T.gold)
   T.SEP = T.MUTED .. " · |r"
@@ -49,8 +99,12 @@ local MEDIUM, BOLD = "Interface\\AddOns\\" .. ns.NAME .. "\\Fonts\\Inter-Medium.
 local FONTS = { GPHFontTiny = { MEDIUM, 10 }, GPHFontSmall = { MEDIUM, 11 }, GPHFontBody = { MEDIUM, 12 }, GPHFontBold = { BOLD, 11 },
   GPHFontTab = { BOLD, 12 }, GPHFontBig = { BOLD, 17 }, GPHFontTimer = { BOLD, 20 }, GPHFontClose = { MEDIUM, 18 } }
 
-function T.FontFile(key, file)
-  return T.THEMES[key].game and (_G.STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF") or file or BOLD
+-- titles : police des gros textes (chrono, titres) pour les thèmes qui en ont une.
+local TITLES = { GPHFontTimer = true, GPHFontBig = true }
+function T.FontFile(key, file, name)
+  local th = T.THEMES[key]
+  if th.game then return _G.STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF" end
+  return th.titles and TITLES[name] and th.titles or file or BOLD
 end
 
 -- outline : contour noir autour des lettres, quand il n'y a pas (ou peu) de fond derrière.
@@ -69,7 +123,7 @@ function T.ApplyFonts(outline)
     end
     f:SetTextColor(T.text[1], T.text[2], T.text[3])
     pcall(f.SetFont, f, "Fonts\\ARIALN.TTF", d[2] + 1, flags)
-    pcall(f.SetFont, f, T.FontFile(T.key, d[1]), d[2], flags)
+    pcall(f.SetFont, f, T.FontFile(T.key, d[1], name), d[2] + (T.THEMES[T.key].titles and TITLES[name] and 3 or 0), flags)
   end
 end
 T.ApplyFonts(false)
@@ -238,14 +292,166 @@ local function holoDecor(f, c)
   return h
 end
 
--- La ligne balaie toute la hauteur de la fenêtre.
+-- Couleur de classe : liseré et barre du haut à la couleur de la classe, blason de la classe dans le coin.
+local CLASS_ICONS = "Interface\\TargetingFrame\\UI-Classes-Circles"
+local function classDecor(f)
+  local d = _G.CreateFrame("Frame", nil, f)
+  d:SetAllPoints(f)
+  d.box = T.Box(d, "BORDER", 1)
+  d.bar = d:CreateTexture(nil, "BORDER")
+  d.bar:SetHeight(2)
+  d.bar:SetPoint("TOPLEFT", 0, 0)
+  d.bar:SetPoint("TOPRIGHT", 0, 0)
+  if f.isMain then
+    d.crest = d:CreateTexture(nil, "OVERLAY")
+    d.crest:SetSize(20, 20)
+    d.crest:SetPoint("CENTER", f, "TOPLEFT", -1, 1)
+    d.ring = T.Circle(d, "ARTWORK", 24)
+    d.ring:SetPoint("CENTER", d.crest, "CENTER", 0, 0)
+  end
+  return d
+end
+
+local function paintClass(f, th, a)
+  local d = f.classDeco
+  local c = th.line
+  T.PaintBox(d.box, c, a > 0 and 0.55 or 0)
+  d.bar:SetColorTexture(c[1], c[2], c[3], a > 0 and 0.9 or 0)
+  if d.crest then
+    local tc = th.classFile and _G.CLASS_ICON_TCOORDS and _G.CLASS_ICON_TCOORDS[th.classFile]
+    if tc then
+      d.crest:SetTexture(CLASS_ICONS)
+      d.crest:SetTexCoord(tc[1], tc[2], tc[3], tc[4])
+      d.ring:SetColorTexture(c[1], c[2], c[3], 1)
+      d.crest:Show(); d.ring:Show()
+    else
+      d.crest:Hide(); d.ring:Hide()
+    end
+  end
+end
+
+-- Murloc : lueur des fonds marins, bulles qui remontent, et un petit murloc debout sur la fenêtre.
+local MURLOC_DISPLAY, MURLOC_ICON = 15394, "Interface\\Icons\\INV_Misc_Head_Murloc_01" -- bébé murloc vert
+local BUBBLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+local BUBBLES = { { 0.08, 4, 7, 0 }, { 0.21, 6, 9, 2.5 }, { 0.37, 3, 6, 4 }, { 0.55, 5, 8, 1 }, { 0.68, 3, 7, 5.5 }, { 0.83, 7, 10, 3 }, { 0.93, 4, 6, 1.8 } }
+
+local function murlocDance(m)
+  if not m.model then return end
+  local dance = m.model.HasAnimation and m.model:HasAnimation(69) == false and 68 or 69 -- danse, sinon il applaudit
+  pcall(m.model.SetAnimation, m.model, dance)
+  if _G.C_Timer then _G.C_Timer.After(4, function() pcall(m.model.SetAnimation, m.model, 0) end) end
+end
+
+local function mascot(f)
+  local m = _G.CreateFrame("Button", nil, f)
+  m:SetSize(70, 70)
+  m:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -80, -19) -- les pieds sur le bord du haut (réglé en jeu)
+  m:SetHitRectInsets(0, 0, 0, 19) -- le bas du cadre, sur la fenêtre, laisse passer les clics vers les boutons
+  local ok, model = pcall(_G.CreateFrame, "PlayerModel", nil, m)
+  if ok and model and model.SetDisplayInfo then
+    model:SetAllPoints(m)
+    -- Cadrage réglé en jeu, refait quand le modèle a fini de charger (sinon le jeu recadre à sa façon).
+    local function pose()
+      pcall(model.SetPortraitZoom, model, 0)
+      pcall(model.SetCamDistanceScale, model, 0.75) -- plus près, la caméra entre dans le modèle
+      pcall(model.SetRotation, model, -0.35)
+      pcall(model.SetPosition, model, 0, 0, 0.2) -- les pieds sur le bord, pas cachés derrière
+    end
+    model:SetScript("OnModelLoaded", pose)
+    pcall(model.SetDisplayInfo, model, MURLOC_DISPLAY)
+    pose()
+    model:EnableMouse(false)
+    m.model = model
+  else
+    m.icon = T.Circle(m, "ARTWORK", 30)
+    m.icon:SetTexture(MURLOC_ICON)
+    m.icon:SetPoint("BOTTOM", 0, 4)
+  end
+  m:SetScript("OnEnter", function(self)
+    local tip = _G.GameTooltip
+    if not tip then return end
+    tip:SetOwner(self, "ANCHOR_TOP")
+    tip:AddLine("Mrrglglglgl !", T.gold[1], T.gold[2], T.gold[3])
+    tip:AddLine(L"Clic : le murloc danse", T.muted[1], T.muted[2], T.muted[3])
+    tip:Show()
+  end)
+  m:SetScript("OnLeave", T.HideTip)
+  m:SetScript("OnClick", murlocDance)
+  return m
+end
+
+local function murlocDecor(f)
+  local d = _G.CreateFrame("Frame", nil, f)
+  d:SetAllPoints(f)
+  d.sea = d:CreateTexture(nil, "BACKGROUND")
+  d.sea:SetPoint("BOTTOMLEFT", 0, 0)
+  d.sea:SetPoint("BOTTOMRIGHT", 0, 0)
+  d.sea:SetHeight(90)
+  d.bubbles = {}
+  for _, b in ipairs(BUBBLES) do
+    local t = d:CreateTexture(nil, "BACKGROUND")
+    t:SetSize(b[2], b[2])
+    t:SetTexture(BUBBLE) -- disque blanc aux bords doux (un masque coloré ne s'affiche pas)
+    t:SetVertexColor(0.75, 1, 0.95, 0.6)
+    t.at, t.delay = b[1], b[4]
+    t.anim = t:CreateAnimationGroup()
+    t.anim:SetLooping("REPEAT")
+    t.move = t.anim:CreateAnimation("Translation")
+    t.move:SetDuration(b[3])
+    local fade = t.anim:CreateAnimation("Alpha") -- s'efface en arrivant en haut
+    fade:SetFromAlpha(1)
+    fade:SetToAlpha(0)
+    fade:SetDuration(b[3] * 0.35)
+    if fade.SetStartDelay then fade:SetStartDelay(b[3] * 0.65) end
+    t:Hide()
+    d.bubbles[#d.bubbles + 1] = t
+  end
+  if f.isMain then d.mascot = mascot(f) end
+  return d
+end
+
+local function paintMurloc(f, th, a)
+  local d = f.murlocDeco
+  local c = th.line
+  d.sea:SetColorTexture(1, 1, 1, 1)
+  local ok = _G.CreateColor and pcall(d.sea.SetGradient, d.sea, "VERTICAL", _G.CreateColor(c[1], c[2], c[3], 0.16 * a), _G.CreateColor(c[1], c[2], c[3], 0))
+  if not ok and not pcall(d.sea.SetGradientAlpha, d.sea, "VERTICAL", c[1], c[2], c[3], 0.16 * a, c[1], c[2], c[3], 0) then
+    d.sea:SetColorTexture(c[1], c[2], c[3], 0.05 * a)
+  end
+  d.on = a >= 0.2
+  for _, t in ipairs(d.bubbles) do
+    if not d.on then
+      t.anim:Stop(); t:Hide()
+    elseif not t.anim:IsPlaying() and not t.waiting then
+      -- Départs décalés une seule fois ; ensuite chaque bulle remonte en boucle, sans attente.
+      local function go() t.waiting = nil; if d.on and d:IsShown() then t:Show(); t.anim:Play() end end
+      if t.delay > 0 and _G.C_Timer then t.waiting = true; _G.C_Timer.After(t.delay, go) else go() end
+    end
+  end
+end
+
+-- La ligne (holo) et les bulles (murloc) parcourent toute la hauteur de la fenêtre.
 function T.FitScan(f)
-  local h, height = f.holo, f:GetHeight()
-  if not h or type(height) ~= "number" or h.height == height then return end
-  h.height = height
-  h.anim:Stop()
-  h.move:SetOffset(0, 2 - height)
-  h.anim:Play()
+  local height = f:GetHeight()
+  if type(height) ~= "number" then return end
+  local h = f.holo
+  if h and h.height ~= height then
+    h.height = height
+    h.anim:Stop()
+    h.move:SetOffset(0, 2 - height)
+    h.anim:Play()
+  end
+  local d = f.murlocDeco
+  if d and d.height ~= height then
+    d.height = height
+    local width = f:GetWidth() or 200
+    for _, t in ipairs(d.bubbles) do
+      t:ClearAllPoints()
+      t:SetPoint("BOTTOMLEFT", math.floor(width * t.at), 2)
+      t.move:SetOffset(0, height - 10)
+      if t.anim:IsPlaying() then t.anim:Stop(); t.anim:Play() end
+    end
+  end
 end
 
 -- a : opacité du fond. panel : fond des petites fenêtres.
@@ -282,6 +488,21 @@ function T.Decorate(f, a, key, panel)
     f.holo.anim:Stop()
     f.holo:Hide()
   end
+  for k, d in pairs({ class = { "classDeco", classDecor, paintClass }, murloc = { "murlocDeco", murlocDecor, paintMurloc } }) do
+    if key == k then
+      f[d[1]] = f[d[1]] or d[2](f)
+      f[d[1]]:Show()
+      d[3](f, th, a)
+    elseif f[d[1]] then
+      f[d[1]]:Hide()
+      f[d[1]].on = false
+      for _, t in ipairs(f[d[1]].bubbles or {}) do t.anim:Stop(); t:Hide() end
+    end
+  end
+  if f.murlocDeco and f.murlocDeco.mascot then
+    if key == "murloc" then f.murlocDeco.mascot:Show() else f.murlocDeco.mascot:Hide() end
+  end
+  T.FitScan(f)
 end
 
 -- fn est rappelé à chaque changement de thème (textes de couleur gardés par les autres fichiers).
@@ -296,7 +517,13 @@ function T.SetTheme(key)
   for _, fn in ipairs(listeners) do fn() end
 end
 
-function T.Init() T.SetTheme(ns.db.theme) end
+function T.Init()
+  T.SetTheme(ns.db.theme)
+  -- Classe pas encore connue au chargement : repeint dès l'arrivée en jeu.
+  ns.On("PLAYER_ENTERING_WORLD", function()
+    if T.key == "class" and T.THEMES.class.classFile ~= T.PlayerClass() and ns.UI and ns.UI.SetTheme then ns.UI.SetTheme("class") end
+  end)
+end
 
 --------------------------------------------------------------------------------
 -- Curseur : titre à gauche, valeur à droite, trait et poignée plate dessous.
