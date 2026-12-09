@@ -3,7 +3,7 @@
 ## Notes: Gold per hour while farming and in dungeons: kills, loot value, auction prices, run times, rare bosses and resets.
 ## Notes-frFR: L'or gagné par heure en farm et en donjon : monstres, butin et sa valeur, prix de l'HV, temps des runs, boss rares et resets.
 ## Author: Loktar
-## Version: 1.0.0
+## Version: 1.1.0
 ## SavedVariables: GPHDB
 ## SavedVariablesPerCharacter: GPHCharDB
 ## X-License: GPL v2 (Data.lua : AtlasLoot Continued)

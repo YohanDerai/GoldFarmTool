@@ -1,3 +1,11 @@
+# 1.1.0
+
+- Gold goal: set a target in gold, see a progress bar and the estimated time left, in farming and in dungeons.
+- Grey items sold automatically at vendors, unless another addon already does it (hold Shift to skip).
+- Works with fast-loot, auto-open and fast-chest addons.
+- Three new themes: Faction (Horde or Alliance, with its emblem), Goblin (gold, coins and a treasure chest) and Scourge (rune circle, blood drops and skulls), plus Class color and Murloc.
+- Animated mascots: click the murloc, the goblin or the ghoul.
+
 # 1.0.0
 
 First public release.

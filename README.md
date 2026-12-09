@@ -10,9 +10,23 @@ monstres tués, butin et sa valeur, chrono de run, or total et or par heure.
 
 ## Installation
 
-Copier le dossier `GoldFarmTool` dans
-`C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\GoldFarmTool`, puis relancer WoW
-(`/reload` suffit quand aucun fichier n'a été ajouté).
+Le dossier des addons de WoW Forever est
+`C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns`.
+À la fin, il doit contenir `AddOns\GoldFarmTool\GoldFarmTool.toc` (pas de dossier en trop entre les deux).
+
+**Option 1 : depuis GitHub**
+
+1. Télécharger le zip : https://github.com/YohanDerai/GoldFarmTool/archive/refs/heads/main.zip
+2. L'ouvrir : il contient un dossier `GoldFarmTool-main`.
+3. Copier le dossier `GoldFarmTool` qui est **dedans** vers le dossier `AddOns` (le reste ne sert pas au jeu).
+
+**Option 2 : avec le zip de l'addon** (par exemple `GoldFarmTool-1.1.0.zip` reçu d'un ami)
+
+1. Clic droit sur le zip, « Extraire tout… », et choisir le dossier `AddOns` comme destination.
+2. C'est tout : le zip contient directement le dossier `GoldFarmTool`.
+
+Ensuite, relancer WoW (ou `/reload` s'il était ouvert) et vérifier que « Gold Farm Tool » est coché
+dans la liste des addons de l'écran des personnages. `/gft` ouvre la fenêtre.
 
 ## Utilisation
 
