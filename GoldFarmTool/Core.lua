@@ -12,6 +12,8 @@ ns.DEFAULTS = {
   autoScan = true,       -- relève les prix en ouvrant l'HV (sauf si Auctionator le fait déjà)
   autoStart = true,      -- le chrono démarre tout seul au premier kill / butin
   goalMinutes = 60,      -- durée d'un run : alerte quand elle est atteinte
+  goldGoal = 0,          -- objectif d'or d'une session (Farming ou Donjon), en pièces d'or (0 = off)
+  sellJunk = true,       -- vend les objets gris chez le marchand (sauf si un autre addon s'en charge)
   bagAlert = 2,          -- alerte quand il reste ce nombre de places libres (0 = off)
   poolMinutes = 70,      -- minuteur des remous élémentaires (0 = off)
   sound = true,
@@ -25,7 +27,7 @@ ns.DEFAULTS = {
   bgAlpha = 0.75,        -- opacité du fond : 0 = transparent, 1 = noir
   portraitSize = 28,     -- portraits des boss (onglet Donjon), en pixels
   lang = nil,            -- fr | en ; nil = celle du jeu
-  theme = "modern",      -- modern | classic | holo | class | murloc
+  theme = "modern",      -- modern | classic | holo | class | faction | murloc | goblin | scourge
   welcomed = false,      -- fenêtre de bienvenue déjà vue
   width = nil,           -- taille de la fenêtre (redimensionnable par les bords)
   height = nil,

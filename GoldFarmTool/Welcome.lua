@@ -3,25 +3,31 @@
 local _, ns = ...
 local UI, T = ns.UI, ns.Theme
 
-local W, H = 430, 296
+local W, H = 430, 340
 
 local TEXT = {
   fr = { theme = "Choisissez votre thème", later = "Langue et thème se changent à tout moment dans les options.",
     next = "Suivant", back = "Retour", tour = "Tutoriel", skip = "Passer", done = "C'est parti !",
-    modern = "Moderne", classic = "Classique", holo = "Hologramme", class = "Classe", murloc = "Murloc",
+    modern = "Moderne", classic = "Classique", holo = "Hologramme", class = "Classe", faction = "Faction", murloc = "Murloc", goblin = "Gobelin", scourge = "Fléau",
     modernTip = "Épuré et discret. Parfait sur fond transparent.",
     classicTip = "L'interface d'origine : pierre, métal et boutons rouges.",
     holoTip = "Un hologramme gnome : verre bleu nuit et néons.",
     classTip = "Aux couleurs de votre classe : il suit le personnage que vous jouez.",
-    murlocTip = "Mrglglgl ! Fonds marins, bulles et un petit murloc qui danse." },
+    murlocTip = "Mrglglgl ! Fonds marins, bulles et un petit murloc qui danse.",
+    factionTip = "Rouge et noir pour la Horde, bleu et or pour l'Alliance, avec le blason.",
+    goblinTip = "Le temps, c'est de l'argent ! Or, pièces qui tombent et un gobelin.",
+    scourgeTip = "Vert nécrotique, brume qui monte et une goule sur la fenêtre." },
   en = { theme = "Choose your theme", later = "Language and theme can be changed at any time in the options.",
     next = "Next", back = "Back", tour = "Tutorial", skip = "Skip", done = "Let's go!",
-    modern = "Modern", classic = "Classic", holo = "Hologram", class = "Class color", murloc = "Murloc",
+    modern = "Modern", classic = "Classic", holo = "Hologram", class = "Class color", faction = "Faction", murloc = "Murloc", goblin = "Goblin", scourge = "Scourge",
     modernTip = "Clean and discreet. Perfect on a transparent background.",
     classicTip = "The original interface: stone, metal and red buttons.",
     holoTip = "A gnomish hologram: midnight blue glass and neon.",
     classTip = "In your class colors: it follows the character you play.",
-    murlocTip = "Mrglglgl! Deep sea, bubbles and a little dancing murloc." },
+    murlocTip = "Mrglglgl! Deep sea, bubbles and a little dancing murloc.",
+    factionTip = "Red and black for the Horde, blue and gold for the Alliance, with the crest.",
+    goblinTip = "Time is money! Gold, falling coins and a goblin.",
+    scourgeTip = "Necrotic green, rising mist and a ghoul on the window." },
 }
 
 -- view : onglet du haut à montrer. at : ce qu'on entoure (caché, par exemple fenêtre trop petite : toute la fenêtre).
@@ -129,14 +135,14 @@ end
 -- Fenêtre
 --------------------------------------------------------------------------------
 -- Petit aperçu d'un thème, toujours dessiné avec ses propres couleurs.
-local function themeCard(parent, key, x)
+local function themeCard(parent, key, x, y)
   local th = T.THEMES[key]
   local c = _G.CreateFrame("Button", nil, parent)
-  c:SetSize(78, 112)
-  c:SetPoint("TOPLEFT", x, -66)
+  c:SetSize(96, 94)
+  c:SetPoint("TOPLEFT", x, y)
   c.box = T.Box(c, "OVERLAY", 2)
   local p = _G.CreateFrame("Frame", nil, c)
-  p:SetSize(68, 62)
+  p:SetSize(86, 56)
   p:SetPoint("TOP", 0, -10)
   p.bg = p:CreateTexture(nil, "BACKGROUND")
   p.bg:SetAllPoints(p)
@@ -154,7 +160,7 @@ local function themeCard(parent, key, x)
   b:SetPoint("BOTTOMLEFT", 6, 6)
   b:EnableMouse(false) -- le clic va à la carte
   c.name = T.Text(c, "Bold")
-  c.name:SetPoint("BOTTOM", 0, 8)
+  c.name:SetPoint("BOTTOM", 0, 7)
   c:SetScript("OnClick", function() UI.SetTheme(key) end)
   return c
 end
@@ -206,9 +212,12 @@ local function create()
   look:SetAllPoints(f)
   f.lookTitle = wrapped(look, "Big", T.gold, -26, true)
   f.cards = {}
-  for i, k in ipairs(T.KEYS) do f.cards[k] = themeCard(look, k, 15 + (i - 1) * 81) end
-  f.lookTip = wrapped(look, "Body", nil, -200, true)
-  f.lookLater = wrapped(look, "Tiny", T.muted, -224, true)
+  for i, k in ipairs(T.KEYS) do -- deux rangées de quatre
+    local col, row = (i - 1) % 4, math.floor((i - 1) / 4)
+    f.cards[k] = themeCard(look, k, 17 + col * 100, -58 - row * 98)
+  end
+  f.lookTip = wrapped(look, "Body", nil, -258, true)
+  f.lookLater = wrapped(look, "Tiny", T.muted, -280, true)
 
   -- Tutoriel : un bouton par page
   local tour = _G.CreateFrame("Frame", nil, f)

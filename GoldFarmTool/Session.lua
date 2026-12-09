@@ -44,6 +44,7 @@ function S.New()
     containers = {},    -- [nom de la malle] = { n = ouvertures, money =, loot = {} }
     zone = nil,
     goalAlerted = false,
+    targetAlerted = false, -- objectif d'or atteint (annoncé une fois)
     walletStart = ns.Call("GetMoney"),
   }
 end
@@ -271,6 +272,14 @@ function S.Stats()
   local goal = (ns.db.goalMinutes or 60) * 60
   st.goal = goal
   st.projection = st.gph and st.gph * goal / 3600 or nil
+  -- Objectif d'or : part atteinte, reste, et temps estimé au rythme actuel.
+  local target = (ns.db.goldGoal or 0) * 10000
+  if target > 0 then
+    st.target = target
+    st.targetDone = math.min(1, st.total / target)
+    st.targetLeft = math.max(0, target - st.total)
+    st.targetEta = st.targetLeft > 0 and st.gph and st.gph > 0 and st.targetLeft / st.gph * 3600 or nil
+  end
   local wallet = ns.Call("GetMoney")
   if wallet and s.walletStart then st.wallet = wallet - s.walletStart end
   return st

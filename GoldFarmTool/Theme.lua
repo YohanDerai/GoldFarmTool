@@ -1,4 +1,4 @@
--- Theme.lua : l'apparence de GFT. Cinq thèmes, polices, couleurs, et les briques de l'interface
+-- Theme.lua : l'apparence de GFT. Huit thèmes, polices, couleurs, et les briques de l'interface
 -- (boutons plats, onglets soulignés, curseurs, listes en colonnes avec barre de défilement fine).
 local _, ns = ...
 local L = ns.L
@@ -9,7 +9,7 @@ local BUTTON, GLOW = "Interface\\Buttons\\UI-Panel-Button-Up", "Interface\\Butto
 
 -- Thèmes. Couleurs : rouge, vert, bleu de 0 à 1. gold = accent Farming, violet = accent Donjon, label = texte des boutons,
 -- line = traits et survols, dark = fond des boutons, bg = fond de la fenêtre, panel = fond des options.
-T.KEYS = { "modern", "classic", "holo", "class", "murloc" }
+T.KEYS = { "modern", "classic", "holo", "class", "faction", "murloc", "goblin", "scourge" }
 T.THEMES = {
   modern = { gold = { 1, 0.79, 0.30 }, violet = { 0.72, 0.60, 1 }, green = { 0.36, 0.89, 0.56 }, red = { 1, 0.42, 0.42 },
     text = { 0.95, 0.95, 0.97 }, muted = { 0.76, 0.79, 0.85 }, label = { 0.95, 0.95, 0.97 }, line = { 1, 1, 1 },
@@ -28,6 +28,24 @@ T.THEMES = {
   murloc = { gold = { 0.52, 0.96, 0.38 }, violet = { 1, 0.60, 0.28 }, green = { 0.38, 1, 0.78 }, red = { 1, 0.42, 0.36 },
     text = { 0.90, 1, 0.94 }, muted = { 0.62, 0.86, 0.80 }, label = { 0.82, 1, 0.76 }, line = { 0.36, 0.95, 0.86 },
     dark = { 0.02, 0.17, 0.16 }, bg = { 0.01, 0.07, 0.09 }, panel = { 0.015, 0.09, 0.10 }, titles = "Fonts\\SKURRI.TTF" },
+  -- Faction : rempli par factionTheme(), rouge et noir pour la Horde, bleu et or pour l'Alliance, avec le blason
+  faction = {},
+  -- Gobelin : or, vert billet, pièces qui tombent et un gobelin qui compte ses sous. Le temps, c'est de l'argent !
+  goblin = { gold = { 1, 0.84, 0.22 }, violet = { 0.45, 0.92, 0.42 }, green = { 0.45, 0.95, 0.40 }, red = { 1, 0.40, 0.32 },
+    text = { 1, 0.97, 0.88 }, muted = { 0.82, 0.78, 0.60 }, label = { 1, 0.88, 0.45 }, line = { 0.95, 0.76, 0.20 },
+    dark = { 0.09, 0.10, 0.04 }, bg = { 0.03, 0.05, 0.02 }, panel = { 0.05, 0.07, 0.03 }, titles = "Fonts\\MORPHEUS.TTF" },
+  -- Fléau : vert nécrotique sur noir, brume qui monte et une goule sur la fenêtre
+  scourge = { gold = { 0.58, 1, 0.42 }, violet = { 0.70, 0.55, 1 }, green = { 0.45, 1, 0.62 }, red = { 1, 0.36, 0.36 },
+    text = { 0.88, 0.96, 0.88 }, muted = { 0.62, 0.75, 0.62 }, label = { 0.72, 1, 0.62 }, line = { 0.45, 0.95, 0.32 },
+    dark = { 0.04, 0.08, 0.04 }, bg = { 0.01, 0.025, 0.01 }, panel = { 0.02, 0.04, 0.02 }, titles = "Fonts\\MORPHEUS.TTF" },
+}
+
+-- Couleurs de faction : accent, accent Donjon, texte des boutons, traits, fonds.
+T.FACTIONS = {
+  Horde = { gold = { 0.93, 0.47, 0.38 }, violet = { 0.95, 0.64, 0.32 }, label = { 0.95, 0.80, 0.74 }, line = { 0.62, 0.13, 0.10 },
+    dark = { 0.12, 0.045, 0.04 }, bg = { 0.035, 0.005, 0.005 }, panel = { 0.06, 0.02, 0.02 } },
+  Alliance = { gold = { 1, 0.82, 0.25 }, violet = { 0.48, 0.70, 1 }, label = { 0.80, 0.88, 1 }, line = { 0.25, 0.50, 1 },
+    dark = { 0.05, 0.07, 0.15 }, bg = { 0, 0.01, 0.05 }, panel = { 0.02, 0.03, 0.08 } },
 }
 
 -- Couleurs de classe de WoW Forever (table ChrClasses du jeu), si le jeu ne donne pas RAID_CLASS_COLORS.
@@ -72,6 +90,22 @@ local function classTheme(c)
   th.classFile = T.PlayerClass()
 end
 classTheme(T.ClassColor())
+
+-- Faction du personnage joué : Horde, Alliance, ou nil (pas encore choisie).
+function T.PlayerFaction()
+  if not _G.UnitFactionGroup then return nil end
+  local ok, f = pcall(_G.UnitFactionGroup, "player")
+  return ok and T.FACTIONS[f] and f or nil
+end
+
+-- Remplit le thème « faction » sur place ; sans faction connue, il reprend le thème moderne.
+local function factionTheme(faction)
+  local th = T.THEMES.faction
+  for k, v in pairs(T.THEMES.modern) do th[k] = v end
+  for k, v in pairs(T.FACTIONS[faction] or {}) do th[k] = v end
+  th.faction = T.FACTIONS[faction] and faction or nil
+end
+factionTheme(T.PlayerFaction())
 T.key = "modern"
 for k in pairs(T.THEMES.modern) do T[k] = {} end -- mêmes tables pour tous les thèmes : seules les valeurs changent
 
@@ -82,7 +116,9 @@ end
 
 local function setColors(key)
   T.key = T.THEMES[key] and key or "modern"
-  if T.key == "class" then classTheme(T.ClassColor()) end -- le personnage a pu changer depuis le chargement
+  -- Le personnage a pu changer depuis le chargement
+  if T.key == "class" then classTheme(T.ClassColor()) end
+  if T.key == "faction" then factionTheme(T.PlayerFaction()) end
   for k, c in pairs(T.THEMES[T.key]) do if type(c) == "table" then for i = 1, 3 do T[k][i] = c[i] end end end
   T.MUTED, T.TEXT, T.GREEN, T.RED, T.GOLD = hex(T.muted), hex(T.text), hex(T.green), hex(T.red), hex(T.gold)
   T.SEP = T.MUTED .. " · |r"
@@ -292,9 +328,8 @@ local function holoDecor(f, c)
   return h
 end
 
--- Couleur de classe : liseré et barre du haut à la couleur de la classe, blason de la classe dans le coin.
-local CLASS_ICONS = "Interface\\TargetingFrame\\UI-Classes-Circles"
-local function classDecor(f)
+-- Blason (Classe, Faction) : liseré et barre du haut à la couleur du thème, blason dans le coin de la fenêtre.
+local function crestDecor(f)
   local d = _G.CreateFrame("Frame", nil, f)
   d:SetAllPoints(f)
   d.box = T.Box(d, "BORDER", 1)
@@ -303,102 +338,139 @@ local function classDecor(f)
   d.bar:SetPoint("TOPLEFT", 0, 0)
   d.bar:SetPoint("TOPRIGHT", 0, 0)
   if f.isMain then
-    d.crest = d:CreateTexture(nil, "OVERLAY")
-    d.crest:SetSize(20, 20)
-    d.crest:SetPoint("CENTER", f, "TOPLEFT", -1, 1)
     d.ring = T.Circle(d, "ARTWORK", 24)
+    d.crest = d:CreateTexture(nil, "OVERLAY")
+    d.crest:SetPoint("CENTER", f, "TOPLEFT", -1, 1)
     d.ring:SetPoint("CENTER", d.crest, "CENTER", 0, 0)
   end
   return d
 end
 
-local function paintClass(f, th, a)
-  local d = f.classDeco
+-- crest : texture, coordonnées, taille, anneau coloré autour ou non.
+local function paintCrest(d, th, a, crest)
   local c = th.line
   T.PaintBox(d.box, c, a > 0 and 0.55 or 0)
   d.bar:SetColorTexture(c[1], c[2], c[3], a > 0 and 0.9 or 0)
-  if d.crest then
-    local tc = th.classFile and _G.CLASS_ICON_TCOORDS and _G.CLASS_ICON_TCOORDS[th.classFile]
-    if tc then
-      d.crest:SetTexture(CLASS_ICONS)
-      d.crest:SetTexCoord(tc[1], tc[2], tc[3], tc[4])
-      d.ring:SetColorTexture(c[1], c[2], c[3], 1)
-      d.crest:Show(); d.ring:Show()
-    else
-      d.crest:Hide(); d.ring:Hide()
-    end
+  if not d.crest then return end
+  if crest then
+    d.crest:SetTexture(crest.file)
+    local tc = crest.coords
+    d.crest:SetTexCoord(tc[1], tc[2], tc[3], tc[4])
+    d.crest:SetSize(crest.size, crest.size)
+    d.ring:SetColorTexture(c[1], c[2], c[3], 1)
+    d.crest:Show()
+    if crest.ring then d.ring:Show() else d.ring:Hide() end
+  else
+    d.crest:Hide(); d.ring:Hide()
   end
 end
 
--- Murloc : lueur des fonds marins, bulles qui remontent, et un petit murloc debout sur la fenêtre.
-local MURLOC_DISPLAY, MURLOC_ICON = 15394, "Interface\\Icons\\INV_Misc_Head_Murloc_01" -- bébé murloc vert
-local BUBBLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
-local BUBBLES = { { 0.08, 4, 7, 0 }, { 0.21, 6, 9, 2.5 }, { 0.37, 3, 6, 4 }, { 0.55, 5, 8, 1 }, { 0.68, 3, 7, 5.5 }, { 0.83, 7, 10, 3 }, { 0.93, 4, 6, 1.8 } }
+local CLASS_ICONS = "Interface\\TargetingFrame\\UI-Classes-Circles"
+-- Grand blason de la faction dans le fond de la fenêtre, d'autant plus visible que le fond est opaque.
+local FACTION_LOGOS = { Horde = "Interface\\Timer\\Horde-Logo", Alliance = "Interface\\Timer\\Alliance-Logo" }
+local FACTION_CRESTS = { Horde = { 0.08, 0.58, 0.045, 0.545 }, Alliance = { 0.07, 0.58, 0.06, 0.57 } }
 
-local function murlocDance(m)
-  if not m.model then return end
-  local dance = m.model.HasAnimation and m.model:HasAnimation(69) == false and 68 or 69 -- danse, sinon il applaudit
-  pcall(m.model.SetAnimation, m.model, dance)
-  if _G.C_Timer then _G.C_Timer.After(4, function() pcall(m.model.SetAnimation, m.model, 0) end) end
+local function classCrest(th)
+  local tc = th.classFile and _G.CLASS_ICON_TCOORDS and _G.CLASS_ICON_TCOORDS[th.classFile]
+  return tc and { file = CLASS_ICONS, coords = { tc[1], tc[2], tc[3], tc[4] }, size = 20, ring = true }
 end
 
-local function mascot(f)
+local function factionCrest(th)
+  local tc = th.faction and FACTION_CRESTS[th.faction]
+  return tc and { file = "Interface\\TargetingFrame\\UI-PVP-" .. th.faction, coords = tc, size = 30 }
+end
+
+-- Scènes (Murloc, Gobelin, Fléau) : lueur, particules qui montent ou tombent, mascotte en 3D sur la fenêtre.
+local DOT = "Interface\\CharacterFrame\\TempPortraitAlphaMask" -- disque blanc aux bords doux
+-- { position (part de la largeur), taille, durée du trajet, départ décalé }
+local DRIFT = { { 0.08, 4, 7, 0 }, { 0.21, 6, 9, 2.5 }, { 0.37, 3, 6, 4 }, { 0.55, 5, 8, 1 }, { 0.68, 3, 7, 5.5 }, { 0.83, 7, 10, 3 }, { 0.93, 4, 6, 1.8 } }
+local COINS = { { 0.12, 9, 5, 0 }, { 0.3, 7, 6, 2.2 }, { 0.48, 10, 4.5, 3.6 }, { 0.66, 8, 5.5, 1.1 }, { 0.86, 9, 5, 4.4 } }
+local MISTS = { { 0.1, 10, 12, 0 }, { 0.3, 7, 14, 4 }, { 0.52, 12, 11, 2 }, { 0.72, 8, 13, 6 }, { 0.9, 10, 12, 3 } }
+
+-- display : modèle du jeu (CreatureDisplayInfo). cam, z, y : cadrage réglé en jeu. anims : la première que le modèle a.
+T.SCENES = {
+  murloc = { display = 15394, icon = "Interface\\Icons\\INV_Misc_Head_Murloc_01", cam = 0.75, z = 0.2, y = -19,
+    anims = { 69, 68 }, say = "Mrrglglglgl !", click = "Clic : le murloc danse",
+    dots = { file = DOT, color = { 0.75, 1, 0.95, 0.6 }, list = DRIFT, up = true }, glow = 0.16 },
+  goblin = { display = 1140, icon = "Interface\\Icons\\INV_Misc_Coin_01", cam = 0.75, z = 0.2, y = -19,
+    anims = { 68, 70, 69 }, say = "Le temps, c'est de l'argent, l'ami !", click = "Clic : le gobelin fait la fête",
+    dots = { file = "Interface\\MoneyFrame\\UI-GoldIcon", color = { 1, 1, 1, 0.85 }, list = COINS }, glow = 0.12, top = true },
+  scourge = { display = 137, icon = "Interface\\Icons\\Spell_Shadow_RaiseDead", cam = 1.15, z = 0.1, y = -19, size = 90,
+    anims = { 74, 68 }, say = "Pour le Fléau !", click = "Clic : la goule rugit",
+    dots = { file = DOT, color = { 0.55, 1, 0.45, 0.35 }, list = MISTS, up = true }, glow = 0.2 },
+}
+
+local function mascotPlay(m)
+  local model, sc = m.model, m.scene
+  if not model then return end
+  local anim = sc.anims[1]
+  if model.HasAnimation then
+    for _, a in ipairs(sc.anims) do if model:HasAnimation(a) ~= false then anim = a; break end end
+  end
+  pcall(model.SetAnimation, model, anim)
+  if _G.C_Timer then _G.C_Timer.After(4, function() pcall(model.SetAnimation, model, 0) end) end
+end
+
+local function mascot(f, sc)
   local m = _G.CreateFrame("Button", nil, f)
-  m:SetSize(70, 70)
-  m:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -80, -19) -- les pieds sur le bord du haut (réglé en jeu)
-  m:SetHitRectInsets(0, 0, 0, 19) -- le bas du cadre, sur la fenêtre, laisse passer les clics vers les boutons
+  m.scene = sc
+  m:SetSize(sc.size or 70, sc.size or 70)
+  m:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -80, sc.y) -- les pieds sur le bord du haut
+  m:SetHitRectInsets(0, 0, 0, -sc.y) -- le bas du cadre, sur la fenêtre, laisse passer les clics vers les boutons
   local ok, model = pcall(_G.CreateFrame, "PlayerModel", nil, m)
   if ok and model and model.SetDisplayInfo then
     model:SetAllPoints(m)
-    -- Cadrage réglé en jeu, refait quand le modèle a fini de charger (sinon le jeu recadre à sa façon).
+    -- Refait quand le modèle a fini de charger (sinon le jeu recadre à sa façon).
     local function pose()
       pcall(model.SetPortraitZoom, model, 0)
-      pcall(model.SetCamDistanceScale, model, 0.75) -- plus près, la caméra entre dans le modèle
+      pcall(model.SetCamDistanceScale, model, sc.cam)
       pcall(model.SetRotation, model, -0.35)
-      pcall(model.SetPosition, model, 0, 0, 0.2) -- les pieds sur le bord, pas cachés derrière
+      pcall(model.SetPosition, model, 0, 0, sc.z)
     end
     model:SetScript("OnModelLoaded", pose)
-    pcall(model.SetDisplayInfo, model, MURLOC_DISPLAY)
+    pcall(model.SetDisplayInfo, model, sc.display)
     pose()
     model:EnableMouse(false)
     m.model = model
   else
     m.icon = T.Circle(m, "ARTWORK", 30)
-    m.icon:SetTexture(MURLOC_ICON)
+    m.icon:SetTexture(sc.icon)
     m.icon:SetPoint("BOTTOM", 0, 4)
   end
   m:SetScript("OnEnter", function(self)
     local tip = _G.GameTooltip
     if not tip then return end
     tip:SetOwner(self, "ANCHOR_TOP")
-    tip:AddLine("Mrrglglglgl !", T.gold[1], T.gold[2], T.gold[3])
-    tip:AddLine(L"Clic : le murloc danse", T.muted[1], T.muted[2], T.muted[3])
+    tip:AddLine(L(sc.say), T.gold[1], T.gold[2], T.gold[3])
+    tip:AddLine(L(sc.click), T.muted[1], T.muted[2], T.muted[3])
     tip:Show()
   end)
   m:SetScript("OnLeave", T.HideTip)
-  m:SetScript("OnClick", murlocDance)
+  m:SetScript("OnClick", mascotPlay)
   return m
 end
 
-local function murlocDecor(f)
+local function sceneDecor(f, sc)
   local d = _G.CreateFrame("Frame", nil, f)
   d:SetAllPoints(f)
-  d.sea = d:CreateTexture(nil, "BACKGROUND")
-  d.sea:SetPoint("BOTTOMLEFT", 0, 0)
-  d.sea:SetPoint("BOTTOMRIGHT", 0, 0)
-  d.sea:SetHeight(90)
+  d.scene = sc
+  d.glow = d:CreateTexture(nil, "BACKGROUND")
+  d.glow:SetPoint(sc.top and "TOPLEFT" or "BOTTOMLEFT", 0, 0)
+  d.glow:SetPoint(sc.top and "TOPRIGHT" or "BOTTOMRIGHT", 0, 0)
+  d.glow:SetHeight(90)
   d.bubbles = {}
-  for _, b in ipairs(BUBBLES) do
+  for _, b in ipairs(sc.dots.list) do
     local t = d:CreateTexture(nil, "BACKGROUND")
     t:SetSize(b[2], b[2])
-    t:SetTexture(BUBBLE) -- disque blanc aux bords doux (un masque coloré ne s'affiche pas)
-    t:SetVertexColor(0.75, 1, 0.95, 0.6)
+    t:SetTexture(sc.dots.file)
+    local c = sc.dots.color
+    t:SetVertexColor(c[1], c[2], c[3], c[4])
     t.at, t.delay = b[1], b[4]
     t.anim = t:CreateAnimationGroup()
     t.anim:SetLooping("REPEAT")
     t.move = t.anim:CreateAnimation("Translation")
     t.move:SetDuration(b[3])
-    local fade = t.anim:CreateAnimation("Alpha") -- s'efface en arrivant en haut
+    local fade = t.anim:CreateAnimation("Alpha") -- s'efface au bout du trajet
     fade:SetFromAlpha(1)
     fade:SetToAlpha(0)
     fade:SetDuration(b[3] * 0.35)
@@ -406,31 +478,60 @@ local function murlocDecor(f)
     t:Hide()
     d.bubbles[#d.bubbles + 1] = t
   end
-  if f.isMain then d.mascot = mascot(f) end
+  if f.isMain then d.mascot = mascot(f, sc) end
   return d
 end
 
-local function paintMurloc(f, th, a)
-  local d = f.murlocDeco
-  local c = th.line
-  d.sea:SetColorTexture(1, 1, 1, 1)
-  local ok = _G.CreateColor and pcall(d.sea.SetGradient, d.sea, "VERTICAL", _G.CreateColor(c[1], c[2], c[3], 0.16 * a), _G.CreateColor(c[1], c[2], c[3], 0))
-  if not ok and not pcall(d.sea.SetGradientAlpha, d.sea, "VERTICAL", c[1], c[2], c[3], 0.16 * a, c[1], c[2], c[3], 0) then
-    d.sea:SetColorTexture(c[1], c[2], c[3], 0.05 * a)
-  end
+local function paintScene(d, th, a)
+  local sc, c = d.scene, th.line
+  local strong, none = _G.CreateColor and _G.CreateColor(c[1], c[2], c[3], sc.glow * a), _G.CreateColor and _G.CreateColor(c[1], c[2], c[3], 0)
+  d.glow:SetColorTexture(1, 1, 1, 1)
+  -- VERTICAL : de la couleur du bas vers celle du haut
+  local lo, hi = sc.top and none or strong, sc.top and strong or none
+  local ok = strong and pcall(d.glow.SetGradient, d.glow, "VERTICAL", lo, hi)
+  if not ok then d.glow:SetColorTexture(c[1], c[2], c[3], 0.05 * a) end
   d.on = a >= 0.2
   for _, t in ipairs(d.bubbles) do
     if not d.on then
       t.anim:Stop(); t:Hide()
     elseif not t.anim:IsPlaying() and not t.waiting then
-      -- Départs décalés une seule fois ; ensuite chaque bulle remonte en boucle, sans attente.
+      -- Départs décalés une seule fois ; ensuite chaque particule fait son trajet en boucle, sans attente.
       local function go() t.waiting = nil; if d.on and d:IsShown() then t:Show(); t.anim:Play() end end
       if t.delay > 0 and _G.C_Timer then t.waiting = true; _G.C_Timer.After(t.delay, go) else go() end
     end
   end
+  if d.mascot then d.mascot:Show() end
 end
 
--- La ligne (holo) et les bulles (murloc) parcourent toute la hauteur de la fenêtre.
+-- Décor de chaque thème : f[clé .. "Deco"].
+local DECOR = {
+  class = { make = crestDecor, paint = function(d, th, a) paintCrest(d, th, a, classCrest(th)) end },
+  faction = { make = function(f)
+      local d = crestDecor(f)
+      if f.isMain then -- sur la fenêtre elle-même : juste au-dessus du fond, sous tout le reste
+        d.emblem = f:CreateTexture(nil, "BACKGROUND", nil, 1)
+        d.emblem:SetPoint("CENTER", f, "CENTER", 0, 0)
+      end
+      return d
+    end, paint = function(d, th, a)
+      paintCrest(d, th, a, factionCrest(th))
+      local e = d.emblem
+      if not e then return end
+      local logo = th.faction and FACTION_LOGOS[th.faction]
+      if logo and a > 0 then
+        e:SetTexture(logo)
+        e:SetAlpha(0.22 * a)
+        e:Show()
+      else
+        e:Hide()
+      end
+    end },
+}
+for key, sc in pairs(T.SCENES) do
+  DECOR[key] = { make = function(f) return sceneDecor(f, sc) end, paint = paintScene }
+end
+
+-- La ligne (holo) et les particules (scènes) parcourent toute la hauteur de la fenêtre.
 function T.FitScan(f)
   local height = f:GetHeight()
   if type(height) ~= "number" then return end
@@ -441,15 +542,22 @@ function T.FitScan(f)
     h.move:SetOffset(0, 2 - height)
     h.anim:Play()
   end
-  local d = f.murlocDeco
-  if d and d.height ~= height then
-    d.height = height
-    local width = f:GetWidth() or 200
-    for _, t in ipairs(d.bubbles) do
-      t:ClearAllPoints()
-      t:SetPoint("BOTTOMLEFT", math.floor(width * t.at), 2)
-      t.move:SetOffset(0, height - 10)
-      if t.anim:IsPlaying() then t.anim:Stop(); t.anim:Play() end
+  local fd = f.factionDeco
+  if fd and fd.emblem then
+    local side = math.floor(math.min(height, f:GetWidth() or height) * 0.8)
+    fd.emblem:SetSize(side, side)
+  end
+  for key in pairs(T.SCENES) do
+    local d = f[key .. "Deco"]
+    if d and d.height ~= height then
+      d.height = height
+      local width, up = f:GetWidth() or 200, d.scene.dots.up
+      for _, t in ipairs(d.bubbles) do
+        t:ClearAllPoints()
+        t:SetPoint(up and "BOTTOMLEFT" or "TOPLEFT", math.floor(width * t.at), up and 2 or -2)
+        t.move:SetOffset(0, up and height - 10 or 10 - height)
+        if t.anim:IsPlaying() then t.anim:Stop(); t.anim:Play() end
+      end
     end
   end
 end
@@ -488,19 +596,20 @@ function T.Decorate(f, a, key, panel)
     f.holo.anim:Stop()
     f.holo:Hide()
   end
-  for k, d in pairs({ class = { "classDeco", classDecor, paintClass }, murloc = { "murlocDeco", murlocDecor, paintMurloc } }) do
+  for k, dec in pairs(DECOR) do
+    local d = f[k .. "Deco"]
     if key == k then
-      f[d[1]] = f[d[1]] or d[2](f)
-      f[d[1]]:Show()
-      d[3](f, th, a)
-    elseif f[d[1]] then
-      f[d[1]]:Hide()
-      f[d[1]].on = false
-      for _, t in ipairs(f[d[1]].bubbles or {}) do t.anim:Stop(); t:Hide() end
+      d = d or dec.make(f)
+      f[k .. "Deco"] = d
+      d:Show()
+      dec.paint(d, th, a)
+    elseif d then
+      d:Hide()
+      d.on = false
+      for _, t in ipairs(d.bubbles or {}) do t.anim:Stop(); t:Hide() end
+      if d.mascot then d.mascot:Hide() end
+      if d.emblem then d.emblem:Hide() end
     end
-  end
-  if f.murlocDeco and f.murlocDeco.mascot then
-    if key == "murloc" then f.murlocDeco.mascot:Show() else f.murlocDeco.mascot:Hide() end
   end
   T.FitScan(f)
 end
@@ -521,7 +630,9 @@ function T.Init()
   T.SetTheme(ns.db.theme)
   -- Classe pas encore connue au chargement : repeint dès l'arrivée en jeu.
   ns.On("PLAYER_ENTERING_WORLD", function()
-    if T.key == "class" and T.THEMES.class.classFile ~= T.PlayerClass() and ns.UI and ns.UI.SetTheme then ns.UI.SetTheme("class") end
+    local stale = T.key == "class" and T.THEMES.class.classFile ~= T.PlayerClass()
+      or T.key == "faction" and T.THEMES.faction.faction ~= T.PlayerFaction()
+    if stale and ns.UI and ns.UI.SetTheme then ns.UI.SetTheme(T.key) end
   end)
 end
 

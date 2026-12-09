@@ -1,4 +1,4 @@
--- Alerts.lua : alerte sacs presque pleins, alerte fin du run (objectif d'1 heure).
+-- Alerts.lua : alerte sacs presque pleins, alerte fin du run (objectif d'1 heure), objectif d'or atteint.
 local _, ns = ...
 local L = ns.L
 local A = ns.Module("Alerts")
@@ -56,6 +56,17 @@ function A.CheckGoal()
     local st = ns.Session.Stats()
     A.Warn((L"Gold Farm Tool : run de %d min terminé ! %s gagnés (%s/h)."):format(
       ns.db.goalMinutes, ns.FormatMoney(st.total, true), ns.FormatMoney(st.gph or 0, true)))
+  end
+end
+
+function A.CheckTarget()
+  if (ns.db.goldGoal or 0) <= 0 then return end
+  local s = ns.Session.Get()
+  if s.targetAlerted then return end
+  local st = ns.Session.Stats()
+  if st.target and st.total >= st.target then
+    s.targetAlerted = true
+    A.Warn((L"Gold Farm Tool : objectif atteint ! %s en %s."):format(ns.FormatMoney(st.total, true), ns.FormatTime(st.elapsed)))
   end
 end
 

@@ -13,11 +13,13 @@ local HELP = {
   "/gft prix auto | hv | vendeur  - source des prix des objets",
   "/gft scan  - relève les prix de l'HV (hôtel des ventes ouvert)   /gft scan auto  - à chaque ouverture (on/off)",
   "/gft objectif <minutes>  - durée d'un run (alerte à la fin), 0 = off",
+  "/gft cible <po>  - objectif d'or de la session (barre + temps estimé), 0 = off",
+  "/gft gris  - vente auto des objets gris chez le marchand (on/off)",
   "/gft sacs <n>  - alerte quand il reste n places (0 = off)",
   "/gft mini | normal | grand  - taille de la fenêtre (ou tirer ses bords à la souris)",
   "/gft recolte  - résumé par activité (pêche, plantes, filons, malles...)",
   "/gft options  - options (aussi : clic droit sur la fenêtre)",
-  "/gft theme moderne | classique | holo | classe | murloc  - apparence   /gft tuto  - revoir le tutoriel",
+  "/gft theme moderne | classique | holo | classe | faction | murloc | gobelin | fleau  - apparence   /gft tuto  - revoir le tutoriel",
   "/gft fond <0-100> | noir | transparent  - opacité du fond",
   "/gft remous <minutes>  - minuteur des remous élémentaires sur la minicarte (0 = off)",
   "/gft butin  - affiche / cache la liste des objets ramassés",
@@ -85,6 +87,13 @@ function C.Handle(input)
     local n = tonumber(arg)
     if n and n >= 0 then db.goalMinutes = math.floor(n); S.Get().goalAlerted = false end
     ns.Print((L"objectif de run : %s."):format(db.goalMinutes > 0 and (db.goalMinutes .. " min") or "off"))
+  elseif cmd == "cible" or cmd == "target" then
+    local n = tonumber(arg)
+    if n and n >= 0 then ns.UI.SetGoldGoal(n) end
+    ns.Print((L"objectif d'or : %s."):format(db.goldGoal > 0 and ns.FormatMoney(db.goldGoal * 10000) or "off"))
+  elseif cmd == "gris" or cmd == "junk" then
+    ns.UI.SetSellJunk(not db.sellJunk)
+    ns.Print(L"vente auto des objets gris : " .. onOff(db.sellJunk) .. ns.Junk.OwnerText())
   elseif cmd == "sacs" or cmd == "bags" then
     local n = tonumber(arg)
     if n and n >= 0 then db.bagAlert = math.floor(n); ns.Alerts.bagWarned = false end
@@ -107,7 +116,8 @@ function C.Handle(input)
   elseif cmd == "options" or cmd == "option" then
     ns.UI.ToggleOptions()
   elseif cmd == "theme" or cmd == "thème" then
-    local map = { moderne = "modern", modern = "modern", classique = "classic", classic = "classic", holo = "holo", classe = "class", class = "class", murloc = "murloc" }
+    local map = { moderne = "modern", modern = "modern", classique = "classic", classic = "classic", holo = "holo", classe = "class", class = "class",
+      faction = "faction", murloc = "murloc", gobelin = "goblin", goblin = "goblin", ["fléau"] = "scourge", fleau = "scourge", scourge = "scourge" }
     if map[arg] then ns.UI.SetTheme(map[arg]) end
     ns.Print(L"thème : " .. L(ns.UI.THEME_NAMES[db.theme]))
   elseif cmd == "tuto" or cmd == "tutorial" then

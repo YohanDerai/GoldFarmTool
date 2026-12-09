@@ -57,6 +57,7 @@ end
 
 -- Clic droit sur un objet des sacs (malle, coffre, palourde...) : on retient lequel.
 function L.OnUseContainerItem(bag, slot)
+  if ns.Junk and ns.Junk.merchant then return end -- chez un marchand, « utiliser » un objet le vend
   local C = _G.C_Container
   local link, id
   if C and type(C.GetContainerItemInfo) == "function" then
@@ -104,10 +105,13 @@ function L.Classify(kinds)
 end
 
 -- Lecture de la fenêtre de butin : activité, kills, attribution des objets.
-function L.OnLootOpened()
+function L.OnLootOpened(event)
   local now = ns.now()
-  -- LOOT_READY puis LOOT_OPENED pour la même fenêtre : une seule lecture.
+  -- LOOT_READY puis LOOT_OPENED pour la même fenêtre : une seule lecture, celle de LOOT_READY.
+  -- Avec un addon de butin rapide, la fenêtre est souvent déjà vidée et fermée quand LOOT_OPENED arrive.
+  if event == "LOOT_OPENED" and L.readyAt and now - L.readyAt <= 2 then return end
   if L.open and L.openedAt and now - L.openedAt <= 2 then return end
+  L.readyAt = event == "LOOT_READY" and now or nil
   L.open, L.openedAt, L.closedAt = true, now, nil
   L.itemSource, L.moneySource, L.container = {}, nil, nil
   L.moneySnap = ns.Call("GetMoney")
@@ -225,8 +229,8 @@ end
 
 function L.Init()
   L.BuildSpells()
-  ns.On("LOOT_READY", function() L.OnLootOpened() end)
-  ns.On("LOOT_OPENED", function() L.OnLootOpened() end)
+  ns.On("LOOT_READY", function() L.OnLootOpened("LOOT_READY") end)
+  ns.On("LOOT_OPENED", function() L.OnLootOpened("LOOT_OPENED") end)
   ns.On("LOOT_CLOSED", function() L.OnLootClosed() end)
   ns.On("CHAT_MSG_LOOT", function(_, msg) L.OnChatLoot(msg) end)
   ns.On("CHAT_MSG_MONEY", function(_, msg) L.OnChatMoney(msg) end)

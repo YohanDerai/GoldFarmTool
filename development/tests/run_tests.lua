@@ -152,11 +152,13 @@ local function boot(opts)
   W.bags = {}
   G.C_Container = {
     GetContainerNumFreeSlots = function(bag) return W.free[bag + 1] or 0, 0 end,
+    GetContainerNumSlots = function(bag) return W.bags[bag] and 16 or 0 end,
     GetContainerItemInfo = function(bag, slot)
       local id = W.bags[bag] and W.bags[bag][slot]
-      return id and { itemID = id, hyperlink = itemLink(id) } or nil
+      local x = W.bagExtra and W.bagExtra[bag .. ":" .. slot] or {}
+      return id and { itemID = id, hyperlink = itemLink(id), stackCount = x.count or 1, isLocked = x.locked } or nil
     end,
-    UseContainerItem = function() end,
+    UseContainerItem = function(bag, slot) if W.onUse then W.onUse(bag, slot) end end,
   }
   G.hooksecurefunc = function(tbl, name, fn)
     local orig = tbl[name]
@@ -1735,7 +1737,7 @@ test("langue : tout est traduit, anglais hors client français, choix dans les o
     if not a:find("%%H") then eq(spec(b), spec(a), a) end
     eq(b:match("%s*$"), a:match("%s*$"), a); assert(not b:find("[\128-\255]"), b)
   end
-  for _, f in ipairs({ "Core", "Prices", "Pools", "Dungeon", "Alerts", "Theme", "UI", "DungeonUI", "Commands" }) do
+  for _, f in ipairs({ "Core", "Prices", "Pools", "Dungeon", "Alerts", "Junk", "Theme", "UI", "DungeonUI", "Commands" }) do
     local h = assert(io.open(ADDON_DIR .. f .. ".lua")); local text = h:read("a"); h:close()
     for k in text:gmatch('[^%w_][LK]"(.-[^\\])"') do
       local v = assert(load('return "' .. k .. '"'))(); assert(ns.EN[v], f .. " : " .. k)
@@ -1778,10 +1780,10 @@ test("langue : donjons, ailes et boss suivent la langue de l'addon, le ciblage g
   for _, d in ipairs(ns.DUNGEONS) do for _, b in ipairs(d.bosses) do if b.fr then eq(D.BossLabel(b), b.fr) end end end
 end)
 
-test("thèmes : cinq thèmes, changés en direct, gardés après un /reload", function()
+test("thèmes : huit thèmes, changés en direct, gardés après un /reload", function()
   local ns = boot()
   local UI, T = ns.UI, ns.Theme
-  eq(T.key, "modern"); eq(#T.KEYS, 5)
+  eq(T.key, "modern"); eq(#T.KEYS, 8)
   for _, k in ipairs(T.KEYS) do
     for c, v in pairs(T.THEMES.modern) do assert(type(T.THEMES[k][c]) == "table" and #T.THEMES[k][c] == #v, k .. " " .. c) end
     for _, c in ipairs({ "text", "muted", "label", "gold", "violet", "green" }) do -- lisible sur fond sombre
@@ -1843,6 +1845,140 @@ test("thème murloc : bulles, petit murloc qui danse au clic, rien sur les autre
   UI.ToggleOptions(); eq(UI.options.murlocDeco.mascot, nil, "un seul murloc")
   ns.Commands.Handle("theme modern"); eq(d.shown, false); eq(d.mascot.shown, false); eq(d.bubbles[1].anim.playing, false)
   ns.Commands.Handle("theme murloc"); eq(ns.db.theme, "murloc"); eq(d.mascot.shown, true)
+end)
+
+test("thème faction : Horde rouge, Alliance bleu et or, blason ; scènes gobelin et fléau", function()
+  local faction = "Horde"
+  _G.UnitFactionGroup = function(u) if u == "player" then return faction, faction end end
+  local ns = boot({ db = { theme = "faction" } })
+  local T = ns.Theme
+  eq(T.key, "faction"); eq(T.line[1], 0.62, "rouge Horde, pas trop vif")
+  local e = ns.UI.frame.factionDeco.emblem
+  eq(e.shown, true); eq(e.texture, "Interface\\Timer\\Horde-Logo"); eq(e.alpha, 0.22 * 0.75, "suit le fond")
+  ns.UI.SetBgAlpha(0); eq(e.shown, false, "fond transparent : pas de blason"); ns.UI.SetBgAlpha(0.75)
+  eq(ns.UI.frame.factionDeco.shown, true); eq(ns.UI.frame.factionDeco.crest.texture, "Interface\\TargetingFrame\\UI-PVP-Horde")
+  faction = "Alliance"
+  ns = boot({ db = ns.db, t = W.t }); T = ns.Theme
+  eq(T.line[3], 1, "bleu Alliance"); eq(T.gold[2], 0.82, "et or"); eq(ns.UI.frame.factionDeco.crest.texture, "Interface\\TargetingFrame\\UI-PVP-Alliance")
+  eq(ns.UI.frame.factionDeco.emblem.texture, "Interface\\Timer\\Alliance-Logo")
+  for name, f in pairs(T.FACTIONS) do
+    for _, c in ipairs({ "gold", "violet", "label" }) do
+      local v = f[c]; assert(0.3 * v[1] + 0.59 * v[2] + 0.11 * v[3] > 0.55, name .. " " .. c .. " trop sombre")
+    end
+  end
+  -- Faction pas encore connue au chargement : couleurs modernes, puis repeint en arrivant en jeu
+  faction = nil
+  ns = boot({ db = ns.db, t = W.t }); T = ns.Theme
+  eq(T.key, "faction"); eq(T.line[1], 1); eq(ns.UI.frame.factionDeco.crest.shown, false)
+  faction = "Horde"; fire("PLAYER_ENTERING_WORLD"); eq(T.line[1], 0.62); eq(ns.UI.frame.factionDeco.crest.shown, true)
+  _G.UnitFactionGroup = nil
+  -- Gobelin : pièces d'or qui tombent du haut, un gobelin qui fait la fête au clic
+  ns = boot({ db = { theme = "goblin" } })
+  local UI = ns.UI
+  local d = UI.frame.goblinDeco
+  eq(d.shown, true); eq(#d.bubbles, 5); eq(d.bubbles[1].texture, "Interface\\MoneyFrame\\UI-GoldIcon")
+  eq(d.bubbles[1].points[1][1], "TOPLEFT", "les pièces partent du haut")
+  local anim
+  d.mascot.model.SetAnimation = function(_, a) anim = a end
+  d.mascot.scripts.OnClick(d.mascot); eq(anim, 68)
+  UI.ToggleOptions(); eq(UI.options.goblinDeco.mascot, nil, "un seul gobelin")
+  -- Fléau : brume qui monte, une goule qui rugit ; l'autre mascotte disparaît
+  ns.Commands.Handle("theme fléau"); eq(ns.db.theme, "scourge")
+  local g = UI.frame.scourgeDeco
+  eq(g.shown, true); eq(d.shown, false); eq(d.mascot.shown, false); eq(g.mascot.shown, true)
+  eq(g.bubbles[1].points[1][1], "BOTTOMLEFT", "la brume monte")
+  g.mascot.model.SetAnimation = function(_, a) anim = a end
+  g.mascot.scripts.OnClick(g.mascot); eq(anim, 74)
+  ns.Commands.Handle("theme gobelin"); eq(ns.db.theme, "goblin"); eq(g.mascot.shown, false); eq(d.mascot.shown, true)
+  ns.Commands.Handle("theme faction"); eq(ns.db.theme, "faction"); eq(d.mascot.shown, false)
+  ns.Commands.Handle("theme moderne"); eq(UI.frame.factionDeco.emblem.shown, false)
+end)
+
+test("objectif d'or : barre, temps estimé, annoncé une fois, réglé par /gft cible ou les options", function()
+  local ns = boot()
+  local UI, S = ns.UI, ns.Session
+  eq(ns.db.goldGoal, 0); eq(UI.goalRow.shown, false, "pas d'objectif : pas de barre")
+  ns.Commands.Handle("cible 100"); eq(ns.db.goldGoal, 100); eq(UI.goalRow.shown, true)
+  S.Start(); S.AddMoney(250000, { cat = "mobs" }); wait(1800); tick()
+  local st = S.Stats()
+  eq(st.target, 1000000); eq(st.targetDone, 0.25); eq(math.floor(st.targetEta + 0.5), 5400, "75 po restants à 50 po/h")
+  assert(plain(UI.goalRow.text.text):find("25po / 100po  25 %", 1, true), UI.goalRow.text.text)
+  eq(UI.goalRow.eta.text, "encore 1 h 30")
+  S.AddMoney(800000, { cat = "mobs" }); tick(); tick()
+  eq(plain(UI.goalRow.eta.text), "atteint !")
+  local n = 0
+  for _, m in ipairs(W.chat) do if m:find("objectif atteint", 1, true) then n = n + 1 end end
+  eq(n, 1, "annoncé une seule fois")
+  UI.SetView("dungeon"); eq(UI.goalRow.shown, true, "aussi en donjon"); eq(plain(UI.goalRow.eta.text), "-", "session de donjon vide")
+  UI.SetView("farm"); eq(UI.goalRow.shown, true)
+  UI.ToggleOptions(); eq(UI.goalBox.text, "100")
+  UI.goalBox:SetText("0"); UI.goalBox.scripts.OnEnterPressed(UI.goalBox); eq(ns.db.goldGoal, 0); eq(UI.goalRow.shown, false)
+  UI.goalBox:SetText("40"); UI.goalBox.scripts.OnEditFocusLost(UI.goalBox); eq(ns.db.goldGoal, 40); eq(UI.goalRow.shown, true)
+  ns = boot({ db = ns.db, charDB = _G.GPHCharDB, t = W.t }); eq(ns.db.goldGoal, 40); eq(ns.UI.goalRow.shown, true, "gardé après /reload")
+end)
+
+test("gris : vendus par vagues chez le marchand, total dans le chat, jamais en même temps qu'un autre addon", function()
+  local ns = boot()
+  local J, UI = ns.Junk, ns.UI
+  W.items[100] = { name = "Croc cassé", quality = 0, sell = 15 }
+  W.items[101] = { name = "Étoffe de lin", quality = 1, sell = 13 }
+  W.items[102] = { name = "Babiole", quality = 0, sell = 0 }
+  W.bags = { [0] = { 100, 101, 102 }, [1] = {} }
+  for i = 1, 12 do W.bags[1][i] = 100 end
+  W.bagExtra = { ["0:1"] = { count = 3 } }
+  local sold = {}
+  W.onUse = function(bag, slot) sold[#sold + 1] = bag .. ":" .. slot; W.bags[bag][slot] = nil end
+  fire("MERCHANT_SHOW"); eq(#sold, 0, "attend un peu : un autre addon passe d'abord")
+  flushAfters(); eq(#sold, 10, "une vague de 10")
+  eq(ns.Loot.lastUse, nil, "vendre n'est pas ouvrir une malle")
+  W.bags[1][12] = nil -- vendu entre-temps par autre chose
+  flushAfters(); eq(#sold, 12, "le reste, sauf la case vidée entre-temps")
+  for _, k in ipairs(sold) do assert(k ~= "0:2" and k ~= "0:3", "ni blanc ni objet sans valeur : " .. k) end
+  assert(chatHas("gris vendus : 14 objet(s)"), "3 + 11 objets")
+  fire("MERCHANT_CLOSED")
+  -- Marchand fermé en pleine vente : on arrête
+  for i = 1, 15 do W.bags[1][i] = 100 end
+  fire("MERCHANT_SHOW"); flushAfters(); eq(#sold, 22); fire("MERCHANT_CLOSED"); flushAfters(); eq(#sold, 22)
+  -- Maj en ouvrant : pas cette fois
+  _G.IsShiftKeyDown = function() return true end
+  fire("MERCHANT_SHOW"); flushAfters(); eq(#sold, 22); fire("MERCHANT_CLOSED")
+  _G.IsShiftKeyDown = nil
+  -- Option coupée
+  ns.Commands.Handle("gris"); eq(ns.db.sellJunk, false)
+  fire("MERCHANT_SHOW"); flushAfters(); eq(#sold, 22); fire("MERCHANT_CLOSED")
+  ns.Commands.Handle("gris"); eq(ns.db.sellJunk, true)
+  -- Un addon qui vend déjà les gris : GFT lui laisse la main, et le dit une fois
+  _G.C_AddOns = { IsAddOnLoaded = function(n) return n == "Scrap" end }
+  eq(J.Owner(), "Scrap")
+  for _ = 1, 2 do fire("MERCHANT_SHOW"); flushAfters(); fire("MERCHANT_CLOSED") end
+  eq(#sold, 22)
+  local n = 0
+  for _, m in ipairs(W.chat) do if m:find("laissée à Scrap", 1, true) then n = n + 1 end end
+  eq(n, 1, "dit une fois")
+  UI.ToggleOptions(); eq(UI.junkBtn.text, "Off")
+  -- Leatrix Plus : seulement si sa vente des gris est activée
+  _G.C_AddOns.IsAddOnLoaded = function(n2) return n2 == "Leatrix_Plus" end
+  _G.LeaPlusDB = { AutoSellJunk = "Off" }; eq(J.Owner(), nil)
+  _G.LeaPlusDB.AutoSellJunk = "On"; eq(J.Owner(), "Leatrix Plus")
+  _G.C_AddOns.IsAddOnLoaded = function(n2) return n2 == "ElvUI" end
+  _G.ElvUI = { { db = { general = { vendorGrays = false } } } }; eq(J.Owner(), nil)
+  _G.ElvUI[1].db.general.vendorGrays = true; eq(J.Owner(), "ElvUI")
+  _G.C_AddOns, _G.LeaPlusDB, _G.ElvUI = nil, nil, nil
+  UI.MarkChoices(); eq(UI.junkBtn.text, "On")
+end)
+
+test("butin rapide : fenêtre vidée et fermée avant LOOT_OPENED, une seule lecture", function()
+  local ns = boot()
+  local S = ns.Session
+  W.items[2589] = { name = "Étoffe de lin" }
+  local chest = "GameObject-0-5250-0-10-2843-0000000001"
+  S.Start()
+  W.loot = { { id = 2589, sources = { chest, 1 } } }
+  fire("LOOT_READY"); W.loot = {}; fire("LOOT_CLOSED"); fire("LOOT_OPENED"); fire("CHAT_MSG_LOOT", lootMsg(2589))
+  eq(S.Get().cats.chest.n, 1, "un seul coffre"); eq(S.Get().cats.other, nil, "pas de fenêtre vide comptée")
+  eq(S.Get().cats.chest.loot[2589], 1, "objet rangé avec le coffre")
+  wait(10); W.loot = { { id = 2589, sources = { chest, 1 } } }
+  fire("LOOT_OPENED"); fire("LOOT_CLOSED"); eq(S.Get().cats.chest.n, 2, "fenêtre suivante sans LOOT_READY")
 end)
 
 test("bienvenue : une seule fois, langue, thème, puis un bouton par page ; l'onglet d'avant revient", function()

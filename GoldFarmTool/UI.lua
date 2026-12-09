@@ -7,6 +7,7 @@ local T = ns.Theme
 local HEADER_H = 58     -- onglets du haut, chrono + boutons, trait de progression
 local EDGE = 6          -- épaisseur des bords « attrapables »
 local PAD = 12          -- marge à gauche et à droite
+local GOAL_H = 24       -- ligne de l'objectif d'or, sous les totaux
 UI.MIN_W, UI.MIN_H, UI.MAX_W, UI.MAX_H = 300, 80, 900, 1100
 UI.PRESETS = { mini = { 340, 80 }, normal = { 340, 560 }, grand = { 470, 820 } }
 
@@ -195,13 +196,14 @@ end
 --------------------------------------------------------------------------------
 -- Panneau d'options (clic droit sur la fenêtre, bouton engrenage ou /gft options)
 --------------------------------------------------------------------------------
-UI.THEME_NAMES = { modern = K"Moderne", classic = K"Classique", holo = "Holo", class = K"Classe", murloc = "Murloc" }
+UI.THEME_NAMES = { modern = K"Moderne", classic = K"Classique", holo = "Holo", class = K"Classe", faction = "Faction",
+  murloc = "Murloc", goblin = K"Gobelin", scourge = K"Fléau" }
 
 function UI.CreateOptions()
   if UI.options then return UI.options end
   local o = _G.CreateFrame("Frame", "GPHOptions", _G.UIParent)
   UI.options = o
-  o:SetSize(230, 348)
+  o:SetSize(230, 430)
   o:SetFrameStrata("DIALOG")
   o:SetClampedToScreen(true)
   o:EnableMouse(true)
@@ -264,14 +266,43 @@ function UI.CreateOptions()
   T.Say(theme, K"Thème")
   UI.themeBtns = {}
   for i, k in ipairs(T.KEYS) do
-    local row = i > 3 and 1 or 0 -- 3 boutons sur la première ligne, 2 plus larges sur la deuxième
-    local b = T.Button(o, UI.THEME_NAMES[k], row == 1 and 98 or 64, 20)
-    b:SetPoint("TOPLEFT", 14 + (i - 1 - row * 3) * (row == 1 and 104 or 69), -248 - row * 26)
+    local col, row = (i - 1) % 3, math.floor((i - 1) / 3) -- trois par ligne
+    local b = T.Button(o, UI.THEME_NAMES[k], 64, 20)
+    b:SetPoint("TOPLEFT", 14 + col * 69, -248 - row * 26)
     b:SetScript("OnClick", function() UI.SetTheme(k) end)
     UI.themeBtns[k] = b
   end
+  local goal = T.Text(o, "Small", T.muted)
+  goal:SetPoint("TOPLEFT", 14, -336)
+  T.Say(goal, K"Objectif d'or (po)")
+  local eb = _G.CreateFrame("EditBox", "GPHGoalBox", o)
+  UI.goalBox = eb
+  eb:SetSize(70, 20)
+  eb:SetPoint("TOPRIGHT", -14, -332)
+  eb:SetAutoFocus(false)
+  eb:SetNumeric(true)
+  eb:SetMaxLetters(7)
+  eb:SetFontObject("GPHFontBold")
+  eb:SetJustifyH("CENTER")
+  local back = T.Fill(eb, "BACKGROUND", T.dark, 0.85)
+  back:SetAllPoints(eb)
+  eb.box = T.Box(eb, "BORDER", 1)
+  local function apply(self) UI.SetGoldGoal(tonumber(self:GetText()) or 0); self:ClearFocus() end
+  eb:SetScript("OnEnterPressed", apply)
+  eb:SetScript("OnEditFocusLost", function(self) UI.SetGoldGoal(tonumber(self:GetText()) or 0) end)
+  eb:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  UI.Tooltip(eb, K"Or à gagner pendant la session (Farming ou Donjon). Vide ou 0 : pas d'objectif.")
+
+  local junk = T.Text(o, "Small", T.muted)
+  junk:SetPoint("TOPLEFT", 14, -364)
+  T.Say(junk, K"Vendre les gris")
+  UI.junkBtn = T.Button(o, "On", 70, 20)
+  UI.junkBtn:SetPoint("TOPRIGHT", -14, -360)
+  UI.junkBtn:SetScript("OnClick", function() UI.SetSellJunk(not ns.db.sellJunk) end)
+  UI.Tooltip(UI.junkBtn, function() return L"Vend les objets gris en ouvrant un marchand (Maj : pas cette fois)." .. ns.Junk.OwnerText() end)
+
   UI.tutoBtn = T.Button(o, K"Revoir le tutoriel", 202, 22)
-  UI.tutoBtn:SetPoint("TOPLEFT", 14, -310)
+  UI.tutoBtn:SetPoint("TOPLEFT", 14, -394)
   UI.tutoBtn:SetScript("OnClick", function() o:Hide(); UI.StartTour() end)
 
   o:Hide()
@@ -285,7 +316,31 @@ function UI.MarkChoices()
   for _, d in ipairs({ { UI.langBtns, ns.Lang() }, { UI.themeBtns, T.key } }) do
     for k, b in pairs(d[1] or {}) do b:SetTint(k == d[2] and T.gold or nil) end
   end
+  if UI.junkBtn then
+    local other = ns.Junk.Owner()
+    T.Say(UI.junkBtn, other and "Off" or ns.db.sellJunk and "On" or "Off")
+    UI.junkBtn:SetTint(ns.db.sellJunk and not other and T.gold or nil)
+    local g = ns.db.goldGoal or 0
+    if UI.goalBox and not (UI.goalBox.HasFocus and UI.goalBox:HasFocus()) then UI.goalBox:SetText(g > 0 and tostring(g) or "") end
+    if UI.goalBox then T.PaintBox(UI.goalBox.box, T.line, 0.3) end
+  end
   if UI.MarkWelcome then UI.MarkWelcome() end
+end
+
+-- Objectif d'or de la session (pièces d'or, 0 = off) : barre de progression sous les totaux, en Farming et en Donjon.
+function UI.SetGoldGoal(n)
+  n = math.max(0, math.floor(tonumber(n) or 0))
+  if n == ns.db.goldGoal then return end
+  ns.db.goldGoal = n
+  for _, v in ipairs({ "farm", "dungeon" }) do ns.Session.In(v, function() ns.Session.Get().targetAlerted = false end) end
+  UI.MarkChoices()
+  UI.Layout()
+  UI.Refresh()
+end
+
+function UI.SetSellJunk(v)
+  ns.db.sellJunk = v and true or false
+  UI.MarkChoices()
 end
 
 -- Thème et langue changent en direct, sans recharger l'interface.
@@ -463,6 +518,22 @@ function UI.Create()
   if st.place.SetWordWrap then st.place:SetWordWrap(false) end
   UI.gphCard, UI.totalCard = makeCard(st, K"Or / heure", T.green), makeCard(st, "Total")
   UI.cards = { UI.gphCard, UI.totalCard }
+  -- Objectif d'or : texte, temps estimé, barre
+  local g = _G.CreateFrame("Frame", nil, st)
+  UI.goalRow = g
+  g:SetHeight(GOAL_H)
+  g.text = T.Text(g, "Tiny", T.muted)
+  g.text:SetPoint("TOPLEFT", 8, -1)
+  g.eta = T.Text(g, "Tiny", T.muted)
+  g.eta:SetPoint("TOPRIGHT", -8, -1)
+  g.track = T.Fill(g, "BORDER", T.line, 0.12)
+  g.track:SetHeight(4)
+  g.track:SetPoint("BOTTOMLEFT", 8, 3)
+  g.track:SetPoint("BOTTOMRIGHT", -8, 3)
+  g.fill = T.Fill(g, "ARTWORK", T.gold, 1)
+  g.fill:SetHeight(4)
+  g.fill:SetPoint("BOTTOMLEFT", 8, 3)
+  g:Hide()
   -- Résumé d'une ligne (fenêtre compacte)
   UI.mini = T.Text(f, "Bold")
   UI.mini:SetPoint("TOPLEFT", PAD, -(HEADER_H + 3))
@@ -570,6 +641,16 @@ local function layoutStats(w)
     t.value:SetWidth(tw - 4)
   end
   y = y + math.ceil(n / cols) * TILE_H
+  local g = UI.goalRow
+  g:ClearAllPoints()
+  if (ns.db.goldGoal or 0) > 0 then -- Farming et Donjon : chacun sa session, même objectif
+    g:SetPoint("TOPLEFT", 0, -(y + 2))
+    g:SetWidth(w)
+    g:Show()
+    y = y + GOAL_H + 2
+  else
+    g:Hide()
+  end
   st:SetSize(w, y)
   return y
 end
@@ -985,9 +1066,20 @@ local function drawStats(dungeon)
     -- Nom trop long : coupé avant le temps du run
     p.place:SetWidth(math.max(40, frameSize(UI.frame) - 2 * PAD - 24 - (p.count:GetStringWidth() or 0)))
   end
+  if st.target then UI.DrawGoal(st) end
   local c = done >= 1 and T.green or dungeon and T.violet or T.gold
   UI.progress:SetColorTexture(c[1], c[2], c[3], 1)
   UI.progress:SetWidth(math.max(0.1, (frameSize(UI.frame) - 2 * PAD) * math.min(1, done)))
+end
+
+function UI.DrawGoal(st)
+  local g = UI.goalRow
+  local reached = st.total >= st.target
+  g.text:SetText((L"Objectif %s / %s  %s%d %%|r"):format(M(st.total), M(st.target), reached and GREEN or T.GOLD, math.floor(st.targetDone * 100)))
+  g.eta:SetText(reached and GREEN .. L"atteint !|r" or st.targetEta and (L"encore %s"):format(durationText(st.targetEta)) or "-")
+  local c = reached and T.green or T.gold
+  g.fill:SetColorTexture(c[1], c[2], c[3], 1)
+  g.fill:SetWidth(math.max(0.1, ((g:GetWidth() or 0) - 16) * st.targetDone))
 end
 
 -- « en pause », « arrêté », ou rien.
@@ -1062,6 +1154,7 @@ function UI.Init()
   local function onTick()
     tick = tick + 1
     ns.Alerts.CheckGoal()
+    ns.Alerts.CheckTarget()
     ns.Dungeon.Sync()
     ns.Bosses.LearnStep()
     ns.Dungeon.CheckTimeout()
