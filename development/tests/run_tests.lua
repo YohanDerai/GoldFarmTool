@@ -45,6 +45,7 @@ local function newFrame(kind, name, parent, layer, font)
   function methods:SetTexture(t) self.texture = t end
   function methods:GetTexture() return self.texture end
   function methods:SetAlpha(a) self.alpha = a end
+  function methods:SetFrameStrata(s) self.strata = s end
   function methods:SetScrollChild(c) self.scrollChild = c end
   function methods:SetThumbTexture(t) self.thumbTexture = t end
   function methods:SetMinMaxValues(a, b) self.min, self.max = a, b end
@@ -1872,27 +1873,40 @@ test("thème faction : Horde rouge, Alliance bleu et or, blason ; scènes gobeli
   eq(T.key, "faction"); eq(T.line[1], 1); eq(ns.UI.frame.factionDeco.crest.shown, false)
   faction = "Horde"; fire("PLAYER_ENTERING_WORLD"); eq(T.line[1], 0.62); eq(ns.UI.frame.factionDeco.crest.shown, true)
   _G.UnitFactionGroup = nil
-  -- Gobelin : pièces d'or qui tombent du haut, un gobelin qui fait la fête au clic
+  -- Gobelin : pièces d'or qui tombent du haut, un gobelin qui s'active au clic
   ns = boot({ db = { theme = "goblin" } })
   local UI = ns.UI
   local d = UI.frame.goblinDeco
-  eq(d.shown, true); eq(#d.bubbles, 5); eq(d.bubbles[1].texture, "Interface\\MoneyFrame\\UI-GoldIcon")
+  eq(d.shown, true); eq(#d.bubbles, 11, "5 pièces et 6 étincelles"); eq(d.bubbles[6].group.twinkle, true); eq(d.gilt ~= nil, true, "bordure dorée"); eq(d.bubbles[1].texture, "Interface\\MoneyFrame\\UI-GoldIcon")
   eq(d.bubbles[1].points[1][1], "TOPLEFT", "les pièces partent du haut")
   local anim
   d.mascot.model.SetAnimation = function(_, a) anim = a end
-  d.mascot.scripts.OnClick(d.mascot); eq(anim, 68)
+  d.mascot.model.HasAnimation = function(_, a) return a == 62 or a == 49 end -- comme le gobelin en jeu
+  d.mascot.anims = nil
+  d.mascot.scripts.OnClick(d.mascot); eq(anim, 62, "il bricole")
+  d.mascot.scripts.OnClick(d.mascot); eq(anim, 49, "puis tire, à tour de rôle")
+  d.mascot.scripts.OnClick(d.mascot); eq(anim, 62)
+  d.mascot.model.HasAnimation = function(_, a) return a == 61 end; d.mascot.anims = nil
+  d.mascot.scripts.OnClick(d.mascot); eq(anim, 61, "aucune prévue : une animation de secours")
   eq(d.chest.kind, "PlayerModel"); eq(d.chest.shown, true, "coffre au trésor dans le fond")
+  eq(d.back.strata, "BACKGROUND", "coffre derrière le contenu"); eq(d.back.bg.color[4], 0.75, "le fond passe sous le coffre"); eq(UI.frame.bg.color[4], 0)
   UI.SetBgAlpha(0); eq(d.chest.shown, false, "fond transparent : pas de coffre"); UI.SetBgAlpha(0.75)
   UI.ToggleOptions(); eq(UI.options.goblinDeco.mascot, nil, "un seul gobelin"); eq(UI.options.goblinDeco.chest, nil)
   -- Fléau : brume qui monte, une goule qui rugit ; l'autre mascotte disparaît
   ns.Commands.Handle("theme fléau"); eq(ns.db.theme, "scourge")
   local g = UI.frame.scourgeDeco
   eq(g.shown, true); eq(d.shown, false); eq(d.mascot.shown, false); eq(g.mascot.shown, true)
-  eq(#g.bubbles, 0, "plus de brume"); eq(g.emblem.shown, true); eq(g.emblem.texture, 195094)
-  eq(g.glow2 ~= nil, true, "dégradé en trois couleurs"); eq(d.chest.shown, false, "le coffre part avec le gobelin")
+  eq(#g.bubbles, 6, "gouttes de sang et crânes"); eq(g.emblem.shown, true); eq(g.emblem.texture, 195094)
+  eq(g.bubbles[1].points[1][1], "TOPLEFT", "les gouttes tombent"); eq(g.bubbles[1].group.color[1], 0.55, "rouge sang")
+  eq(g.bubbles[4].texture, "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"); eq(g.bubbles[1].waiting, true, "la première goutte attend son tour")
+  g.clock = 0; g.scripts.OnUpdate(g, 1); assert(g.emblem.alpha > 0.35 * 0.75, "le cercle s'allume")
+  g.scripts.OnUpdate(g, 2); assert(g.emblem.alpha < 0.35 * 0.75, "puis s'éteint")
+  eq(d.shown, false, "le coffre part avec le gobelin"); eq(g.back, nil, "rien d'autre que le cercle")
+  ns.Commands.Handle("theme fléau"); eq(g.emblem.alpha, 0.35 * 0.75, "suit le fond")
   g.mascot.model.SetAnimation = function(_, a) anim = a end
-  g.mascot.scripts.OnClick(g.mascot); eq(anim, 74)
+  g.mascot.scripts.OnClick(g.mascot); eq(anim, 61, "la goule dévore")
   ns.Commands.Handle("theme gobelin"); eq(ns.db.theme, "goblin"); eq(g.mascot.shown, false); eq(d.mascot.shown, true)
+  ns.Commands.Handle("theme moderne"); eq(UI.frame.bg.color[4], 0.75, "fond normal hors des scènes 3D"); ns.Commands.Handle("theme gobelin")
   ns.Commands.Handle("theme faction"); eq(ns.db.theme, "faction"); eq(d.mascot.shown, false)
   ns.Commands.Handle("theme moderne"); eq(UI.frame.factionDeco.emblem.shown, false)
 end)

@@ -31,12 +31,12 @@ T.THEMES = {
   -- Faction : rempli par factionTheme(), rouge et noir pour la Horde, bleu et or pour l'Alliance, avec le blason
   faction = {},
   -- Gobelin : or, vert billet, pièces qui tombent et un gobelin qui compte ses sous. Le temps, c'est de l'argent !
-  goblin = { gold = { 1, 0.84, 0.22 }, violet = { 0.45, 0.92, 0.42 }, green = { 0.45, 0.95, 0.40 }, red = { 1, 0.40, 0.32 },
-    text = { 1, 0.97, 0.88 }, muted = { 0.82, 0.78, 0.60 }, label = { 1, 0.88, 0.45 }, line = { 0.95, 0.76, 0.20 },
-    dark = { 0.09, 0.10, 0.04 }, bg = { 0.03, 0.05, 0.02 }, panel = { 0.05, 0.07, 0.03 }, titles = "Fonts\\MORPHEUS.TTF" },
+  goblin = { gold = { 1, 0.82, 0.18 }, violet = { 0.42, 0.90, 0.40 }, green = { 0.45, 0.95, 0.40 }, red = { 1, 0.40, 0.32 },
+    text = { 1, 0.96, 0.84 }, muted = { 0.86, 0.76, 0.50 }, label = { 1, 0.85, 0.38 }, line = { 1, 0.76, 0.12 },
+    dark = { 0.16, 0.11, 0.03 }, bg = { 0.07, 0.045, 0.01 }, panel = { 0.10, 0.065, 0.015 }, titles = "Fonts\\MORPHEUS.TTF" },
   -- Fléau : vert peste, jaune pus et rouge sang, cercle runique des nécropoles en fond, une goule sur la fenêtre
-  scourge = { gold = { 0.66, 0.88, 0.30 }, violet = { 0.95, 0.45, 0.40 }, green = { 0.55, 0.95, 0.40 }, red = { 1, 0.36, 0.36 },
-    text = { 0.92, 0.92, 0.84 }, muted = { 0.74, 0.72, 0.56 }, label = { 0.90, 0.84, 0.42 }, line = { 0.55, 0.72, 0.16 },
+  scourge = { gold = { 0.70, 0.80, 0.32 }, violet = { 0.85, 0.48, 0.42 }, green = { 0.55, 0.90, 0.40 }, red = { 1, 0.36, 0.36 },
+    text = { 0.90, 0.90, 0.82 }, muted = { 0.72, 0.70, 0.55 }, label = { 0.86, 0.78, 0.40 }, line = { 0.45, 0.55, 0.15 },
     dark = { 0.08, 0.06, 0.03 }, bg = { 0.025, 0.02, 0.01 }, panel = { 0.04, 0.03, 0.015 }, titles = "Fonts\\MORPHEUS.TTF" },
 }
 
@@ -385,32 +385,57 @@ local DOT = "Interface\\CharacterFrame\\TempPortraitAlphaMask" -- disque blanc a
 -- { position (part de la largeur), taille, durée du trajet, départ décalé }
 local DRIFT = { { 0.08, 4, 7, 0 }, { 0.21, 6, 9, 2.5 }, { 0.37, 3, 6, 4 }, { 0.55, 5, 8, 1 }, { 0.68, 3, 7, 5.5 }, { 0.83, 7, 10, 3 }, { 0.93, 4, 6, 1.8 } }
 local COINS = { { 0.12, 9, 5, 0 }, { 0.3, 7, 6, 2.2 }, { 0.48, 10, 4.5, 3.6 }, { 0.66, 8, 5.5, 1.1 }, { 0.86, 9, 5, 4.4 } }
+local DRIPS = { { 0.2, 4, 2.2, 1 }, { 0.47, 5, 2.6, 4.5 }, { 0.74, 4, 2.4, 7.5 } }
+-- étincelles : { x, taille, durée d'un scintillement, départ décalé, y } (parts de la fenêtre)
+local SPARKS = { { 0.22, 18, 3, 0.3, 0.30 }, { 0.70, 14, 3.5, 1.6, 0.62 }, { 0.45, 22, 4, 2.8, 0.18 },
+  { 0.85, 16, 3.2, 0.9, 0.35 }, { 0.12, 12, 3.8, 2.2, 0.70 }, { 0.58, 15, 3.4, 3.6, 0.48 } }
+local SKULLS = { { 0.16, 11, 7, 2 }, { 0.52, 9, 8, 6.5 }, { 0.88, 10, 7.5, 10 } }
 
--- display : modèle du jeu (CreatureDisplayInfo). cam, z, y : cadrage réglé en jeu. anims : la première que le modèle a.
+-- display : modèle du jeu (CreatureDisplayInfo). cam, z, y : cadrage réglé en jeu.
+-- anims : jouées à tour de rôle à chaque clic, seulement celles que le modèle a (vu en jeu : le gobelin 1140
+-- bricole 62 et tire 49, la goule 137 dévore 61, griffe 16 et incante 54 ; ni l'un ni l'autre n'a 68, 69, 70 ou 74).
 T.SCENES = {
-  murloc = { display = 15394, icon = "Interface\\Icons\\INV_Misc_Head_Murloc_01", cam = 0.75, z = 0.2, y = -19,
-    anims = { 69, 68 }, say = "Mrrglglglgl !", click = "Clic : le murloc danse",
+  murloc = { display = 15394, icon = "Interface\\Icons\\INV_Misc_Head_Murloc_01", cam = 1.15, z = 0, y = -52, size = 110, -- danse sans être coupé
+    anims = { 69, 68 },
     dots = { file = DOT, color = { 0.75, 1, 0.95, 0.6 }, list = DRIFT, up = true }, glow = 0.16 },
-  -- chest : coffre au trésor en 3D dans le fond (modèle du jeu)
+  -- models : objets du jeu en 3D dans le fond (fichier, transparence, distance de la caméra, rotation)
   goblin = { display = 1140, icon = "Interface\\Icons\\INV_Misc_Coin_01", cam = 0.75, z = 0.2, y = -19,
-    anims = { 68, 70, 69 }, say = "Le temps, c'est de l'argent, l'ami !", click = "Clic : le gobelin fait la fête",
-    dots = { file = "Interface\\MoneyFrame\\UI-GoldIcon", color = { 1, 1, 1, 0.85 }, list = COINS }, glow = 0.12, top = true,
-    chest = { model = 219372, alpha = 0.4 } },
-  -- emblem : grande image dans le fond, teintée. gradient : bas, milieu, haut (rouge sang, jaune pus, vert nécrotique)
+    anims = { 62, 49, 68, 70 },
+    dots = { { file = "Interface\\MoneyFrame\\UI-GoldIcon", color = { 1, 1, 1, 0.85 }, list = COINS },
+      { file = "Interface\\Cooldown\\star4", color = { 1, 0.85, 0.35, 0.9 }, list = SPARKS, twinkle = true } }, -- étincelles
+    glow = 0.28, gilt = "Interface\\DialogFrame\\UI-DialogBox-Gold-Border", -- bordure dorée des fenêtres
+    models = { { key = "chest", id = 219372, alpha = 0.3, cam = 1.6, rot = -0.5 } } }, -- alpha : 1 - voile
+  -- emblem : grande image au centre du fond, teintée (ici le cercle runique du Fléau)
   scourge = { display = 137, icon = "Interface\\Icons\\Spell_Shadow_RaiseDead", cam = 1.15, z = 0.1, y = -19, size = 90,
-    anims = { 74, 68 }, say = "Pour le Fléau !", click = "Clic : la goule rugit",
-    emblem = { file = 195094, color = { 0.62, 0.85, 0.25 }, alpha = 0.35 }, -- cercle runique du Fléau (G_CastingCircle)
-    gradient = { { 0.50, 0.02, 0.05, 0.80 }, { 0.70, 0.60, 0.10, 0.30 }, { 0.25, 0.50, 0.05, 0.45 } } },
+    anims = { 61, 16, 54, 74 },
+    emblem = { file = 195094, color = { 0.62, 0.85, 0.25 }, alpha = 0.35, pulse = 4 }, glow = 0, -- G_CastingCircle, respire en 4 s
+    -- plusieurs groupes de particules. drift : dérive sur le côté ; fade : part du trajet où ça s'efface ;
+    -- splash : s'écrase à l'arrivée ; pause : attente avant de recommencer ; spin : tourne en tombant (degrés)
+    dots = {
+      { file = DOT, color = { 0.55, 0.02, 0.03, 0.9 }, list = DRIPS, drop = true, fade = 0, splash = true, pause = 5 }, -- gouttes de sang
+      { file = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8", color = { 0.80, 0.90, 0.65, 0.55 }, list = SKULLS,
+        spin = 120, pause = 6 } } }, -- crânes
 }
+
+local FALLBACK = { 61, 62, 49, 16, 17, 54, 53, 32, 60 } -- si le modèle n'a aucune des animations prévues
 
 local function mascotPlay(m)
   local model, sc = m.model, m.scene
   if not model then return end
-  local anim = sc.anims[1]
-  if model.HasAnimation then
-    for _, a in ipairs(sc.anims) do if model:HasAnimation(a) ~= false then anim = a; break end end
+  if not m.anims then
+    local list = {}
+    local function keep(ids)
+      for _, a in ipairs(ids) do
+        if not model.HasAnimation or model:HasAnimation(a) ~= false then list[#list + 1] = a end
+      end
+    end
+    keep(sc.anims)
+    if #list == 0 then keep(FALLBACK) end
+    if #list == 0 then list = { sc.anims[1] } end
+    m.anims, m.turn = list, 0
   end
-  pcall(model.SetAnimation, model, anim)
+  m.turn = m.turn % #m.anims + 1
+  pcall(model.SetAnimation, model, m.anims[m.turn])
   if _G.C_Timer then _G.C_Timer.After(4, function() pcall(model.SetAnimation, model, 0) end) end
 end
 
@@ -430,7 +455,7 @@ local function mascot(f, sc)
       pcall(model.SetRotation, model, -0.35)
       pcall(model.SetPosition, model, 0, 0, sc.z)
     end
-    model:SetScript("OnModelLoaded", pose)
+    model:SetScript("OnModelLoaded", function() m.anims = nil; pose() end) -- ses animations ne sont connues qu'une fois chargé
     pcall(model.SetDisplayInfo, model, sc.display)
     pose()
     model:EnableMouse(false)
@@ -440,15 +465,6 @@ local function mascot(f, sc)
     m.icon:SetTexture(sc.icon)
     m.icon:SetPoint("BOTTOM", 0, 4)
   end
-  m:SetScript("OnEnter", function(self)
-    local tip = _G.GameTooltip
-    if not tip then return end
-    tip:SetOwner(self, "ANCHOR_TOP")
-    tip:AddLine(L(sc.say), T.gold[1], T.gold[2], T.gold[3])
-    tip:AddLine(L(sc.click), T.muted[1], T.muted[2], T.muted[3])
-    tip:Show()
-  end)
-  m:SetScript("OnLeave", T.HideTip)
   m:SetScript("OnClick", mascotPlay)
   return m
 end
@@ -456,63 +472,131 @@ end
 local function sceneDecor(f, sc)
   local d = _G.CreateFrame("Frame", nil, f)
   d:SetAllPoints(f)
-  d.scene = sc
+  d.scene, d.owner = sc, f
   d.glow = d:CreateTexture(nil, "BACKGROUND")
-  if sc.gradient then -- deux moitiés : bas -> milieu, milieu -> haut
-    d.glow:SetPoint("TOPLEFT", d, "LEFT", 0, 0)
-    d.glow:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", 0, 0)
-    d.glow2 = d:CreateTexture(nil, "BACKGROUND")
-    d.glow2:SetPoint("TOPLEFT", d, "TOPLEFT", 0, 0)
-    d.glow2:SetPoint("BOTTOMRIGHT", d, "RIGHT", 0, 0)
-  else
-    d.glow:SetPoint(sc.top and "TOPLEFT" or "BOTTOMLEFT", 0, 0)
-    d.glow:SetPoint(sc.top and "TOPRIGHT" or "BOTTOMRIGHT", 0, 0)
-    d.glow:SetHeight(90)
-  end
-  if f.isMain and sc.emblem then -- sur la fenêtre elle-même : juste au-dessus du fond, sous tout le reste
-    d.emblem = f:CreateTexture(nil, "BACKGROUND", nil, 1)
-    d.emblem:SetPoint("CENTER", f, "CENTER", 0, 0)
+  d.glow:SetPoint(sc.top and "TOPLEFT" or "BOTTOMLEFT", 0, 0)
+  d.glow:SetPoint(sc.top and "TOPRIGHT" or "BOTTOMRIGHT", 0, 0)
+  d.glow:SetHeight(90)
+  if f.isMain and sc.emblem then
+    d.emblem = d:CreateTexture(nil, "BACKGROUND", nil, 1)
     d.emblem:SetTexture(sc.emblem.file)
     pcall(d.emblem.SetDesaturated, d.emblem, true)
     local c = sc.emblem.color
     d.emblem:SetVertexColor(c[1], c[2], c[3])
   end
-  if f.isMain and sc.chest then
-    local ok, m = pcall(_G.CreateFrame, "PlayerModel", nil, f)
-    if ok and m and m.SetModel then
-      m:SetPoint("CENTER", f, "CENTER", 0, -10)
-      m:SetFrameStrata("BACKGROUND") -- derrière tout le contenu de la fenêtre (réglé en jeu)
-      local function pose()
-        pcall(m.SetPortraitZoom, m, 0)
-        pcall(m.SetCamDistanceScale, m, 1.6)
-        pcall(m.SetRotation, m, -0.5)
+  if f.isMain and sc.models then
+    -- Calque du fond : les modèles 3D se dessinent au-dessus des textures d'un cadre, alors fond et modèles
+    -- passent dans un cadre de la strate BACKGROUND, derrière tout le contenu de la fenêtre.
+    local back = _G.CreateFrame("Frame", nil, d)
+    back:SetAllPoints(f)
+    back:SetFrameStrata("BACKGROUND")
+    back.bg = back:CreateTexture(nil, "BACKGROUND")
+    back.bg:SetAllPoints(back)
+    -- Voile couleur fond posé sur les modèles (la transparence ne marche pas sur un modèle 3D, vu en jeu).
+    back.veil = _G.CreateFrame("Frame", nil, back)
+    back.veil:SetAllPoints(f)
+    back.veil.tex = back.veil:CreateTexture(nil, "BACKGROUND")
+    back.veil.tex:SetAllPoints(back.veil)
+    d.back, d.models = back, {}
+    for _, md in ipairs(sc.models) do
+      local ok, m = pcall(_G.CreateFrame, "PlayerModel", nil, back)
+      if ok and m and m.SetModel then
+        local function pose()
+          pcall(m.SetPortraitZoom, m, 0)
+          pcall(m.SetCamDistanceScale, m, md.cam)
+          pcall(m.SetRotation, m, md.rot or 0)
+        end
+        m:SetScript("OnModelLoaded", pose)
+        pcall(m.SetModel, m, md.id)
+        pose()
+        m:EnableMouse(false)
+        m.def = md
+        d.models[#d.models + 1] = m
+        d[md.key] = m
       end
-      m:SetScript("OnModelLoaded", pose)
-      pcall(m.SetModel, m, sc.chest.model)
-      pose()
-      m:EnableMouse(false)
-      d.chest = m
     end
   end
   d.bubbles = {}
-  for _, b in ipairs(sc.dots and sc.dots.list or {}) do
-    local t = d:CreateTexture(nil, "BACKGROUND")
-    t:SetSize(b[2], b[2])
-    t:SetTexture(sc.dots.file)
-    local c = sc.dots.color
-    t:SetVertexColor(c[1], c[2], c[3], c[4])
-    t.at, t.delay = b[1], b[4]
-    t.anim = t:CreateAnimationGroup()
-    t.anim:SetLooping("REPEAT")
-    t.move = t.anim:CreateAnimation("Translation")
-    t.move:SetDuration(b[3])
-    local fade = t.anim:CreateAnimation("Alpha") -- s'efface au bout du trajet
-    fade:SetFromAlpha(1)
-    fade:SetToAlpha(0)
-    fade:SetDuration(b[3] * 0.35)
-    if fade.SetStartDelay then fade:SetStartDelay(b[3] * 0.65) end
-    t:Hide()
-    d.bubbles[#d.bubbles + 1] = t
+  local groups = sc.dots and (sc.dots.list and { sc.dots } or sc.dots) or {}
+  for _, g in ipairs(groups) do
+    for _, b in ipairs(g.list) do
+      local t = d:CreateTexture(nil, "BACKGROUND")
+      t:SetSize(b[2], g.drop and b[2] * 1.6 or b[2]) -- une goutte est plus haute que large
+      t:SetTexture(g.file)
+      local c = g.color
+      t:SetVertexColor(c[1], c[2], c[3], c[4])
+      t.at, t.delay, t.group = b[1], b[4], g
+      t.anim = t:CreateAnimationGroup()
+      t.anim:SetLooping("REPEAT")
+      if g.twinkle then
+        t.y = b[5]
+        pcall(t.SetBlendMode, t, "ADD") -- brille
+        local on = t.anim:CreateAnimation("Alpha")
+        on:SetFromAlpha(0); on:SetToAlpha(1); on:SetDuration(0.35); on:SetOrder(1)
+        local turn = t.anim:CreateAnimation("Rotation")
+        if turn then turn:SetDegrees(90); turn:SetDuration(0.8); turn:SetOrder(1) end
+        local off = t.anim:CreateAnimation("Alpha")
+        off:SetFromAlpha(1); off:SetToAlpha(0); off:SetDuration(0.45); off:SetOrder(2)
+        local wait = t.anim:CreateAnimation("Alpha")
+        wait:SetFromAlpha(0); wait:SetToAlpha(0); wait:SetDuration(b[3]); wait:SetOrder(3)
+      else
+      t.move = t.anim:CreateAnimation("Translation")
+      t.move:SetDuration(b[3])
+      local part = g.fade or 0.35
+      if part > 0 then -- s'efface au bout du trajet
+        local fade = t.anim:CreateAnimation("Alpha")
+        fade:SetFromAlpha(1)
+        fade:SetToAlpha(0)
+        fade:SetDuration(b[3] * part)
+        if fade.SetStartDelay then fade:SetStartDelay(b[3] * (1 - part)) end
+      end
+      if g.spin then
+        local turn = t.anim:CreateAnimation("Rotation")
+        if turn then turn:SetDegrees(g.spin); turn:SetDuration(b[3]) end
+      end
+      local order = 2
+      if g.splash then -- à l'arrivée : s'écrase et s'étale, puis disparaît
+        local squash = t.anim:CreateAnimation("Scale")
+        if squash then
+          pcall(squash.SetScaleTo, squash, 3, 0.35)
+          if not squash.SetScaleTo then pcall(squash.SetScale, squash, 3, 0.35) end
+          pcall(squash.SetOrigin, squash, "BOTTOM", 0, 0)
+          squash:SetDuration(0.3)
+          squash:SetOrder(order)
+        end
+        local gone = t.anim:CreateAnimation("Alpha")
+        gone:SetFromAlpha(1)
+        gone:SetToAlpha(0)
+        gone:SetDuration(0.3)
+        gone:SetOrder(order)
+        order = order + 1
+      end
+      if g.pause then -- invisible un moment avant le trajet suivant : pas de pluie continue
+        local wait = t.anim:CreateAnimation("Alpha")
+        wait:SetFromAlpha(0)
+        wait:SetToAlpha(0)
+        wait:SetDuration(g.pause)
+        wait:SetOrder(order)
+      end
+      end
+      t:Hide()
+      d.bubbles[#d.bubbles + 1] = t
+    end
+  end
+  if sc.gilt then
+    d.gilt = _G.CreateFrame("Frame", nil, d, "BackdropTemplate")
+    d.gilt:SetPoint("TOPLEFT", f, "TOPLEFT", -6, 6)
+    d.gilt:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 6, -6)
+    if d.gilt.SetBackdrop then d.gilt:SetBackdrop({ edgeFile = sc.gilt, edgeSize = 20 }) end
+    d.gilt:EnableMouse(false)
+  end
+  if f.isMain and sc.emblem and sc.emblem.pulse then -- le cercle s'allume et s'éteint doucement
+    d.clock = 0
+    d:SetScript("OnUpdate", function(self, dt)
+      self.clock = (self.clock + dt) % sc.emblem.pulse
+      local k = 0.5 + 0.5 * math.sin(self.clock / sc.emblem.pulse * 2 * math.pi)
+      self.emblem:SetAlpha(sc.emblem.alpha * (self.alpha or 1) * (0.45 + 0.75 * k))
+    end)
   end
   if f.isMain then d.mascot = mascot(f, sc) end
   return d
@@ -528,21 +612,32 @@ end
 
 local function paintScene(d, th, a)
   local sc, c = d.scene, th.line
-  local g = sc.gradient
-  if g then
-    gradient(d.glow, g[1], g[2], a)
-    gradient(d.glow2, g[2], g[3], a)
-  else
-    local strong, none = { c[1], c[2], c[3], sc.glow }, { c[1], c[2], c[3], 0 }
-    gradient(d.glow, sc.top and none or strong, sc.top and strong or none, a)
-  end
+  local strong, none = { c[1], c[2], c[3], sc.glow }, { c[1], c[2], c[3], 0 }
+  gradient(d.glow, sc.top and none or strong, sc.top and strong or none, a)
+  d.alpha = a
+  if d.gilt then d.gilt:SetAlpha(math.min(1, a * 2)) end -- fond transparent : plus de bordure
   if d.emblem then
     d.emblem:SetAlpha(sc.emblem.alpha * a)
     if a > 0 then d.emblem:Show() else d.emblem:Hide() end
   end
-  if d.chest then
-    d.chest:SetAlpha(sc.chest.alpha * a) -- un modèle 3D suit la transparence de son cadre
-    if a > 0 then d.chest:Show() else d.chest:Hide() end
+  if d.back then -- le fond de la fenêtre passe sous les modèles
+    local f, bg = d.owner, th.bg
+    -- La fenêtre impose sa strate à tous ses enfants quand on la change : on remet le calque du fond derrière.
+    d.back:SetFrameStrata("BACKGROUND")
+    d.back.bg:SetColorTexture(bg[1], bg[2], bg[3], a)
+    f.bg:SetColorTexture(bg[1], bg[2], bg[3], 0)
+    -- Ordre dans la strate du fond : couleur, modèles, voile ; tout le contenu de la fenêtre reste au-dessus.
+    local level, veil = d.back:GetFrameLevel() or 1, 0
+    for _, m in ipairs(d.models) do
+      m:SetFrameStrata("BACKGROUND")
+      m:SetFrameLevel(level + 1)
+      veil = math.max(veil, 1 - m.def.alpha)
+      if a >= 0.2 then m:Show() else m:Hide() end
+    end
+    d.back.veil:SetFrameStrata("BACKGROUND")
+    d.back.veil:SetFrameLevel(level + 10) -- bien au-dessus du modèle, sinon il passe devant (vu en jeu)
+    d.back.veil.tex:SetColorTexture(bg[1], bg[2], bg[3], veil)
+    if a >= 0.2 then d.back.veil:Show() else d.back.veil:Hide() end
   end
   d.on = a >= 0.2
   for _, t in ipairs(d.bubbles) do
@@ -596,21 +691,28 @@ function T.FitScan(f)
     h.move:SetOffset(0, 2 - height)
     h.anim:Play()
   end
-  local side = math.floor(math.min(height, f:GetWidth() or height) * 0.8)
-  for _, key in ipairs({ "faction", "goblin", "scourge", "murloc" }) do
-    local d = f[key .. "Deco"]
-    if d and d.emblem then d.emblem:SetSize(side, side) end
-    if d and d.chest then d.chest:SetSize(side, side) end
-  end
+  local width = f:GetWidth() or height
+  local side = math.floor(math.min(height, width) * 0.8)
+  local fd = f.factionDeco
+  if fd and fd.emblem then fd.emblem:SetSize(side, side); fd.emblem:SetPoint("CENTER", f, "CENTER", 0, 0) end
+  local gd = f.goblinDeco
+  if gd and gd.chest then gd.chest:SetSize(side, side); gd.chest:ClearAllPoints(); gd.chest:SetPoint("CENTER", f, "CENTER", 0, -10) end
+  local sd = f.scourgeDeco
+  if sd and sd.emblem then sd.emblem:SetSize(side, side); sd.emblem:SetPoint("CENTER", f, "CENTER", 0, 0) end
   for key in pairs(T.SCENES) do
     local d = f[key .. "Deco"]
     if d and d.height ~= height then
       d.height = height
-      local width, up = f:GetWidth() or 200, d.scene.dots and d.scene.dots.up
+      local width = f:GetWidth() or 200
       for _, t in ipairs(d.bubbles) do
+        local up = t.group.up
         t:ClearAllPoints()
-        t:SetPoint(up and "BOTTOMLEFT" or "TOPLEFT", math.floor(width * t.at), up and 2 or -2)
-        t.move:SetOffset(0, up and height - 10 or 10 - height)
+        if t.group.twinkle then
+          t:SetPoint("CENTER", f, "BOTTOMLEFT", math.floor(width * t.at), math.floor(height * t.y))
+        else
+          t:SetPoint(up and "BOTTOMLEFT" or "TOPLEFT", math.floor(width * t.at), up and 2 or -2)
+          t.move:SetOffset(t.group.drift or 0, up and height - 10 or 10 - height)
+        end
         if t.anim:IsPlaying() then t.anim:Stop(); t.anim:Play() end
       end
     end
