@@ -1881,12 +1881,15 @@ test("thème faction : Horde rouge, Alliance bleu et or, blason ; scènes gobeli
   local anim
   d.mascot.model.SetAnimation = function(_, a) anim = a end
   d.mascot.scripts.OnClick(d.mascot); eq(anim, 68)
-  UI.ToggleOptions(); eq(UI.options.goblinDeco.mascot, nil, "un seul gobelin")
+  eq(d.chest.kind, "PlayerModel"); eq(d.chest.shown, true, "coffre au trésor dans le fond")
+  UI.SetBgAlpha(0); eq(d.chest.shown, false, "fond transparent : pas de coffre"); UI.SetBgAlpha(0.75)
+  UI.ToggleOptions(); eq(UI.options.goblinDeco.mascot, nil, "un seul gobelin"); eq(UI.options.goblinDeco.chest, nil)
   -- Fléau : brume qui monte, une goule qui rugit ; l'autre mascotte disparaît
   ns.Commands.Handle("theme fléau"); eq(ns.db.theme, "scourge")
   local g = UI.frame.scourgeDeco
   eq(g.shown, true); eq(d.shown, false); eq(d.mascot.shown, false); eq(g.mascot.shown, true)
-  eq(g.bubbles[1].points[1][1], "BOTTOMLEFT", "la brume monte")
+  eq(#g.bubbles, 0, "plus de brume"); eq(g.emblem.shown, true); eq(g.emblem.texture, 195094)
+  eq(g.glow2 ~= nil, true, "dégradé en trois couleurs"); eq(d.chest.shown, false, "le coffre part avec le gobelin")
   g.mascot.model.SetAnimation = function(_, a) anim = a end
   g.mascot.scripts.OnClick(g.mascot); eq(anim, 74)
   ns.Commands.Handle("theme gobelin"); eq(ns.db.theme, "goblin"); eq(g.mascot.shown, false); eq(d.mascot.shown, true)

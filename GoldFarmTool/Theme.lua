@@ -34,10 +34,10 @@ T.THEMES = {
   goblin = { gold = { 1, 0.84, 0.22 }, violet = { 0.45, 0.92, 0.42 }, green = { 0.45, 0.95, 0.40 }, red = { 1, 0.40, 0.32 },
     text = { 1, 0.97, 0.88 }, muted = { 0.82, 0.78, 0.60 }, label = { 1, 0.88, 0.45 }, line = { 0.95, 0.76, 0.20 },
     dark = { 0.09, 0.10, 0.04 }, bg = { 0.03, 0.05, 0.02 }, panel = { 0.05, 0.07, 0.03 }, titles = "Fonts\\MORPHEUS.TTF" },
-  -- Fléau : vert nécrotique sur noir, brume qui monte et une goule sur la fenêtre
-  scourge = { gold = { 0.58, 1, 0.42 }, violet = { 0.70, 0.55, 1 }, green = { 0.45, 1, 0.62 }, red = { 1, 0.36, 0.36 },
-    text = { 0.88, 0.96, 0.88 }, muted = { 0.62, 0.75, 0.62 }, label = { 0.72, 1, 0.62 }, line = { 0.45, 0.95, 0.32 },
-    dark = { 0.04, 0.08, 0.04 }, bg = { 0.01, 0.025, 0.01 }, panel = { 0.02, 0.04, 0.02 }, titles = "Fonts\\MORPHEUS.TTF" },
+  -- Fléau : vert peste, jaune pus et rouge sang, cercle runique des nécropoles en fond, une goule sur la fenêtre
+  scourge = { gold = { 0.66, 0.88, 0.30 }, violet = { 0.95, 0.45, 0.40 }, green = { 0.55, 0.95, 0.40 }, red = { 1, 0.36, 0.36 },
+    text = { 0.92, 0.92, 0.84 }, muted = { 0.74, 0.72, 0.56 }, label = { 0.90, 0.84, 0.42 }, line = { 0.55, 0.72, 0.16 },
+    dark = { 0.08, 0.06, 0.03 }, bg = { 0.025, 0.02, 0.01 }, panel = { 0.04, 0.03, 0.015 }, titles = "Fonts\\MORPHEUS.TTF" },
 }
 
 -- Couleurs de faction : accent, accent Donjon, texte des boutons, traits, fonds.
@@ -385,19 +385,22 @@ local DOT = "Interface\\CharacterFrame\\TempPortraitAlphaMask" -- disque blanc a
 -- { position (part de la largeur), taille, durée du trajet, départ décalé }
 local DRIFT = { { 0.08, 4, 7, 0 }, { 0.21, 6, 9, 2.5 }, { 0.37, 3, 6, 4 }, { 0.55, 5, 8, 1 }, { 0.68, 3, 7, 5.5 }, { 0.83, 7, 10, 3 }, { 0.93, 4, 6, 1.8 } }
 local COINS = { { 0.12, 9, 5, 0 }, { 0.3, 7, 6, 2.2 }, { 0.48, 10, 4.5, 3.6 }, { 0.66, 8, 5.5, 1.1 }, { 0.86, 9, 5, 4.4 } }
-local MISTS = { { 0.1, 10, 12, 0 }, { 0.3, 7, 14, 4 }, { 0.52, 12, 11, 2 }, { 0.72, 8, 13, 6 }, { 0.9, 10, 12, 3 } }
 
 -- display : modèle du jeu (CreatureDisplayInfo). cam, z, y : cadrage réglé en jeu. anims : la première que le modèle a.
 T.SCENES = {
   murloc = { display = 15394, icon = "Interface\\Icons\\INV_Misc_Head_Murloc_01", cam = 0.75, z = 0.2, y = -19,
     anims = { 69, 68 }, say = "Mrrglglglgl !", click = "Clic : le murloc danse",
     dots = { file = DOT, color = { 0.75, 1, 0.95, 0.6 }, list = DRIFT, up = true }, glow = 0.16 },
+  -- chest : coffre au trésor en 3D dans le fond (modèle du jeu)
   goblin = { display = 1140, icon = "Interface\\Icons\\INV_Misc_Coin_01", cam = 0.75, z = 0.2, y = -19,
     anims = { 68, 70, 69 }, say = "Le temps, c'est de l'argent, l'ami !", click = "Clic : le gobelin fait la fête",
-    dots = { file = "Interface\\MoneyFrame\\UI-GoldIcon", color = { 1, 1, 1, 0.85 }, list = COINS }, glow = 0.12, top = true },
+    dots = { file = "Interface\\MoneyFrame\\UI-GoldIcon", color = { 1, 1, 1, 0.85 }, list = COINS }, glow = 0.12, top = true,
+    chest = { model = 219372, alpha = 0.4 } },
+  -- emblem : grande image dans le fond, teintée. gradient : bas, milieu, haut (rouge sang, jaune pus, vert nécrotique)
   scourge = { display = 137, icon = "Interface\\Icons\\Spell_Shadow_RaiseDead", cam = 1.15, z = 0.1, y = -19, size = 90,
     anims = { 74, 68 }, say = "Pour le Fléau !", click = "Clic : la goule rugit",
-    dots = { file = DOT, color = { 0.55, 1, 0.45, 0.35 }, list = MISTS, up = true }, glow = 0.2 },
+    emblem = { file = 195094, color = { 0.62, 0.85, 0.25 }, alpha = 0.35 }, -- cercle runique du Fléau (G_CastingCircle)
+    gradient = { { 0.50, 0.02, 0.05, 0.80 }, { 0.70, 0.60, 0.10, 0.30 }, { 0.25, 0.50, 0.05, 0.45 } } },
 }
 
 local function mascotPlay(m)
@@ -455,11 +458,44 @@ local function sceneDecor(f, sc)
   d:SetAllPoints(f)
   d.scene = sc
   d.glow = d:CreateTexture(nil, "BACKGROUND")
-  d.glow:SetPoint(sc.top and "TOPLEFT" or "BOTTOMLEFT", 0, 0)
-  d.glow:SetPoint(sc.top and "TOPRIGHT" or "BOTTOMRIGHT", 0, 0)
-  d.glow:SetHeight(90)
+  if sc.gradient then -- deux moitiés : bas -> milieu, milieu -> haut
+    d.glow:SetPoint("TOPLEFT", d, "LEFT", 0, 0)
+    d.glow:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", 0, 0)
+    d.glow2 = d:CreateTexture(nil, "BACKGROUND")
+    d.glow2:SetPoint("TOPLEFT", d, "TOPLEFT", 0, 0)
+    d.glow2:SetPoint("BOTTOMRIGHT", d, "RIGHT", 0, 0)
+  else
+    d.glow:SetPoint(sc.top and "TOPLEFT" or "BOTTOMLEFT", 0, 0)
+    d.glow:SetPoint(sc.top and "TOPRIGHT" or "BOTTOMRIGHT", 0, 0)
+    d.glow:SetHeight(90)
+  end
+  if f.isMain and sc.emblem then -- sur la fenêtre elle-même : juste au-dessus du fond, sous tout le reste
+    d.emblem = f:CreateTexture(nil, "BACKGROUND", nil, 1)
+    d.emblem:SetPoint("CENTER", f, "CENTER", 0, 0)
+    d.emblem:SetTexture(sc.emblem.file)
+    pcall(d.emblem.SetDesaturated, d.emblem, true)
+    local c = sc.emblem.color
+    d.emblem:SetVertexColor(c[1], c[2], c[3])
+  end
+  if f.isMain and sc.chest then
+    local ok, m = pcall(_G.CreateFrame, "PlayerModel", nil, f)
+    if ok and m and m.SetModel then
+      m:SetPoint("CENTER", f, "CENTER", 0, -10)
+      m:SetFrameStrata("BACKGROUND") -- derrière tout le contenu de la fenêtre (réglé en jeu)
+      local function pose()
+        pcall(m.SetPortraitZoom, m, 0)
+        pcall(m.SetCamDistanceScale, m, 1.6)
+        pcall(m.SetRotation, m, -0.5)
+      end
+      m:SetScript("OnModelLoaded", pose)
+      pcall(m.SetModel, m, sc.chest.model)
+      pose()
+      m:EnableMouse(false)
+      d.chest = m
+    end
+  end
   d.bubbles = {}
-  for _, b in ipairs(sc.dots.list) do
+  for _, b in ipairs(sc.dots and sc.dots.list or {}) do
     local t = d:CreateTexture(nil, "BACKGROUND")
     t:SetSize(b[2], b[2])
     t:SetTexture(sc.dots.file)
@@ -482,14 +518,32 @@ local function sceneDecor(f, sc)
   return d
 end
 
+-- Dégradé vertical (de la couleur du bas vers celle du haut), sinon couleur unie.
+local function gradient(t, lo, hi, a)
+  t:SetColorTexture(1, 1, 1, 1)
+  local C = _G.CreateColor
+  local ok = C and pcall(t.SetGradient, t, "VERTICAL", C(lo[1], lo[2], lo[3], lo[4] * a), C(hi[1], hi[2], hi[3], hi[4] * a))
+  if not ok then t:SetColorTexture(lo[1], lo[2], lo[3], (lo[4] + hi[4]) / 2 * a) end
+end
+
 local function paintScene(d, th, a)
   local sc, c = d.scene, th.line
-  local strong, none = _G.CreateColor and _G.CreateColor(c[1], c[2], c[3], sc.glow * a), _G.CreateColor and _G.CreateColor(c[1], c[2], c[3], 0)
-  d.glow:SetColorTexture(1, 1, 1, 1)
-  -- VERTICAL : de la couleur du bas vers celle du haut
-  local lo, hi = sc.top and none or strong, sc.top and strong or none
-  local ok = strong and pcall(d.glow.SetGradient, d.glow, "VERTICAL", lo, hi)
-  if not ok then d.glow:SetColorTexture(c[1], c[2], c[3], 0.05 * a) end
+  local g = sc.gradient
+  if g then
+    gradient(d.glow, g[1], g[2], a)
+    gradient(d.glow2, g[2], g[3], a)
+  else
+    local strong, none = { c[1], c[2], c[3], sc.glow }, { c[1], c[2], c[3], 0 }
+    gradient(d.glow, sc.top and none or strong, sc.top and strong or none, a)
+  end
+  if d.emblem then
+    d.emblem:SetAlpha(sc.emblem.alpha * a)
+    if a > 0 then d.emblem:Show() else d.emblem:Hide() end
+  end
+  if d.chest then
+    d.chest:SetAlpha(sc.chest.alpha * a) -- un modèle 3D suit la transparence de son cadre
+    if a > 0 then d.chest:Show() else d.chest:Hide() end
+  end
   d.on = a >= 0.2
   for _, t in ipairs(d.bubbles) do
     if not d.on then
@@ -542,16 +596,17 @@ function T.FitScan(f)
     h.move:SetOffset(0, 2 - height)
     h.anim:Play()
   end
-  local fd = f.factionDeco
-  if fd and fd.emblem then
-    local side = math.floor(math.min(height, f:GetWidth() or height) * 0.8)
-    fd.emblem:SetSize(side, side)
+  local side = math.floor(math.min(height, f:GetWidth() or height) * 0.8)
+  for _, key in ipairs({ "faction", "goblin", "scourge", "murloc" }) do
+    local d = f[key .. "Deco"]
+    if d and d.emblem then d.emblem:SetSize(side, side) end
+    if d and d.chest then d.chest:SetSize(side, side) end
   end
   for key in pairs(T.SCENES) do
     local d = f[key .. "Deco"]
     if d and d.height ~= height then
       d.height = height
-      local width, up = f:GetWidth() or 200, d.scene.dots.up
+      local width, up = f:GetWidth() or 200, d.scene.dots and d.scene.dots.up
       for _, t in ipairs(d.bubbles) do
         t:ClearAllPoints()
         t:SetPoint(up and "BOTTOMLEFT" or "TOPLEFT", math.floor(width * t.at), up and 2 or -2)
@@ -609,6 +664,7 @@ function T.Decorate(f, a, key, panel)
       for _, t in ipairs(d.bubbles or {}) do t.anim:Stop(); t:Hide() end
       if d.mascot then d.mascot:Hide() end
       if d.emblem then d.emblem:Hide() end
+      if d.chest then d.chest:Hide() end
     end
   end
   T.FitScan(f)
