@@ -1,0 +1,180 @@
+-- Commands.lua : commandes /gft
+local _, ns = ...
+local L = ns.L
+local C = ns.Module("Commands")
+
+local HELP = {
+  "/gft  - affiche / cache la fenêtre",
+  "/gft start | pause | reset  - chrono (reset = enregistre la session dans l'historique)",
+  "/gft annuler  - remet à zéro sans enregistrer ; le chrono attend « Démarrer »",
+  "/gft farming | donjon  - choisit l'onglet du haut (automatique en entrant dans un donjon)",
+  "/gft stats  - résumé dans le chat",
+  "/gft historique  - 10 dernières sessions (et le record)",
+  "/gft prix auto | hv | vendeur  - source des prix des objets",
+  "/gft scan  - relève les prix de l'HV (hôtel des ventes ouvert)   /gft scan auto  - à chaque ouverture (on/off)",
+  "/gft objectif <minutes>  - durée d'un run (alerte à la fin), 0 = off",
+  "/gft sacs <n>  - alerte quand il reste n places (0 = off)",
+  "/gft mini | normal | grand  - taille de la fenêtre (ou tirer ses bords à la souris)",
+  "/gft recolte  - résumé par activité (pêche, plantes, filons, malles...)",
+  "/gft options  - options (aussi : clic droit sur la fenêtre)",
+  "/gft theme moderne | classique | holo  - apparence   /gft tuto  - revoir le tutoriel",
+  "/gft fond <0-100> | noir | transparent  - opacité du fond",
+  "/gft remous <minutes>  - minuteur des remous élémentaires sur la minicarte (0 = off)",
+  "/gft butin  - affiche / cache la liste des objets ramassés",
+  "/gft auto  - démarrage auto du chrono au 1er kill (on/off)",
+  "/gft son  - son des alertes (on/off)",
+  "/gft lock  - verrouille la fenêtre   /gft echelle <0.5-2>",
+  "/gft debug  - comment les kills sont détectés",
+}
+
+local function onOff(v) return v and "|cff40ff40on|r" or "|cffff4040off|r" end
+
+function C.PrintStats()
+  local st = ns.Session.Stats()
+  local M = ns.FormatMoney
+  ns.Print((L"%s | or %s + objets %s = %s | %s/h | %d kills (%s/h) | %s/kill"):format(
+    ns.FormatTime(st.elapsed), M(st.money, true), M(st.items, true), M(st.total, true),
+    st.gph and M(st.gph, true) or "-", st.kills, st.kph and ("%.0f"):format(st.kph) or "-",
+    st.perKill and M(st.perKill, true) or "-"))
+  local items = ns.Session.ItemList()
+  for i = 1, math.min(3, #items) do
+    local it = items[i]
+    ns.Print((L"  top %d : %s x%d = %s"):format(i, it.entry.link or it.entry.name or "?", it.entry.qty, M(it.value, true)))
+  end
+end
+
+function C.PrintHistory()
+  local h = ns.char.history or {}
+  if #h == 0 then ns.Print(L"aucune session enregistrée (/gft reset en fin de run)."); return end
+  for i = 1, math.min(10, #h) do
+    local e = h[i]
+    local ok, d = pcall(_G.date or os.date, L"%d/%m %H:%M", e.date)
+    ns.Print((L"%s %s : %s en %s -> %s/h, %d kills"):format(ok and d or "?", ns.ZoneText(e.zone or "?"),
+      ns.FormatMoney(e.total, true), ns.FormatTime(e.duration), ns.FormatMoney(e.gph or 0, true), e.kills or 0))
+  end
+  local best = ns.Session.Best()
+  if best then ns.Print((L"record (run de 10 min ou plus) : %s/h à %s"):format(ns.FormatMoney(best.gph, true), ns.ZoneText(best.zone or "?"))) end
+end
+
+function C.Handle(input)
+  local cmd, arg = (input or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
+  local S, db = ns.Session, ns.db
+  if cmd == "" or cmd == "show" or cmd == "toggle" then
+    ns.UI.Toggle()
+  elseif cmd == "start" or cmd == "go" then
+    S.Start(); ns.Print(L"chrono démarré.")
+  elseif cmd == "pause" or cmd == "stop" then
+    S.Pause(); ns.Print(L"chrono en pause (kills et butin ne sont plus comptés).")
+  elseif cmd == "reset" then
+    ns.UI.DoReset(); ns.Print(L"nouvelle session.")
+  elseif cmd == "annuler" or cmd == "cancel" then
+    ns.UI.ConfirmCancel()
+  elseif cmd == "farming" or cmd == "farm" then
+    ns.UI.Show(); ns.UI.SetView("farm")
+  elseif cmd == "donjon" or cmd == "dungeon" then
+    ns.UI.Show(); ns.UI.SetView("dungeon")
+  elseif cmd == "stats" then
+    C.PrintStats()
+  elseif cmd == "historique" or cmd == "history" or cmd == "record" then
+    C.PrintHistory()
+  elseif cmd == "prix" or cmd == "price" then
+    local map = { auto = "auto", hv = "ah", ah = "ah", vendeur = "vendor", vendor = "vendor" }
+    if map[arg] then db.priceMode = map[arg] end
+    ns.Print(L"prix : " .. ns.Prices.ModeText() .. ".")
+  elseif cmd == "objectif" or cmd == "goal" then
+    local n = tonumber(arg)
+    if n and n >= 0 then db.goalMinutes = math.floor(n); S.Get().goalAlerted = false end
+    ns.Print((L"objectif de run : %s."):format(db.goalMinutes > 0 and (db.goalMinutes .. " min") or "off"))
+  elseif cmd == "sacs" or cmd == "bags" then
+    local n = tonumber(arg)
+    if n and n >= 0 then db.bagAlert = math.floor(n); ns.Alerts.bagWarned = false end
+    ns.Print((L"alerte sacs : %s."):format(db.bagAlert > 0 and (L"à " .. db.bagAlert .. L" place(s)") or "off"))
+  elseif cmd == "remous" or cmd == "pools" then
+    local n = tonumber(arg)
+    if n and n >= 0 then db.poolMinutes = math.floor(n); ns.Pools.Refresh() end
+    ns.Print((L"minuteur des remous : %s. %s."):format(db.poolMinutes > 0 and (db.poolMinutes .. " min") or "off", ns.Pools.DelayText()))
+  elseif cmd == "butin" or cmd == "loot" then
+    ns.UI.SetShowLoot(ns.db.showLoot == false)
+    ns.Print(L"liste des objets ramassés : " .. onOff(ns.db.showLoot))
+  elseif cmd == "mini" or cmd == "normal" or cmd == "grand" or cmd == "large" then
+    ns.UI.SetSize(cmd == "large" and "grand" or cmd)
+    ns.Print(L"taille de la fenêtre : " .. cmd)
+  elseif cmd == "recolte" or cmd == "récolte" or cmd == "gather" then
+    for _, c in ipairs(ns.Session.CatList()) do
+      ns.Print((L"%s : %d, %s (%s par %s)"):format(L(c.def.label), c.n, ns.FormatMoney(c.total, true),
+        c.per and ns.FormatMoney(c.per, true) or "-", c.key == "mobs" and "kill" or L(c.def.action)))
+    end
+  elseif cmd == "options" or cmd == "option" then
+    ns.UI.ToggleOptions()
+  elseif cmd == "theme" or cmd == "thème" then
+    local map = { moderne = "modern", modern = "modern", classique = "classic", classic = "classic", holo = "holo" }
+    if map[arg] then ns.UI.SetTheme(map[arg]) end
+    ns.Print(L"thème : " .. L(ns.UI.THEME_NAMES[db.theme]))
+  elseif cmd == "tuto" or cmd == "tutorial" then
+    ns.UI.StartTour()
+  elseif cmd == "fond" or cmd == "bg" then
+    local v = (arg == "noir" or arg == "black") and 100 or arg == "transparent" and 0 or tonumber(arg)
+    if v then ns.UI.SetBgAlpha(v / 100) end
+    ns.Print((L"fond : %d %%"):format(math.floor(ns.UI.BgAlpha() * 100 + 0.5)))
+  elseif cmd == "scan" then
+    if arg == "auto" then
+      db.autoScan = not db.autoScan
+      ns.Print(L"lecture des prix à l'ouverture de l'HV : " .. onOff(db.autoScan))
+    else
+      local why = ns.Prices.Scan()
+      if why then ns.Print(why) end
+    end
+  elseif cmd == "auto" then
+    db.autoStart = not db.autoStart
+    ns.Print(L"démarrage automatique : " .. onOff(db.autoStart))
+  elseif cmd == "son" or cmd == "sound" then
+    db.sound = not db.sound
+    ns.Print(L"son des alertes : " .. onOff(db.sound))
+  elseif cmd == "lock" then
+    db.locked = not db.locked
+    ns.Print(L"fenêtre verrouillée : " .. onOff(db.locked))
+  elseif cmd == "echelle" or cmd == "scale" then
+    local n = tonumber(arg)
+    if n and n >= 0.5 and n <= 2 then
+      ns.UI.SetScale(n)
+    end
+    ns.Print(L"échelle : " .. tostring(db.scale))
+  elseif cmd == "journal" then
+    if arg == "on" or arg == "off" or arg == "auto" then db.combatLog = arg end
+    ns.Print(L"journal de combat : " .. db.combatLog .. L" (actif : " .. onOff(ns.Kills.combatLogActive)
+      .. L") - effet après /reload")
+  elseif cmd == "debug" then
+    local K = ns.Kills
+    ns.Print((L"kills détectés par : unités %d, XP %d, butin %d, journal %d"):format(
+      K.sources.unit, K.sources.xp, K.sources.loot, K.sources.cleu))
+    ns.Print(L"journal de combat : " .. onOff(K.combatLogActive) .. (K.IsForever() and L" (Forever : bloqué)" or ""))
+    ns.Print(L"Auctionator (facultatif) : " .. onOff(ns.Prices.HasAuctionator()) .. L" | prix : " .. ns.Prices.ModeText())
+    local i = ns.Loot.lastInfo
+    if i then
+      ns.Print((L"dernier butin : %s | pêche %s | sources %s | sort %s | %d emplacement(s)"):format(
+        i.cat, i.fishing and L"oui" or L"non", i.kinds, i.spell, i.slots))
+      if i.fishing then
+        ns.Print((L"remous élémentaire : %s | objet pêché %s | position %s"):format(
+          i.pool and L"oui" or L"non", tostring(i.object or L"inconnu"), ns.Pools.Position() and L"lue" or L"illisible"))
+      end
+    else
+      ns.Print(L"dernier butin : aucune fenêtre de butin vue depuis le /reload")
+    end
+    local parts = {}
+    for _, c in ipairs(ns.Session.CatList()) do parts[#parts + 1] = L(c.def.label) .. " " .. c.n end
+    local keys = ns.Dungeon.Keys()
+    ns.Print((L"donjon : %s | boss lus pour : %s"):format(ns.char.inDungeon and (ns.ZoneText(ns.Dungeon.Name()) or "?") or L"non",
+      #keys > 0 and table.concat(keys, ", ") or L"aucun"))
+    ns.Print(L"activités : " .. (#parts > 0 and table.concat(parts, ", ") or L"aucune"))
+  else
+    ns.Print(L"commandes :")
+    for _, l in ipairs(HELP) do ns.Print(L(l)) end
+  end
+  if ns.UI.Refresh then ns.UI.Refresh() end
+end
+
+function C.Init()
+  _G.SLASH_GOLDFARMTOOL1, _G.SLASH_GOLDFARMTOOL2 = "/gft", "/goldfarm"
+  _G.SlashCmdList = _G.SlashCmdList or {}
+  _G.SlashCmdList.GOLDFARMTOOL = C.Handle
+end

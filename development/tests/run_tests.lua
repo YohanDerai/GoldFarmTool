@@ -1,0 +1,1794 @@
+-- Tests hors-jeu de GPH.  Lancer :  lua run_tests.lua  (depuis ce dossier ou avec le chemin)
+local here = (arg and arg[0] or ""):match("^(.*)[/\\]") or "."
+local ADDON_DIR = here .. "/../../GoldFarmTool/"
+
+--------------------------------------------------------------------------------
+-- Faux environnement WoW
+--------------------------------------------------------------------------------
+local W
+local SECRET = setmetatable({}, { __tostring = function() return "<secret>" end })
+local noop = function() end
+
+-- Cadre permissif : toute méthode inconnue existe et ne fait rien.
+local function newFrame(kind, name, parent, layer, font)
+  local f = { kind = kind, name = name, parent = parent, layer = layer, font = font, scripts = {}, events = {}, shown = true, text = nil, points = {} }
+  local methods = {}
+  function methods:RegisterEvent(e)
+    if W.forbidden[e] then error("événement interdit " .. e) end
+    self.events[e] = true
+  end
+  function methods:SetScript(n, fn) self.scripts[n] = fn end
+  function methods:GetScript(n) return self.scripts[n] end
+  function methods:Show() self.shown = true; if self.scripts.OnShow then self.scripts.OnShow(self) end end
+  function methods:Hide() local was = self.shown; self.shown = false; if was and self.scripts.OnHide then self.scripts.OnHide(self) end end
+  function methods:IsShown() return self.shown end
+  function methods:IsVisible() return self.shown end
+  function methods:SetAttribute(k, v) if W.lockdown then error("bouton sécurisé modifié en combat") end self.attr = self.attr or {}; self.attr[k] = v end
+  function methods:SetText(t) self.text = t end
+  function methods:GetText() return self.text end
+  function methods:GetStringHeight() return 100 end
+  function methods:SetPoint(...)
+    local a = { ... }
+    self.points[#self.points + 1] = a
+    if a[1] == "TOPLEFT" and a[3] == "BOTTOMLEFT" then self.left, self.top = a[4], a[5] end
+  end
+  function methods:ClearAllPoints() self.points = {} end
+  function methods:GetLeft() return rawget(self, "left") or 100 end
+  function methods:GetTop() return rawget(self, "top") or 700 end
+  function methods:GetEffectiveScale() return 1 end
+  function methods:GetPoint() return "TOPLEFT", nil, "BOTTOMLEFT", 12, 34 end
+  function methods:CreateFontString(_, layer, font) return newFrame("FontString", nil, self, layer, font) end
+  function methods:SetFontString(fs) self.fs = fs end
+  function methods:SetFontObject(font) self.font = font end
+  function methods:SetJustifyH(j) self.justify = j end
+  function methods:SetAllPoints(to) self.all = to or self.parent end
+  function methods:SetTexture(t) self.texture = t end
+  function methods:GetTexture() return self.texture end
+  function methods:SetAlpha(a) self.alpha = a end
+  function methods:SetScrollChild(c) self.scrollChild = c end
+  function methods:SetThumbTexture(t) self.thumbTexture = t end
+  function methods:SetMinMaxValues(a, b) self.min, self.max = a, b end
+  function methods:SetScale(n) self.scale = n end
+  function methods:GetScale() return self.scale or 1 end
+  function methods:StartMoving() self.moving = true end
+  function methods:SetChecked(v) self.checked = v and true or false end
+  function methods:GetChecked() return self.checked end
+  function methods:SetHeight(h) self.height = h end
+  function methods:SetWidth(w) self.width = w end
+  function methods:SetSize(w, h)
+    self.width, self.height = w, h
+    if self.scripts.OnSizeChanged then self.scripts.OnSizeChanged(self, w, h) end
+  end
+  function methods:GetWidth() return self.width end
+  function methods:GetHeight() return self.height end
+  function methods:StartSizing(point) self.sizing = point end
+  function methods:StopMovingOrSizing() self.sizing = false; self.moving = false end
+  function methods:CreateTexture(_, layer) return newFrame("Texture", nil, self, layer) end
+  function methods:SetColorTexture(r, g, b, a) self.color = { r, g, b, a } end
+  function methods:GetName() return self.name end
+  function methods:SetTextColor(r, g, b) self.textColor = { r, g, b } end
+  function methods:CreateAnimationGroup() return newFrame("AnimationGroup") end
+  function methods:CreateAnimation() return newFrame("Animation") end
+  function methods:Play() self.playing = true; self.plays = (self.plays or 0) + 1 end
+  function methods:Stop() self.playing = false end
+  function methods:IsPlaying() return self.playing end
+  function methods:SetValue(v)
+    self.value = v
+    if self.scripts.OnValueChanged then self.scripts.OnValueChanged(self, v) end
+  end
+  function methods:GetValue() return self.value end
+  return setmetatable(f, { __index = function(_, k) return methods[k] or (type(k) == "string" and k:match("^%u") and noop) or nil end })
+end
+
+local function itemLink(id)
+  local it = W.items[id]
+  return ("|cff%s|Hitem:%d::::::::60:::::|h[%s]|h|r"):format(it and it.color or "ffffff", id, it and it.name or "?")
+end
+
+local function boot(opts)
+  opts = opts or {}
+  W = {
+    t = opts.t or 1000000, items = {}, ah = {}, units = {}, loot = {}, money = 0, frames = {},
+    tickers = {}, afters = {}, free = { 16, 0, 0, 0, 0 }, forbidden = {}, chat = {}, sounds = 0,
+    zone = "Les Maleterres", combat = false,
+  }
+  W.forbidden.COMBAT_LOG_EVENT_UNFILTERED = opts.forbidCLEU
+  local G = _G
+  G.GPHDB, G.GPHCharDB = opts.db, opts.charDB
+  G.GoldFarmTool = nil
+  G.issecretvalue = function(v) return v == SECRET end
+  G.time = function() return W.t end
+  G.GetServerTime = function() return W.t end
+  G.date = os.date
+  G.GetLocale = function() return opts.locale or "frFR" end
+  G.GetTime = function() return W.t end
+  G.CreateFont = function(name) return newFrame("Font", name) end
+  G.CreateFrame = function(kind, name, parent)
+    local f = newFrame(kind, name, parent); W.frames[#W.frames + 1] = f
+    if name then G[name] = f end
+    return f
+  end
+  G.UIParent = newFrame("Frame")
+  G.BackdropTemplateMixin = {}
+  G.DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) W.chat[#W.chat + 1] = m end }
+  G.SlashCmdList = {}
+  G.C_Timer = {
+    NewTicker = function(d, fn) W.tickers[#W.tickers + 1] = { d = d, fn = fn }; return {} end,
+    After = function(d, fn) W.afters[#W.afters + 1] = fn end,
+  }
+  G.GetMoney = function() return W.money end
+  W.cursor = { 0, 0 }
+  G.GetCursorPosition = function() return W.cursor[1], W.cursor[2] end
+  G.GetRealZoneText = function() return W.zone end
+  G.PlaySound = function() W.sounds = W.sounds + 1 end
+  G.SOUNDKIT = { RAID_WARNING = 8959 }
+  G.ERR_INV_FULL = "L'inventaire est plein."
+  G.StaticPopupDialogs = {}
+  G.StaticPopup_Show = function(name) G.StaticPopupDialogs[name].OnAccept() end
+  -- Chaînes françaises du client
+  G.LOOT_ITEM_SELF = "Vous recevez le butin : %s."
+  G.LOOT_ITEM_SELF_MULTIPLE = "Vous recevez le butin : %sx%d."
+  G.LOOT_ITEM = "%s reçoit le butin : %s."
+  G.YOU_LOOT_MONEY = opts.youLootMoney or "Vous ramassez %s"
+  G.LOOT_MONEY_SPLIT = "Votre part du butin : %s"
+  G.GOLD_AMOUNT, G.SILVER_AMOUNT, G.COPPER_AMOUNT = "%d Or", "%d Argent", "%d Cuivre"
+  G.COMBATLOG_XPGAIN_FIRSTPERSON = opts.xpFormat or "%s meurt, vous gagnez %d points d'expérience."
+  -- Objets
+  G.C_Item = {
+    GetItemInfo = function(item)
+      local id = type(item) == "number" and item or tonumber(tostring(item):match("item:(%d+)"))
+      local it = W.items[id]
+      if not it then return nil end
+      return it.name, itemLink(id), it.quality or 1, 10, 1, "Divers", "Divers", 20, "", 0, it.sell or 0, 15, 0, it.bind or 0
+    end,
+  }
+  G.Auctionator = not opts.noAuctionator and {
+    API = { v1 = {
+      GetAuctionPriceByItemID = function(caller, id) assert(caller == "GoldFarmTool"); return W.ah[id] end,
+      GetAuctionPriceByItemLink = function(caller, link) return W.ah[tonumber(link:match("item:(%d+)"))] end,
+    } },
+  } or nil
+  -- Sacs : W.bags[bag][slot] = itemId ; utiliser un objet = clic droit (accroché par l'addon)
+  W.bags = {}
+  G.C_Container = {
+    GetContainerNumFreeSlots = function(bag) return W.free[bag + 1] or 0, 0 end,
+    GetContainerItemInfo = function(bag, slot)
+      local id = W.bags[bag] and W.bags[bag][slot]
+      return id and { itemID = id, hyperlink = itemLink(id) } or nil
+    end,
+    UseContainerItem = function() end,
+  }
+  G.hooksecurefunc = function(tbl, name, fn)
+    local orig = tbl[name]
+    tbl[name] = function(...) local r = orig(...); fn(...); return r end
+  end
+  G.IsFishingLoot = function() return W.fishing == true end
+  W.spellNames = { [2366] = "Cueillette des herbes", [2575] = "Minage", [8613] = "Dépeçage",
+                   [7620] = "Pêche", [3365] = "Ouverture" }
+  G.C_Spell = { GetSpellName = function(id) return W.spellNames[id] end }
+  G.GameTooltip = newFrame("GameTooltip")
+  -- Unités : W.units[u] = { guid, name, dead, tapDenied, threat, combat, targetsUs }
+  local function U(u) return W.units[u] end
+  G.UnitGUID = function(u) return U(u) and U(u).guid end
+  G.UnitName = function(u) return U(u) and U(u).name end
+  G.UnitExists = function(u) return U(u) ~= nil end
+  G.UnitIsDead = function(u) return U(u) and U(u).dead or false end
+  G.UnitIsTapDenied = function(u) return U(u) and U(u).tapDenied or false end
+  G.UnitThreatSituation = function(who, u) if who == "player" and U(u) then return U(u).threat end end
+  G.UnitAffectingCombat = function(u) if u == "player" then return W.combat end return U(u) and U(u).combat or false end
+  G.UnitIsUnit = function(a, b)
+    local base = a:match("^(.-)target$")
+    return b == "player" and base and U(base) and U(base).targetsUs or false
+  end
+  -- Fenêtre de butin : W.loot = { { sources = {guid, qté, ...}, id = itemId | nil, money = bool } }
+  G.GetNumLootItems = function() return #W.loot end
+  G.GetLootSourceInfo = function(slot) return table.unpack(W.loot[slot].sources) end
+  G.GetLootSlotType = function(slot) return W.loot[slot].money and 2 or 1 end
+  G.GetLootSlotLink = function(slot) return W.loot[slot].id and itemLink(W.loot[slot].id) end
+  G.Enum = { LootSlotType = { Item = 1, Money = 2 } }
+  -- Projet : Forever par défaut (journal de combat bloqué)
+  G.WOW_PROJECT_CAMELOT = 99
+  G.WOW_PROJECT_ID = opts.notForever and 1 or 99
+  G.CombatLogGetCurrentEventInfo = function() return table.unpack(W.cleu or {}) end
+
+  local ns = {}
+  local toc = assert(io.open(ADDON_DIR .. "GoldFarmTool.toc", "r"))
+  for line in toc:lines() do
+    line = line:gsub("%s+$", "")
+    if line:match("%.lua$") and not line:match("^#") then
+      local chunk = assert(loadfile(ADDON_DIR .. line))
+      chunk("GoldFarmTool", ns)
+    end
+  end
+  toc:close()
+  ns.now = function() return W.t end
+  W.eventFrame = W.frames[1]
+  W.eventFrame.scripts.OnEvent(W.eventFrame, "ADDON_LOADED", "GoldFarmTool")
+  return ns
+end
+
+local function fire(event, ...) W.eventFrame.scripts.OnEvent(W.eventFrame, event, ...) end
+local function wait(sec) W.t = W.t + sec end
+local function tick() for _, t in ipairs(W.tickers) do t.fn() end end
+local function flushAfters() local a = W.afters; W.afters = {}; for _, fn in ipairs(a) do fn() end end
+local function lootMsg(id, qty)
+  return qty and ("Vous recevez le butin : %sx%d."):format(itemLink(id), qty) or ("Vous recevez le butin : %s."):format(itemLink(id))
+end
+local function mobGUID(n) return ("Creature-0-5250-0-10-%d-0000%04d"):format(100 + n, n) end
+
+--------------------------------------------------------------------------------
+-- Mini framework
+--------------------------------------------------------------------------------
+local passed, failed = 0, 0
+local function test(name, fn)
+  local ok, err = pcall(fn)
+  if ok then passed = passed + 1; print("ok   " .. name)
+  else failed = failed + 1; print("FAIL " .. name .. "\n     " .. tostring(err)) end
+end
+local function eq(a, b, msg)
+  if a ~= b then error((msg or "") .. " attendu " .. tostring(b) .. ", obtenu " .. tostring(a), 2) end
+end
+local function plain(x) return (x:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+local function chatHas(s)
+  for _, m in ipairs(W.chat) do if m:find(s, 1, true) then return true end end
+  return false
+end
+
+--------------------------------------------------------------------------------
+-- Lecture des messages
+--------------------------------------------------------------------------------
+test("butin : message simple et multiple (français)", function()
+  local ns = boot()
+  W.items[2589] = { name = "Étoffe de lin" }
+  local link, qty = ns.Parse.ParseLoot(lootMsg(2589))
+  eq(ns.ItemIdFromLink(link), 2589); eq(qty, 1)
+  link, qty = ns.Parse.ParseLoot(lootMsg(2589, 3))
+  eq(ns.ItemIdFromLink(link), 2589); eq(qty, 3)
+  eq(ns.Parse.ParseLoot("Bob reçoit le butin : " .. itemLink(2589) .. "."), nil, "butin d'un autre joueur")
+  eq(ns.Parse.ParseLoot(SECRET), nil)
+end)
+
+test("argent : seul, en groupe, avec point final, valeurs secrètes", function()
+  local ns = boot()
+  eq(ns.Parse.ParseMoney("Vous ramassez 1 Or, 2 Argent, 3 Cuivre"), 10203)
+  eq(ns.Parse.ParseMoney("Vous ramassez 45 Cuivre"), 45)
+  eq(ns.Parse.ParseMoney("Votre part du butin : 7 Argent, 12 Cuivre"), 712)
+  eq(ns.Parse.ParseMoney("Bob ramasse 3 Or"), 0)
+  eq(ns.Parse.ParseMoney(SECRET), 0)
+  ns = boot({ youLootMoney = "Vous avez ramassé %s." })
+  eq(ns.Parse.ParseMoney("Vous avez ramassé 2 Argent, 5 Cuivre."), 205)
+end)
+
+test("expérience : nom du monstre (avec bonus de repos, format positionnel)", function()
+  local ns = boot()
+  eq(ns.Parse.ParseXPKill("Loup des bois meurt, vous gagnez 120 points d'expérience."), "Loup des bois")
+  eq(ns.Parse.ParseXPKill("Loup des bois meurt, vous gagnez 240 points d'expérience (+120 exp. bonus de repos)."), "Loup des bois")
+  eq(ns.Parse.ParseXPKill("Vous gagnez 500 points d'expérience."), nil)
+  ns = boot({ xpFormat = "%1$s meurt, vous gagnez %2$d points d'expérience." })
+  eq(ns.Parse.ParseXPKill("Ours meurt, vous gagnez 5 points d'expérience."), "Ours")
+end)
+
+test("formatage de l'argent et du temps", function()
+  local ns = boot()
+  local plain = function(s) return (s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+  eq(plain(ns.FormatMoney(10203)), "1po 2pa 3pc")
+  eq(plain(ns.FormatMoney(45)), "45pc")
+  eq(plain(ns.FormatMoney(1234567, true)), "123po")
+  eq(plain(ns.FormatMoney(10203, true)), "1po 2pa")
+  eq(plain(ns.FormatMoney(3000)), "30pa", "pas de « 0pc » inutile")
+  eq(plain(ns.FormatMoney(0)), "0pc")
+  eq(ns.FormatTime(3725), "01:02:05")
+end)
+
+--------------------------------------------------------------------------------
+-- Chrono et statistiques
+--------------------------------------------------------------------------------
+test("le chrono démarre au premier butin, la pause ignore kills et butin", function()
+  local ns = boot()
+  W.items[2589] = { name = "Étoffe de lin", sell = 13 }
+  eq(ns.Session.State(), "stopped")
+  fire("CHAT_MSG_MONEY", "Vous ramassez 50 Cuivre")
+  eq(ns.Session.State(), "running"); eq(ns.Session.Get().money, 50)
+  wait(100); ns.Session.Pause()
+  fire("CHAT_MSG_MONEY", "Vous ramassez 50 Cuivre")
+  fire("CHAT_MSG_LOOT", lootMsg(2589, 2))
+  fire("CHAT_MSG_COMBAT_XP_GAIN", "Loup meurt, vous gagnez 10 points d'expérience.")
+  eq(ns.Session.Get().money, 50); eq(ns.Session.Get().kills, 0)
+  wait(500); eq(ns.Session.Elapsed(), 100, "pas de temps compté en pause")
+  ns.Session.Start(); wait(50); eq(ns.Session.Elapsed(), 150)
+end)
+
+test("sans démarrage auto, rien n'est compté avant « Démarrer »", function()
+  local ns = boot()
+  ns.db.autoStart = false
+  fire("CHAT_MSG_MONEY", "Vous ramassez 50 Cuivre")
+  eq(ns.Session.Get().money, 0)
+  ns.Commands.Handle("start")
+  fire("CHAT_MSG_MONEY", "Vous ramassez 50 Cuivre")
+  eq(ns.Session.Get().money, 50)
+end)
+
+test("or par heure, kills par heure, projection, valeur par kill", function()
+  local ns = boot()
+  W.items[4306] = { name = "Étoffe de soie", sell = 150 }
+  W.ah[4306] = 1000
+  ns.Session.Start()
+  fire("CHAT_MSG_MONEY", "Vous ramassez 5 Or")            -- 50000
+  fire("CHAT_MSG_LOOT", lootMsg(4306, 20))                 -- 20 x 10pa = 20000
+  for i = 1, 10 do fire("CHAT_MSG_COMBAT_XP_GAIN", "Pillard meurt, vous gagnez 10 points d'expérience.") wait(5) end
+  W.t = W.t - 50 + 1800                                    -- 30 min en tout
+  local st = ns.Session.Stats()
+  eq(st.money, 50000); eq(st.items, 20000); eq(st.total, 70000)
+  eq(math.floor(st.gph), 140000); eq(math.floor(st.rawGph), 100000)
+  eq(math.floor(st.kph), 20); eq(st.perKill, 7000); eq(math.floor(st.projection), 140000)
+end)
+
+--------------------------------------------------------------------------------
+-- Détection des kills
+--------------------------------------------------------------------------------
+test("kill vu par les barres de vie : compté une seule fois, fusionné avec l'XP", function()
+  local ns = boot()
+  W.combat = true
+  W.units.nameplate1 = { guid = mobGUID(1), name = "Sanglier", threat = 3, combat = true }
+  fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+  W.units.nameplate1.dead = true
+  fire("UNIT_HEALTH", "nameplate1")
+  fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+  tick()
+  fire("CHAT_MSG_COMBAT_XP_GAIN", "Sanglier meurt, vous gagnez 40 points d'expérience.")
+  eq(ns.Session.Get().kills, 1)
+  eq(ns.Session.Get().mobs.Sanglier.n, 1)
+  -- XP d'abord, mort vue ensuite
+  W.units.target = { guid = mobGUID(2), name = "Sanglier", combat = true, targetsUs = true }
+  fire("PLAYER_TARGET_CHANGED")
+  fire("CHAT_MSG_COMBAT_XP_GAIN", "Sanglier meurt, vous gagnez 40 points d'expérience.")
+  W.units.target.dead = true; wait(1)
+  fire("UNIT_HEALTH", "target")
+  eq(ns.Session.Get().kills, 2)
+  eq(ns.Kills.sources.unit, 1); eq(ns.Kills.sources.xp, 1)
+end)
+
+test("monstre tué par un autre joueur ou jamais engagé : pas compté", function()
+  local ns = boot()
+  W.combat = true
+  W.units.nameplate1 = { guid = mobGUID(1), name = "Loup", threat = 1, combat = true }
+  tick()
+  W.units.nameplate1.dead = true; W.units.nameplate1.tapDenied = true
+  tick()
+  W.units.nameplate2 = { guid = mobGUID(2), name = "Loup", dead = true }
+  tick()
+  eq(ns.Session.Get().kills, 0)
+end)
+
+test("deux monstres de même nom tués ensemble : deux kills", function()
+  local ns = boot()
+  W.combat = true
+  W.units.nameplate1 = { guid = mobGUID(1), name = "Loup", threat = 1, combat = true }
+  W.units.nameplate2 = { guid = mobGUID(2), name = "Loup", threat = 1, combat = true }
+  tick()
+  W.units.nameplate1.dead = true; W.units.nameplate2.dead = true
+  tick()
+  fire("CHAT_MSG_COMBAT_XP_GAIN", "Loup meurt, vous gagnez 10 points d'expérience.")
+  fire("CHAT_MSG_COMBAT_XP_GAIN", "Loup meurt, vous gagnez 10 points d'expérience.")
+  eq(ns.Session.Get().kills, 2)
+end)
+
+test("valeurs secrètes (restrictions Blizzard) : aucune erreur, aucun faux kill", function()
+  local ns = boot()
+  W.combat = true
+  W.units.target = { guid = SECRET, name = SECRET, dead = true, threat = 1 }
+  tick(); fire("UNIT_HEALTH", "target")
+  W.loot = { { sources = { SECRET, 1 }, id = nil, money = true } }
+  fire("LOOT_OPENED")
+  eq(ns.Session.Get().kills, 0)
+end)
+
+test("cadavre fouillé : compte le kill (une fois), même si on le dépèce ensuite", function()
+  local ns = boot()
+  W.items[2318] = { name = "Cuir léger", sell = 15 }
+  W.units.mouseover = { guid = mobGUID(7), name = "Lion des montagnes", dead = true }
+  W.loot = { { sources = { mobGUID(7), 1 }, id = 2318 }, { sources = { mobGUID(7), 1 }, money = true } }
+  fire("LOOT_READY"); fire("LOOT_OPENED")
+  fire("CHAT_MSG_LOOT", lootMsg(2318, 2))
+  fire("CHAT_MSG_MONEY", "Vous ramassez 30 Cuivre")
+  fire("LOOT_CLOSED")
+  -- dépeçage du même cadavre
+  W.loot = { { sources = { mobGUID(7), 1 }, id = 2318 } }
+  fire("LOOT_OPENED"); fire("CHAT_MSG_LOOT", lootMsg(2318)); fire("LOOT_CLOSED")
+  local s = ns.Session.Get()
+  eq(s.kills, 1); eq(ns.Kills.sources.loot, 1)
+  local m = s.mobs["Lion des montagnes"]
+  eq(m.n, 1); eq(m.money, 30); eq(m.loot[2318], 3)
+  eq(s.items[2318].qty, 3); eq(s.items[2318].times, 2)
+end)
+
+test("XP puis fouille du cadavre au nom inconnu : un seul kill, nom retrouvé", function()
+  local ns = boot()
+  fire("CHAT_MSG_COMBAT_XP_GAIN", "Kobold mineur meurt, vous gagnez 30 points d'expérience.")
+  wait(20)
+  W.loot = { { sources = { mobGUID(3), 1 }, money = true } }
+  fire("LOOT_OPENED"); fire("CHAT_MSG_MONEY", "Vous ramassez 12 Cuivre"); fire("LOOT_CLOSED")
+  local s = ns.Session.Get()
+  eq(s.kills, 1); eq(s.mobs["Kobold mineur"].money, 12)
+end)
+
+test("butin de zone : plusieurs cadavres, attribution par objet", function()
+  local ns = boot()
+  W.items[1] = { name = "Croc", sell = 5 }
+  W.items[2] = { name = "Plume", sell = 7 }
+  ns.Kills.names[mobGUID(1)] = "Loup"
+  ns.Kills.names[mobGUID(2)] = "Harpie"
+  W.loot = { { sources = { mobGUID(1), 1 }, id = 1 }, { sources = { mobGUID(2), 1 }, id = 2 } }
+  fire("LOOT_OPENED"); fire("LOOT_CLOSED")
+  wait(1)
+  fire("CHAT_MSG_LOOT", lootMsg(1)); fire("CHAT_MSG_LOOT", lootMsg(2))
+  local s = ns.Session.Get()
+  eq(s.kills, 2); eq(s.mobs.Loup.loot[1], 1); eq(s.mobs.Harpie.loot[2], 1)
+  wait(10); fire("CHAT_MSG_LOOT", lootMsg(1))
+  eq(s.mobs.Loup.loot[1], 1, "trop tard : plus attribué")
+  eq(s.items[1].qty, 2)
+end)
+
+test("journal de combat : bloqué sur Forever (aucun enregistrement)", function()
+  local ns = boot({ forbidCLEU = true })
+  eq(ns.Kills.combatLogActive, false)
+  eq(W.eventFrame.events.COMBAT_LOG_EVENT_UNFILTERED, nil)
+end)
+
+test("journal de combat hors Forever : PARTY_KILL compte, refus d'enregistrement toléré", function()
+  local ns = boot({ notForever = true })
+  eq(ns.Kills.combatLogActive, true)
+  W.cleu = { 0, "PARTY_KILL", false, "Player-1", "Moi", 0x511, 0, mobGUID(9), "Gnoll", 0xa48 }
+  fire("COMBAT_LOG_EVENT_UNFILTERED")
+  fire("COMBAT_LOG_EVENT_UNFILTERED")
+  eq(ns.Session.Get().kills, 1); eq(ns.Session.Get().mobs.Gnoll.n, 1)
+  W.cleu = { 0, "UNIT_DIED", false, nil, nil, 0, 0, mobGUID(10), "Gnoll", 0xa48 }
+  fire("COMBAT_LOG_EVENT_UNFILTERED")
+  eq(ns.Session.Get().kills, 1, "mort d'un monstre jamais touché")
+  W.cleu = { 0, "SWING_DAMAGE", false, "Pet-1", "Familier", 0x1111, 0, mobGUID(11), "Gnoll", 0xa48 }
+  fire("COMBAT_LOG_EVENT_UNFILTERED")
+  W.cleu = { 0, "UNIT_DIED", false, nil, nil, 0, 0, mobGUID(11), "Gnoll", 0xa48 }
+  fire("COMBAT_LOG_EVENT_UNFILTERED")
+  eq(ns.Session.Get().kills, 2)
+  W.cleu = { 0, SECRET, false, SECRET, SECRET, SECRET, 0, SECRET, SECRET, 0 }
+  fire("COMBAT_LOG_EVENT_UNFILTERED")
+  ns = boot({ notForever = true, forbidCLEU = true })
+  eq(ns.Kills.combatLogActive, false)
+end)
+
+--------------------------------------------------------------------------------
+-- Prix
+--------------------------------------------------------------------------------
+test("prix : HV si plus cher que le vendeur, sinon vendeur ; gris et liés = vendeur", function()
+  local ns = boot()
+  W.items[10] = { name = "Soie", sell = 150 }; W.ah[10] = 1000
+  W.items[11] = { name = "Bracelet gris", sell = 300, quality = 0 }; W.ah[11] = 5000
+  W.items[12] = { name = "Bottes liées", sell = 800, bind = 1 }; W.ah[12] = 9000
+  W.items[13] = { name = "Bouts", sell = 500 }; W.ah[13] = 100
+  W.items[14] = { name = "Objet de quête", sell = 0 }
+  ns.Session.Start()
+  for _, id in ipairs({ 10, 11, 12, 13, 14 }) do fire("CHAT_MSG_LOOT", lootMsg(id)) end
+  local items = ns.Session.Get().items
+  local function v(id) return (ns.Prices.UnitValue(items[id])) end
+  eq(v(10), 1000); eq(v(11), 300); eq(v(12), 800); eq(v(13), 500); eq(v(14), 0)
+  eq(ns.Session.ItemList()[1].entry.id, 10, "objet le plus rentable en tête")
+  ns.Commands.Handle("prix vendeur"); eq(v(10), 150)
+  eq(ns.Session.ItemList()[1].entry.id, 12)
+  ns.Commands.Handle("prix hv"); eq(v(13), 100); eq(v(14), 0)
+end)
+
+test("sans Auctionator : prix vendeur", function()
+  local ns = boot({ noAuctionator = true })
+  W.items[10] = { name = "Soie", sell = 150 }
+  ns.Session.Start(); fire("CHAT_MSG_LOOT", lootMsg(10, 4))
+  eq(ns.Session.Stats().items, 600)
+  assert(ns.Prices.ModeText():find("vendeur"))
+end)
+
+test("prix inconnu au ramassage (objet pas en cache) : récupéré plus tard", function()
+  local ns = boot()
+  ns.Session.Start()
+  W.items[20] = nil
+  fire("CHAT_MSG_LOOT", "Vous recevez le butin : |cffffffff|Hitem:20::|h[Rubis]|h|r.")
+  eq(ns.Session.Stats().items, 0)
+  W.items[20] = { name = "Rubis", sell = 2500 }
+  for _ = 1, 30 do tick() end
+  eq(ns.Session.Stats().items, 2500)
+end)
+
+--------------------------------------------------------------------------------
+-- Historique, sauvegarde, alertes
+--------------------------------------------------------------------------------
+test("reset : la session part dans l'historique, record sur les runs de 10 min et plus", function()
+  local ns = boot()
+  ns.Session.Start(); fire("CHAT_MSG_MONEY", "Vous ramassez 10 Or"); wait(3600)
+  ns.Commands.Handle("reset")
+  eq(#ns.char.history, 1); eq(ns.char.history[1].total, 100000); eq(math.floor(ns.char.history[1].gph), 100000)
+  eq(ns.char.history[1].zone, "Les Maleterres")
+  eq(ns.Session.State(), "stopped")
+  ns.Session.Start(); fire("CHAT_MSG_MONEY", "Vous ramassez 5 Or"); wait(60)
+  ns.Session.Reset()
+  eq(#ns.char.history, 2)
+  eq(ns.Session.Best().total, 100000, "le run d'1 min ne compte pas pour le record")
+  ns.Session.Reset()
+  eq(#ns.char.history, 2, "session vide : pas enregistrée")
+  ns.Commands.Handle("historique")
+  assert(chatHas("record"))
+end)
+
+test("SavedVariables : réglages par défaut, session et historique survivent au /reload", function()
+  local ns = boot()
+  eq(GPHDB.priceMode, "auto"); eq(GPHDB.goalMinutes, 60)
+  ns.Session.Start(); fire("CHAT_MSG_MONEY", "Vous ramassez 3 Or"); wait(600)
+  fire("PLAYER_LOGOUT")
+  local db, charDB = GPHDB, GPHCharDB
+  eq(charDB.session.running, false); eq(charDB.session.resumeOnLogin, true)
+  -- 2 heures hors ligne : pas comptées
+  W.t = W.t + 7200
+  local t0 = W.t
+  ns = boot({ db = db, charDB = charDB, t = t0 })
+  eq(ns.Session.State(), "running")
+  eq(ns.Session.Elapsed(), 600); eq(ns.Session.Get().money, 30000)
+end)
+
+test("alerte sacs presque pleins : une fois, réarmée après avoir vidé", function()
+  local ns = boot()
+  W.free = { 2, 0, 0, 0, 0 }
+  fire("BAG_UPDATE_DELAYED"); fire("BAG_UPDATE_DELAYED")
+  eq(W.sounds, 1); assert(chatHas("place(s)"))
+  W.free = { 10, 0, 0, 0, 0 }; fire("BAG_UPDATE_DELAYED")
+  W.free = { 0, 0, 0, 0, 0 }; fire("BAG_UPDATE_DELAYED")
+  eq(W.sounds, 2); assert(chatHas("PLEINS"))
+end)
+
+test("alerte fin de run (objectif 60 min) une seule fois", function()
+  local ns = boot()
+  ns.Session.Start(); fire("CHAT_MSG_MONEY", "Vous ramassez 1 Or")
+  wait(3599); tick(); eq(W.sounds, 0)
+  wait(2); tick(); tick(); eq(W.sounds, 1)
+  assert(chatHas("run de 60 min"))
+  ns.Commands.Handle("objectif 30"); eq(ns.db.goalMinutes, 30); ns.UI.Refresh(); eq(ns.UI.tiles[4].label.text, "En 30 min")
+end)
+
+--------------------------------------------------------------------------------
+-- Fenêtre et commandes
+--------------------------------------------------------------------------------
+test("fenêtre : tous les onglets s'affichent, boutons et commandes sans erreur", function()
+  local ns = boot()
+  W.items[10] = { name = "Soie", sell = 150 }
+  W.combat = true
+  W.units.target = { guid = mobGUID(1), name = "Bandit", threat = 1, combat = true }
+  tick(); W.units.target.dead = true; tick()
+  fire("CHAT_MSG_LOOT", lootMsg(10, 3)); fire("CHAT_MSG_MONEY", "Vous ramassez 1 Or, 5 Cuivre")
+  wait(120); flushAfters()
+  local UI = ns.UI
+  assert(UI.frame and UI.frame:IsShown())
+  assert(UI.timer.text == "00:02:00", tostring(UI.timer.text))
+  eq(UI.tiles[4].label.text, "Kills"); assert(plain(UI.tiles[4].value.text):find("^1 · 30 / h"), UI.tiles[4].value.text)
+  eq(plain(UI.bottomScroll.rows[2].left.text), "1× Bandit"); eq(plain(UI.lootScroll.rows[1].left.text), "3× Soie")
+  eq(plain(UI.totalCard.value.text), "1po 4pa"); eq(plain(UI.gphCard.value.text), "31po 36pa")
+  UI.lootScroll.rows[1].scripts.OnEnter(UI.lootScroll.rows[1]); UI.lootScroll.rows[1].scripts.OnClick(UI.lootScroll.rows[1])
+  UI.tabs.history.scripts.OnClick(); assert(UI.histScroll.text.text:find("Aucune session"))
+  UI.startBtn.scripts.OnClick(); eq(ns.Session.State(), "paused"); UI.Refresh(); eq(UI.startBtn.text, "Démarrer")
+  UI.resetBtn.scripts.OnClick(); eq(#ns.char.history, 1)
+  UI.tabs.history.scripts.OnClick(); eq(UI.histRows[1].left.text, "Les Maleterres"); eq(UI.histRows[1].sign.text, "–")
+  UI.frame.scripts.OnDragStart(UI.frame); UI.frame.scripts.OnDragStop(UI.frame)
+  eq(ns.db.point[1], "TOPLEFT")
+  for _, c in ipairs({ "", "", "stats", "pause", "start", "auto", "auto", "son", "son", "lock", "lock",
+                       "echelle 1.2", "sacs 4", "prix auto", "journal", "debug", "aide", "historique" }) do
+    SlashCmdList.GOLDFARMTOOL(c)
+  end
+  eq(ns.db.bagAlert, 4); eq(ns.db.scale, 1.2)
+  eq(SLASH_GOLDFARMTOOL1, "/gft"); eq(SLASH_GOLDFARMTOOL2, "/goldfarm")
+end)
+
+test("« objets ramassés » : cache / affiche la liste, la fenêtre change de taille, sauvegardé", function()
+  local ns = boot()
+  local UI = ns.UI
+  eq(UI.lootCheck.sign.text, "–"); eq(UI.lootScroll.shown, true)
+  local before = UI.bottomScroll.height
+  UI.lootCheck.scripts.OnClick(UI.lootCheck); eq(UI.lootCheck.sign.text, "+")
+  eq(ns.db.showLoot, false); eq(UI.lootScroll.shown, false)
+  assert(UI.bottomScroll.height > before, "la liste du bas prend la place libérée")
+  local db = GPHDB
+  ns = boot({ db = db })
+  eq(ns.UI.lootCheck.sign.text, "+"); eq(ns.UI.lootScroll.shown, false)
+  ns.Commands.Handle("butin")
+  eq(ns.db.showLoot, true); eq(ns.UI.lootScroll.shown, true)
+end)
+
+test("lignes Vente HDV et Vente PNJ, détail HV / PNJ par objet", function()
+  local ns = boot()
+  W.items[10] = { name = "Soie", sell = 150 }; W.ah[10] = 1000           -- HV possible
+  W.items[11] = { name = "Bracelet gris", sell = 300, quality = 0 }      -- gris
+  W.items[12] = { name = "Bottes liées", sell = 800, bind = 1 }; W.ah[12] = 9000
+  W.items[13] = { name = "Gemme sans prix", sell = 50 }                  -- pas de prix HV
+  ns.Session.Start()
+  fire("CHAT_MSG_LOOT", lootMsg(10, 3)); fire("CHAT_MSG_LOOT", lootMsg(11))
+  fire("CHAT_MSG_LOOT", lootMsg(12)); fire("CHAT_MSG_LOOT", lootMsg(13, 2))
+  wait(3600)
+  local st = ns.Session.Stats()
+  eq(st.ahSale, 3000, "seule la soie part à l'HV")
+  eq(st.vendorSale, 450 + 300 + 800 + 100)
+  eq(st.ahBound, 2); eq(st.ahMissing, 1)
+  eq(math.floor(st.vendorGph), 1650)
+  eq(st.items, 3000 + 300 + 800 + 100, "total estimé = meilleur prix de chaque objet")
+  ns.UI.Refresh()
+  local t = ns.UI.tiles
+  eq(t[2].label.text, "Vente HDV"); eq(plain(t[2].value.text), "30pa")
+  eq(t[3].label.text, "Vente PNJ"); eq(plain(t[3].value.text), "16pa 50pc")
+  local loot = {}
+  for _, r in ipairs(ns.UI.LootRows()) do loot[plain(r.left)] = plain(r.middle) .. " " .. plain(r.right) end
+  eq(loot["3× Soie"], "30pa 4pa 50pc"); eq(loot["1× Bottes liées"], "- 8pa")
+end)
+
+--------------------------------------------------------------------------------
+-- Métiers de récolte
+--------------------------------------------------------------------------------
+local BOBBER = "GameObject-0-5250-0-10-35591-0000000001"
+local function fishCatch(itemId, qty)
+  W.fishing = true
+  W.loot = { { sources = { BOBBER, 1 }, id = itemId } }
+  fire("LOOT_READY"); fire("LOOT_OPENED")
+  fire("CHAT_MSG_LOOT", lootMsg(itemId, qty))
+  fire("LOOT_CLOSED")
+  W.fishing = false
+  wait(20)
+end
+
+test("pêche : prises comptées (une par fenêtre), aucun kill, poissons attribués à la pêche", function()
+  local ns = boot()
+  W.items[13758] = { name = "Rougeoyant cru", sell = 4 }; W.ah[13758] = 60
+  W.items[13760] = { name = "Saumon-soleil cru", sell = 4 }
+  for _ = 1, 8 do fishCatch(13758) end
+  fishCatch(13760, 2)
+  local s = ns.Session.Get()
+  eq(s.cats.fishing.n, 9, "9 prises"); eq(s.kills, 0)
+  eq(s.cats.fishing.loot[13758], 8); eq(s.cats.fishing.loot[13760], 2)
+  local cats = ns.Session.CatList()
+  eq(cats[1].key, "fishing"); eq(cats[1].total, 8 * 60 + 2 * 4)
+  local a = ns.UI.ActivityTile(); eq(a[1], "Prises"); assert(a[2]:find("^9"), a[2])
+end)
+
+test("malle cerclée de mithril pêchée puis ouverte : contenu compté, malle pas comptée deux fois", function()
+  local ns = boot()
+  local TRUNK = 13875
+  W.items[TRUNK] = { name = "Malle cerclée de mithril", sell = 0 }; W.ah[TRUNK] = 5000
+  W.items[7910] = { name = "Saphir étoilé", sell = 1000 }; W.ah[7910] = 30000
+  fishCatch(TRUNK); fishCatch(TRUNK)
+  eq(ns.Session.Stats().items, 10000, "2 malles non ouvertes valent leur prix HV")
+  -- clic droit sur la malle dans les sacs, puis fenêtre de butin de la malle
+  W.bags[0] = { [3] = TRUNK }
+  C_Container.UseContainerItem(0, 3)
+  W.loot = { { sources = { "Item-5250-0-400000000ABCDEF", 1 }, id = 7910 },
+             { sources = { "Item-5250-0-400000000ABCDEF", 1 }, money = true } }
+  fire("LOOT_OPENED")
+  fire("CHAT_MSG_LOOT", lootMsg(7910)); fire("CHAT_MSG_MONEY", "Vous ramassez 1 Or, 50 Argent")
+  fire("LOOT_CLOSED")
+  local s = ns.Session.Get()
+  eq(s.items[TRUNK].opened, 1); eq(s.kills, 0)
+  eq(s.cats.container.n, 1)
+  local box = s.containers["Malle cerclée de mithril"]
+  eq(box.n, 1); eq(box.money, 15000); eq(box.loot[7910], 1)
+  local st = ns.Session.Stats()
+  eq(st.items, 5000 + 30000, "1 malle restante + le saphir")
+  eq(st.money, 15000)
+  local txt = ""
+  for _, r in ipairs(ns.UI.SourceRows()) do txt = txt .. plain(r.left) .. "\n" end
+  assert(txt:find("Malles ouvertes", 1, true) and txt:find("1× Malle cerclée de mithril", 1, true), txt)
+  assert(txt:find("Pêche", 1, true), txt)
+end)
+
+test("herboristerie et minage (sort reconnu par numéro ou par nom), objets au sol", function()
+  local ns = boot()
+  W.items[3820] = { name = "Étouffante", sell = 10 }
+  W.items[2772] = { name = "Minerai de fer", sell = 150 }
+  W.items[5] = { name = "Bijou", sell = 99 }
+  local HERB = "GameObject-0-5250-0-10-1617-0000000001"
+  fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", 2366)
+  W.loot = { { sources = { HERB, 1 }, id = 3820 } }
+  fire("LOOT_OPENED"); fire("CHAT_MSG_LOOT", lootMsg(3820, 2)); fire("LOOT_CLOSED"); wait(10)
+  W.spellNames[999999] = "Minage"   -- rang inconnu : reconnu par son nom
+  fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-2", 999999)
+  W.loot = { { sources = { "GameObject-0-5250-0-10-1735-0000000002", 1 }, id = 2772 } }
+  fire("LOOT_OPENED"); fire("CHAT_MSG_LOOT", lootMsg(2772, 3)); fire("LOOT_CLOSED"); wait(10)
+  fire("UNIT_SPELLCAST_SUCCEEDED", "party1", "Cast-3", 2366) -- sort d'un autre joueur : ignoré
+  W.loot = { { sources = { "GameObject-0-5250-0-10-2843-0000000003", 1 }, id = 5 } }
+  fire("LOOT_OPENED"); fire("CHAT_MSG_LOOT", lootMsg(5)); fire("LOOT_CLOSED")
+  local c = ns.Session.Get().cats
+  eq(c.herb.n, 1); eq(c.herb.loot[3820], 2)
+  eq(c.mining.n, 1); eq(c.mining.loot[2772], 3)
+  eq(c.chest.n, 1); eq(c.chest.loot[5], 1)
+end)
+
+test("dépeçage : pas de kill en plus (même sur un monstre tué par un autre)", function()
+  local ns = boot()
+  W.items[2318] = { name = "Cuir léger", sell = 15 }
+  fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", 8613)
+  W.loot = { { sources = { mobGUID(40), 1 }, id = 2318 } }
+  fire("LOOT_OPENED"); fire("CHAT_MSG_LOOT", lootMsg(2318, 2)); fire("LOOT_CLOSED")
+  local s = ns.Session.Get()
+  eq(s.kills, 0); eq(s.cats.skinning.n, 1); eq(s.cats.skinning.loot[2318], 2)
+  eq(next(s.mobs), nil)
+end)
+
+test("ancienne session sauvegardée (sans activités) : relue sans erreur", function()
+  local old = { session = { created = 1, elapsed = 50, running = false, money = 10, kills = 1,
+    mobs = { Loup = { n = 1, money = 10, loot = {} } }, items = {} }, history = {} }
+  local ns = boot({ charDB = old })
+  ns.Session.Start(); fire("CHAT_MSG_MONEY", "Vous ramassez 5 Cuivre")
+  eq(ns.Session.Get().cats.other.money, 5)
+  ns.UI.SetSize("normal"); ns.db.tab = "sources"; ns.UI.Refresh()
+end)
+
+test("fenêtre : redimensionnée en tirant ses bords, compacte si très basse, taille sauvegardée", function()
+  local ns = boot()
+  local UI = ns.UI
+  local f = UI.frame
+  eq(f.width, 340); eq(f.height, 560)
+  for _, pt in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT", "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT" }) do
+    assert(UI.edges[pt], "bord " .. pt)
+  end
+  -- glisser = appuyer sur un bord, bouger la souris (OnUpdate), relâcher
+  local function drag(edge, dx, dy)
+    local e = UI.edges[edge]
+    W.cursor = { 500, 500 }
+    e.scripts.OnMouseDown(e, "LeftButton")
+    if f.scripts.OnUpdate then f.scripts.OnUpdate(f) end
+    W.cursor = { 500 + dx, 500 + dy }
+    if f.scripts.OnUpdate then f.scripts.OnUpdate(f) end
+    e.scripts.OnMouseUp(e)
+  end
+  -- simple clic sur le coin : la fenêtre ne bouge pas d'un pixel (bug « s'agrandit d'un coup »)
+  local e = UI.edges.BOTTOMRIGHT
+  e.scripts.OnEnter(e); e.scripts.OnLeave(e)
+  drag("BOTTOMRIGHT", 0, 0)
+  eq(f.width, 340); eq(f.height, 560); eq(f.left, 100); eq(f.top, 700)
+  eq(f.scripts.OnUpdate, nil, "plus de suivi après relâchement")
+  -- coin bas droit vers le haut-gauche : RÉDUIT, le coin haut-gauche reste en place
+  drag("BOTTOMRIGHT", -40, 100)
+  eq(f.width, 300); eq(f.height, 460); eq(f.left, 100); eq(f.top, 700)
+  eq(ns.db.width, 300); eq(ns.db.height, 460)
+  -- bord du bas vers le bas : agrandit
+  drag("BOTTOM", 0, -340)
+  eq(f.height, 800); eq(f.width, 300)
+  assert(UI.bottomScroll.height > 200, "la liste du bas grandit")
+  -- coin bas droit : plus large
+  drag("BOTTOMRIGHT", 200, 0)
+  eq(ns.db.width, 500); eq(UI.stats.width, 476); eq(#UI.tiles, 5)
+  -- bord gauche : le bord droit reste fixe
+  drag("LEFT", 50, 0)
+  eq(f.width, 450); eq(f.left, 150)
+  -- bord du haut vers le bas : le bas reste fixe
+  drag("TOP", 0, -100)
+  eq(f.height, 700); eq(f.top, 600)
+  -- limites : jamais plus petit que le minimum
+  drag("BOTTOMRIGHT", -1000, 1000)
+  eq(f.width, UI.MIN_W); eq(f.height, UI.MIN_H)
+  drag("BOTTOMRIGHT", 200, 0)
+  eq(UI.stats.shown, false); eq(UI.lootScroll.shown, false); eq(UI.mini.shown, true)
+  ns.Session.Start(); fire("CHAT_MSG_MONEY", "Vous ramassez 2 Or"); wait(60); UI.Refresh()
+  assert(UI.mini.text:find("/ h", 1, true), UI.mini.text)
+  -- verrouillé : on ne peut plus tirer
+  ns.db.locked = true; local w0 = f.width; drag("BOTTOMRIGHT", 100, -100); eq(f.width, w0); ns.db.locked = false
+  -- taille gardée après /reload ; ancien réglage « taille » converti
+  local db = GPHDB
+  ns = boot({ db = db })
+  eq(ns.UI.frame.width, 500); eq(ns.UI.frame.height, 80)
+  ns.Commands.Handle("normal"); eq(ns.UI.frame.height, 560); eq(ns.UI.stats.shown, true)
+  ns.UI.tabs.sources.scripts.OnClick()
+  assert(ns.UI.bottomScroll.text.text:find("Aucune récolte"), ns.UI.bottomScroll.text.text)
+  ns = boot({ db = { size = "grand" } })
+  eq(ns.UI.frame.width, 470); eq(ns.db.size, nil)
+end)
+
+test("fenêtre réduite à n'importe quelle hauteur : rien ne dépasse, les blocs disparaissent dans l'ordre", function()
+  local ns = boot()
+  local UI, f = ns.UI, ns.UI.frame
+  ns.Session.Start(); fire("CHAT_MSG_MONEY", "Vous ramassez 2 Or"); wait(60); UI.Refresh()
+  local seen = {}
+  for _, showLoot in ipairs({ true, false }) do
+    UI.SetShowLoot(showLoot)
+    for h = 80, 900, 5 do
+      f:SetSize(340, h); UI.Refresh()
+      assert(UI.used <= h - 6, ("hauteur %d : contenu jusqu'à %d"):format(h, UI.used))
+      seen[UI.mode] = true
+      local tabsShown = UI.tabs.mobs.shown
+      eq(tabsShown, UI.bottomScroll.shown, "onglets et liste ensemble")
+      if UI.mode == "compact" then eq(UI.stats.shown, false); eq(UI.mini.shown, true) end
+      if UI.mode == "stats" then eq(UI.lootCheck.shown, false); eq(tabsShown, false) end
+      if UI.mode == "full" then
+        eq(tabsShown, true); eq(UI.lootCheck.shown, true); eq(UI.lootScroll.shown, showLoot)
+      end
+    end
+  end
+  for _, m in ipairs({ "compact", "stats", "loot", "tabs", "full" }) do assert(seen[m], "mode jamais vu : " .. m) end
+  -- l'écran de la capture : ~330 px de haut, case cochée -> case + liste du butin, pas d'onglets qui dépassent
+  UI.SetShowLoot(true); f:SetSize(340, 300); UI.Refresh()
+  eq(UI.mode, "loot"); eq(UI.tabs.mobs.shown, false)
+end)
+
+test("fond : noir sans bordure, opacité réglable (curseur, boutons, commande), sauvegardée", function()
+  local ns = boot()
+  local UI = ns.UI
+  eq(UI.bg.color[4], 0.75, "opacité par défaut")
+  eq(UI.bg.color[1] + UI.bg.color[2] + UI.bg.color[3], 0, "noir")
+  -- clic droit sur la fenêtre : options
+  UI.frame.scripts.OnMouseUp(UI.frame, "RightButton")
+  assert(UI.options and UI.options.shown, "options ouvertes")
+  UI.slider:SetValue(40); eq(ns.db.bgAlpha, 0.4); eq(UI.bg.color[4], 0.4)
+  eq(UI.sliderValue.text, "40 %")
+  UI.optClear.scripts.OnClick(); eq(UI.bg.color[4], 0); eq(UI.slider.value, 0)
+  UI.optBlack.scripts.OnClick(); eq(UI.bg.color[4], 1); eq(UI.slider.value, 100)
+  UI.gear.scripts.OnClick(); eq(UI.options.shown, false)
+  ns.Commands.Handle("fond 30"); eq(ns.db.bgAlpha, 0.3)
+  ns.Commands.Handle("fond transparent"); eq(ns.db.bgAlpha, 0)
+  ns.Commands.Handle("fond noir"); eq(ns.db.bgAlpha, 1)
+  ns.Commands.Handle("fond 250"); eq(ns.db.bgAlpha, 1, "borné à 100 %")
+  ns.Commands.Handle("options"); eq(UI.options.shown, true)
+  ns.Commands.Handle("fond 20")
+  local db = GPHDB
+  ns = boot({ db = db })
+  eq(ns.UI.bg.color[4], 0.2)
+end)
+
+test("onglets plats : partagent la largeur, ne dépassent jamais, l'actif est souligné", function()
+  local ns = boot()
+  local UI, f = ns.UI, ns.UI.frame
+  for w = UI.MIN_W, UI.MAX_W, 10 do
+    f:SetSize(w, 600); UI.Refresh()
+    assert(UI.tabsRight <= w - 10, ("largeur %d : onglets jusqu'à %d"):format(w, UI.tabsRight))
+    assert(UI.tabs.mobs.width >= 90, "onglet trop étroit")
+  end
+  UI.tabs.sources.scripts.OnClick()
+  eq(UI.tabs.sources.active, true); eq(UI.tabs.mobs.active, false); eq(UI.tabs.history.active, false)
+  eq(UI.tabs.sources.line.shown, true); eq(UI.tabs.mobs.line.shown, false)
+end)
+
+-- Historique réel du joueur (06/12/2026), réduit aux champs utiles
+local function realHistory()
+  return { history = {
+    { zone = "Azshara", date = 1796521493, duration = 5309, total = 2524674, gph = 1711965.8, kills = 2,
+      counts = { fishing = 80, mobs = 2, container = 28 }, topItem = "[Recette]" },
+    { zone = "Orgrimmar", date = 1796520075, duration = 105, total = 92635, gph = 3176057.1, kills = 0 },
+    { zone = "Gangrebois (Felwood)", date = 1796514865, duration = 3605, total = 2100868, gph = 2097954.2, kills = 37 },
+    { zone = "Azshara", date = 1796511583, duration = 3251, total = 168907, gph = 187039.4, kills = 0, counts = {} },
+  } }
+end
+
+test("historique par zone : regroupé, trié par or / heure, zones trop courtes à la fin", function()
+  local ns = boot({ charDB = realHistory() })
+  local z = ns.Session.ZoneList()
+  eq(#z, 3)
+  eq(z[1].name, "Gangrebois (Felwood)"); eq(z[2].name, "Azshara"); eq(z[3].name, "Orgrimmar")
+  eq(#z[2].sessions, 2); eq(math.floor(z[2].gph), math.floor((2524674 + 168907) * 3600 / (5309 + 3251)))
+  eq(z[2].best.total, 2524674); eq(z[3].reliable, false); eq(z[3].best, nil)
+end)
+
+test("historique : cliquer une zone déplie ses sessions, recliquer replie, choix sauvegardé", function()
+  local ns = boot({ charDB = realHistory() })
+  local UI = ns.UI
+  local function shown()
+    local out = {}
+    for _, r in ipairs(UI.histRows) do if r.shown then out[#out + 1] = r end end
+    return out
+  end
+  local function click(name)
+    for _, r in ipairs(shown()) do
+      if r.data.kind == "zone" and r.data.zone.name == name then r.scripts.OnClick(r); return end
+    end
+    error("zone absente : " .. name)
+  end
+  W.zone = "Azshara"
+  UI.tabs.history.scripts.OnClick()
+  eq(UI.histScroll.shown, true); eq(UI.bottomScroll.shown, false); eq(UI.lootScroll.shown, false)
+  eq(#shown(), 5, "3 zones + 2 sessions de la zone où je suis")
+  eq(shown()[2].data.open, true); eq(shown()[3].middle.text, "1 h 28"); eq(shown()[4].middle.text, "54 min")
+  click("Orgrimmar"); eq(#shown(), 4); eq(shown()[3].data.open, true); eq(shown()[4].middle.text, "1 min")
+  click("Orgrimmar"); eq(#shown(), 3, "tout replié")
+  UI.onTick(); eq(#shown(), 3, "reste replié")
+  click("Gangrebois (Felwood)")
+  for _, r in ipairs(shown()) do r.scripts.OnEnter(r); r.scripts.OnLeave(r) end
+  shown()[2].scripts.OnClick(shown()[2]); eq(#shown(), 4, "cliquer une session ne replie rien")
+  ns = boot({ db = GPHDB, charDB = GPHCharDB }); UI = ns.UI
+  eq(UI.histScroll.shown, true); eq(shown()[1].data.open, true); eq(#shown(), 4)
+  UI.tabs.mobs.scripts.OnClick()
+  eq(UI.histScroll.shown, false); eq(UI.bottomScroll.shown, true); eq(UI.lootScroll.shown, true)
+end)
+
+test("historique : la croix supprime une zone ou une session, seulement après confirmation", function()
+  local ns = boot({ charDB = realHistory() })
+  local UI = ns.UI
+  W.zone = "Azshara"; UI.tabs.history.scripts.OnClick()
+  local function cross(kind, name)
+    for _, r in ipairs(UI.histRows) do
+      if r.shown and r.data.kind == kind and (kind == "session" or r.data.zone.name == name) then
+        r.del.scripts.OnEnter(r.del); r.del.scripts.OnClick(r.del); r.del.scripts.OnLeave(r.del); return
+      end
+    end
+    error("ligne absente")
+  end
+  local accept, asked = _G.StaticPopup_Show, nil
+  _G.StaticPopup_Show = function(_, label) asked = label end
+  cross("zone", "Orgrimmar"); eq(asked, "Orgrimmar (1 session)"); eq(#ns.char.history, 4, "pas confirmé : rien supprimé")
+  _G.StaticPopup_Show = accept
+  cross("zone", "Orgrimmar"); eq(#ns.char.history, 3); eq(#ns.Session.ZoneList(), 2)
+  cross("session"); eq(#ns.char.history, 2, "une seule session d'Azshara"); eq(#ns.Session.ZoneList(), 2)
+  cross("zone", "Azshara"); cross("zone", "Gangrebois (Felwood)"); eq(#ns.char.history, 0)
+  assert(UI.histScroll.text.text:find("Aucune session", 1, true))
+end)
+
+test("historique : ne dépasse jamais de la fenêtre", function()
+  local ns = boot({ charDB = realHistory() })
+  ns.UI.tabs.history.scripts.OnClick()
+  for h = 80, 900, 5 do
+    ns.UI.frame:SetSize(300, h); ns.UI.Refresh()
+    assert(ns.UI.used <= h - 6, "hauteur " .. h)
+  end
+end)
+
+test("session rangée dans la zone farmée, pas dans la ville où le chrono a démarré", function()
+  local ns = boot()
+  W.items[13758] = { name = "Poisson", sell = 4 }
+  W.zone = "Orgrimmar"; ns.Session.Start()
+  W.zone = "Azshara"; fishCatch(13758); fishCatch(13758)
+  W.zone = "Orgrimmar"; for _ = 1, 5 do ns.Session.AddAction("container", "Malle") end
+  eq(ns.Session.Reset().zone, "Azshara")
+  W.zone = "Orgrimmar"; ns.Session.Start(); ns.Session.AddAction("container", "Malle"); wait(90)
+  eq(ns.Session.Reset().zone, "Orgrimmar", "rien farmé : zone de départ")
+end)
+
+--------------------------------------------------------------------------------
+-- Remous élémentaires
+--------------------------------------------------------------------------------
+local function poolSetup(charDB, db)
+  local ns = boot({ charDB = charDB, db = db })
+  W.items[7080] = { name = "Essence d'eau", sell = 400 }
+  W.items[7070] = { name = "Eau élémentaire", sell = 100 }
+  W.items[13758] = { name = "Poisson", sell = 4 }
+  W.pos = { 3000, -5000, 1 }
+  _G.UnitPosition = function() if W.pos then return W.pos[1], W.pos[2], 0, W.pos[3] end end
+  _G.Minimap = newFrame("Minimap"); _G.Minimap.width, _G.Minimap.height = 200, 200
+  _G.Minimap.GetFrameLevel = function() return 1 end
+  _G.C_Minimap = { GetViewRadius = function() return 200 end }
+  _G.GetCVar = function() return W.rotate and "1" or "0" end
+  _G.GetPlayerFacing = function() return W.facing end
+  _G.GetMinimapShape = function() return W.shape or "ROUND" end
+  return ns
+end
+local function poolCatch(object, itemId, noWindow)
+  W.fishing = true
+  W.loot = { { sources = { ("GameObject-0-5250-1-10-%d-0000000001"):format(object), 1 }, id = not noWindow and itemId or nil } }
+  fire("LOOT_READY"); fire("LOOT_OPENED"); fire("CHAT_MSG_LOOT", lootMsg(itemId)); fire("LOOT_CLOSED")
+  W.fishing = false
+  wait(20)
+end
+local function near(a, b, msg) assert(math.abs(a - b) < 0.01, (msg or "") .. " attendu " .. b .. ", obtenu " .. a) end
+
+test("remous : reconnu par l'objet ou par le butin, jamais en pleine eau ni sur un autre remous", function()
+  local ns = poolSetup()
+  poolCatch(35591, 13758); eq(#ns.char.pools, 0, "pleine eau")
+  poolCatch(180712, 7070); eq(#ns.char.pools, 0, "autre remous")
+  W.loot = { { sources = { mobGUID(1), 1 }, id = 7080 } }
+  fire("LOOT_READY"); fire("CHAT_MSG_LOOT", lootMsg(7080)); fire("LOOT_CLOSED"); wait(20)
+  eq(#ns.char.pools, 0, "essence sur un élémentaire")
+  poolCatch(180753, 13758); eq(#ns.char.pools, 1, "objet remous")
+  W.pos = { 3000, -5500, 1 }; poolCatch(35591, 7080); eq(#ns.char.pools, 2, "essence pêchée")
+  W.pos = { 3000, -6000, 1 }; poolCatch(35591, 7070, true); eq(#ns.char.pools, 3, "par le chat")
+  eq(ns.Loot.lastInfo.fishing, true); ns.Commands.Handle("debug")
+end)
+
+test("remous : chaque prise relance le minuteur, 70 min puis OK, effacé après 3 h", function()
+  local ns = poolSetup()
+  poolCatch(180753, 7080); W.pos = { 3010, -5010, 1 }; poolCatch(180753, 7070)
+  eq(#ns.char.pools, 1, "même remous"); eq(ns.char.pools[1].north, 3010)
+  eq(ns.db.poolDelays, nil, "prise suivante, pas un retour")
+  ns.Pools.Draw(); eq(ns.Pools.pins[1].text.text, "70m"); eq(ns.Pools.frame.shown, true)
+  wait(69 * 60 + 10); ns.Pools.Draw(); eq(ns.Pools.pins[1].text.text, "30s")
+  wait(30); ns.Pools.Draw(); eq(ns.Pools.pins[1].text.text, "OK"); eq(W.sounds, 0, "pas de son")
+  local saved = ns.char
+  ns = poolSetup(saved); ns.Pools.Refresh(); eq(#ns.char.pools, 1, "gardé après /reload")
+  W.t = ns.char.pools[1].t + 3 * 3600 + 1; ns.Pools.Refresh()
+  eq(#ns.char.pools, 0); eq(ns.Pools.pins[1].shown, false); eq(ns.Pools.frame.shown, false)
+end)
+
+test("remous : délai réel mesuré, sauf après un changement de layer (icône grisée)", function()
+  local ns = poolSetup()
+  poolCatch(180753, 7080); wait(45 * 60 - 20); poolCatch(180753, 7080)
+  eq(#ns.db.poolDelays, 1); eq(ns.db.poolDelays[1], 2700)
+  fire("SHARD_TRANSFER"); eq(ns.char.pools[1].moved, true); eq(ns.Pools.pins[1].text.textColor[1], 0.6)
+  wait(3000); poolCatch(180753, 7080)
+  eq(#ns.db.poolDelays, 1, "autre layer : pas mesuré"); eq(ns.char.pools[1].moved, nil)
+  ns.Commands.Handle("remous 45"); eq(ns.db.poolMinutes, 45)
+  assert(W.chat[#W.chat]:find("le plus rapide 45 min", 1, true), W.chat[#W.chat])
+  ns.Commands.Handle("remous 0"); eq(ns.Pools.pins[1].shown, false)
+end)
+
+test("remous : position sur la minicarte, bord, rotation, instance, clic droit", function()
+  local ns = poolSetup()
+  poolCatch(180753, 7080)
+  local function at() ns.Pools.Draw(); local p = ns.Pools.pins[1].points[1]; return p[4], p[5] end
+  local x, y = at(); near(x, 0); near(y, 0)
+  W.pos = { 2900, -5000, 1 }; x, y = at(); near(x, 0); near(y, 50, "remous au nord = en haut")
+  W.pos = { 3000, -4900, 1 }; x, y = at(); near(x, 50, "remous à l'est = à droite"); near(y, 0)
+  W.rotate, W.facing = true, -math.pi / 2; x, y = at(); near(x, 0); near(y, 50, "face à l'est = devant")
+  W.rotate = false
+  W.pos = { 2000, -5000, 1 }; x, y = at(); near(x, 0); near(y, 90, "loin = au bord")
+  W.pos = { 2000, -4000, 1 }; W.shape = "SQUARE"; x, y = at(); near(x, 90); near(y, 90, "coin carré")
+  W.pos = { 0, -5000, 1 }; ns.Pools.Draw(); eq(ns.Pools.pins[1].shown, false, "trop loin")
+  W.pos = { 3000, -5000, 0 }; ns.Pools.Draw(); eq(ns.Pools.pins[1].shown, false, "autre continent")
+  W.pos = nil; ns.Pools.Draw(); eq(ns.Pools.pins[1].shown, false, "instance")
+  W.pos = { 3000, -5000, 1 }; ns.Pools.Draw()
+  local pin = ns.Pools.pins[1]; eq(pin.shown, true); pin.scripts.OnEnter(pin)
+  pin.scripts.OnMouseUp(pin, "LeftButton"); eq(#ns.char.pools, 1)
+  pin.scripts.OnMouseUp(pin, "RightButton"); eq(#ns.char.pools, 0); eq(pin.shown, false)
+end)
+
+test("remous : affichés sur la carte (M) de la zone, clic droit = effacé partout", function()
+  local ns = poolSetup()
+  -- Fausse carte : zone 1447 = carré de 2000 m (nord 4000 à 2000, ouest -4000 à -6000) ; 1414 = continent.
+  _G.CreateVector2D = function(x, y) return { x = x, y = y, GetXY = function(v) return v.x, v.y end } end
+  _G.C_Map = {
+    GetMapInfo = function(id) return { mapType = id == 1414 and 2 or 3 } end,
+    GetMapPosFromWorldPos = function(continent, p, id)
+      if continent ~= 1 then return nil end
+      if id == 1448 then return id, _G.CreateVector2D(1.4, 0.2) end
+      return id, _G.CreateVector2D((-4000 - p.y) / 2000, (4000 - p.x) / 2000)
+    end,
+  }
+  local canvas, id = newFrame("Canvas"), 1447
+  canvas.width, canvas.height = 1000, 600
+  canvas.GetScale = function() return 2 end
+  local map = newFrame("WorldMap"); map.shown = false
+  map.GetCanvas = function() return canvas end
+  map.GetMapID = function() return id end
+  _G.WorldMapFrame = map
+  W.pos = { 3500, -5000, 1 }; poolCatch(180753, 7080)
+  W.pos = { 2500, -5500, 1 }; poolCatch(180753, 7080)
+  eq(#ns.Pools.mapPins, 0, "carte fermée")
+  map.shown = true; W.pos = { 0, 0, 0 }; ns.Pools.Draw()
+  local a, b = ns.Pools.mapPins[1], ns.Pools.mapPins[2]
+  eq(a.shown, true); eq(b.shown, true); eq(ns.Pools.pins[1].shown, false, "autre continent : minicarte vide")
+  near(a.points[1][4], 1000); near(a.points[1][5], -300); near(b.points[1][4], 1500); near(b.points[1][5], -900)
+  eq(a.text.text, "70m")
+  id = 1414; ns.Pools.Draw(); eq(a.shown, false, "continent")
+  id = 1448; ns.Pools.Draw(); eq(a.shown, false, "zone voisine")
+  id = 1447; ns.Pools.Draw(); eq(a.shown, true); a.scripts.OnEnter(a)
+  a.scripts.OnMouseUp(a, "RightButton"); eq(#ns.char.pools, 1); eq(a.shown, true, "reste l'autre remous"); eq(b.shown, false)
+  a.scripts.OnMouseUp(a, "RightButton"); eq(#ns.char.pools, 0); eq(a.shown, false); eq(ns.Pools.frame.shown, false)
+  _G.WorldMapFrame, _G.C_Map = nil, nil
+end)
+
+test("annuler : à zéro, rien dans l'historique, ne redémarre qu'avec Démarrer", function()
+  local ns = boot()
+  local UI, S = ns.UI, ns.Session
+  local function kill() S.AddKill("Loup"); S.AddMoney(500, "Loup") end
+  kill(); eq(S.State(), "running", "démarrage auto"); wait(120)
+  local asked, accept = 0, _G.StaticPopup_Show
+  _G.StaticPopup_Show = function() asked = asked + 1 end
+  UI.cancelBtn.scripts.OnClick(); eq(asked, 0, "session courte : sans question")
+  eq(S.State(), "stopped"); eq(S.Elapsed(), 0); eq(#ns.char.history, 0)
+  kill(); wait(300); eq(S.State(), "stopped", "les kills ne relancent pas"); eq(S.Get().kills, 0); eq(S.Get().money, 0)
+  UI.Refresh(); assert(UI.state.text:find("arrêté", 1, true))
+  ns = boot({ charDB = ns.char }); UI, S = ns.UI, ns.Session
+  kill(); eq(S.State(), "stopped", "toujours arrêté après /reload")
+  UI.startBtn.scripts.OnClick(); kill(); eq(S.Get().kills, 1); eq(S.Get().created, ns.now(), "date du vrai début")
+  UI.Refresh(); eq(UI.state.text, "")
+  wait(700)
+  accept, _G.StaticPopup_Show = _G.StaticPopup_Show, function() asked = asked + 1 end
+  UI.cancelBtn.scripts.OnClick(); eq(asked, 1, "10 min : question"); eq(S.Get().kills, 1, "pas confirmé : gardé")
+  _G.StaticPopup_Show = accept
+  ns.Commands.Handle("annuler"); eq(S.Get().kills, 0); eq(#ns.char.history, 0)
+  UI.startBtn.scripts.OnClick(); kill(); S.Reset(); eq(#ns.char.history, 1)
+  kill(); eq(S.State(), "running", "après Reset : démarrage auto comme avant")
+end)
+
+--------------------------------------------------------------------------------
+-- Donjons
+--------------------------------------------------------------------------------
+local function dungeonSetup(opts)
+  opts = opts or {}
+  _G.SetPortraitTextureFromCreatureDisplayID = function(t, id) W.faces = (W.faces or 0) + 1; t.texture = not W.noFace and "RT" .. id or nil end
+  _G.GetMinimapZoneText = function() return W.room end
+  _G.GetLocale = function() return "frFR" end
+  _G.IsInInstance = function() if W.inst then return true, W.inst.kind or "party" end return false, "none" end
+  _G.GetInstanceInfo = function() if W.inst then return W.inst.name, "party", 1, "", 5, 0, false, W.inst.map end end
+  _G.UnitIsDeadOrGhost = function() return W.ghost == true end
+  _G.InCombatLockdown = function() return W.lockdown == true end
+  _G.INSTANCE_RESET_SUCCESS = "%s a été réinitialisé."
+  local ns = boot({ charDB = opts.charDB, db = opts.db, noAuctionator = opts.noAuctionator })
+  W.items[10660] = { name = "Masque", sell = 100 } -- loot de Theka
+  return ns
+end
+local ZF = { name = "Zul'Farrak", map = 209 }
+local function go(inst) W.inst = inst; fire("PLAYER_ENTERING_WORLD") end
+local function bossKill(id, name) fire("ENCOUNTER_END", id, name, 1, 5, 1); fire("BOSS_KILL", id, name) end
+
+test("donjon : entrée = onglet Donjon et farm en pause, chrono au premier combat, dehors il continue", function()
+  local ns = dungeonSetup()
+  local S, D, UI = ns.Session, ns.Dungeon, ns.UI
+  fire("CHAT_MSG_MONEY", "Vous ramassez 1 Or"); wait(100)
+  go(ZF)
+  eq(UI.View(), "dungeon"); eq(S.In("farm", S.State), "paused"); eq(S.State(), "stopped", "on attend le groupe")
+  wait(300); fire("PLAYER_REGEN_DISABLED"); eq(S.State(), "running"); wait(60)
+  fire("CHAT_MSG_MONEY", "Votre part du butin : 2 Or")
+  eq(S.Get().money, 20000); eq(S.In("farm", S.Get).money, 10000, "argent séparé"); eq(S.In("farm", S.Elapsed), 100)
+  bossKill(596, "Theka le Martyr"); local n, m = D.Progress(); eq(n, 1); eq(m, 7, "sans rares ni facultatifs")
+  eq(D.Killed("Theka the Martyr").at, 60)
+  fire("ENCOUNTER_END", 595, "Antu’sul", 1, 5, 0); eq(D.Progress(), 1, "échec")
+  go(nil)
+  eq(UI.View(), "dungeon", "reste sur Donjon"); eq(S.State(), "running"); eq(S.In("farm", S.State), "paused")
+  wait(500); eq(S.Elapsed(), 560, "le chrono continue dehors"); eq(D.RunTime(), 60, "pas le temps du run")
+  fire("CHAT_MSG_MONEY", "Vous ramassez 1 Or"); eq(S.In("dungeon", S.Get).money, 30000)
+  go(ZF); eq(S.Elapsed(), 560); eq(D.Progress(), 1); wait(40); eq(D.RunTime(), 600, "retour dans le même run")
+  eq(#ns.char.history, 0)
+  -- dehors : Pause et Démarrer à la main, un seul chrono à la fois
+  go(nil); UI.startBtn.scripts.OnClick(); eq(S.In("dungeon", S.State), "paused"); wait(100)
+  UI.startBtn.scripts.OnClick(); eq(S.In("dungeon", S.State), "running"); eq(S.In("dungeon", S.Elapsed), 600)
+  UI.SetView("farm"); UI.startBtn.scripts.OnClick(); eq(S.In("farm", S.State), "running"); eq(S.In("dungeon", S.State), "paused"); eq(S.Mode(), "farm")
+  UI.SetView("dungeon"); UI.startBtn.scripts.OnClick(); eq(S.In("farm", S.State), "paused"); eq(S.Mode(), "dungeon")
+end)
+
+test("donjon : mort et fantôme = même run, dernier boss = temps, réinitialisation = historique", function()
+  local ns = dungeonSetup()
+  local S, D, UI = ns.Session, ns.Dungeon, ns.UI
+  go(ZF); fire("PLAYER_REGEN_DISABLED"); wait(100)
+  W.ghost = true; go(nil); eq(UI.View(), "dungeon"); wait(100); eq(S.Elapsed(), 200, "le chrono continue")
+  go(ZF); W.ghost = false; fire("PLAYER_UNGHOST"); eq(S.Elapsed(), 200)
+  bossKill(596, "Theka"); bossKill(595, "Antu"); wait(400); bossKill(600, "Ukorz"); eq(S.Get().clear, 600)
+  wait(100); go(nil)
+  fire("CHAT_MSG_SYSTEM", "Scholomance a été réinitialisé."); eq(#ns.char.history, 0, "autre donjon")
+  fire("CHAT_MSG_SYSTEM", SECRET)
+  fire("CHAT_MSG_SYSTEM", "Zul’Farrak a été réinitialisé."); eq(#ns.char.history, 0, "la session continue"); eq(S.State(), "running")
+  local r = S.Get().runs[1]
+  eq(#S.Get().runs, 1); eq(r.zone, "Zul'Farrak"); eq(r.bosses, 3); eq(r.total, 7); eq(r.clear, 600); eq(r.time, 700)
+  assert(chatHas("run 1 terminé : Zul'Farrak, 3 boss en 00:11:40"))
+  wait(50); go(ZF); eq(D.Progress(), 0); eq(S.Elapsed(), 750); eq(D.RunTime(), 0)
+  wait(400); bossKill(600, "Ukorz"); eq(S.Get().clear, 400, "temps de ce run"); eq(D.Killed("Chief Ukorz Sandscalp").at, 400)
+  UI.Refresh(); eq(plain(UI.stats.count.text), "Run 2 · 6:40 · 1 / 7 boss"); assert(plain(UI.RunRows()[2].right) == "11:40 · 3 boss")
+  -- 2e run fini, Reset à la main dehors avant la réinitialisation : les deux runs sont enregistrés
+  wait(100); go(nil); wait(30); UI.resetBtn.scripts.OnClick()
+  local h = ns.char.history[1]
+  eq(#ns.char.history, 1); eq(h.dungeon, true); eq(h.zone, "Zul'Farrak"); eq(#h.runs, 2); eq(h.runs[2].time, 500); eq(h.bosses, 4); eq(h.clear, 400); eq(h.duration, 1280)
+  eq(S.In("dungeon", S.State), "stopped"); local n, t = S.Runs(h); eq(n, 2); eq(t, 1200)
+  fire("CHAT_MSG_SYSTEM", "Zul’Farrak a été réinitialisé."); eq(S.In("dungeon", S.Get).runs, nil); eq(#ns.char.history, 1)
+  eq(#S.In("farm", S.ZoneList), 0, "pas dans l'historique Farming"); eq(#S.In("dungeon", S.ZoneList), 1)
+  ns.UI.SetView("dungeon"); ns.UI.Refresh()
+  eq(ns.char.instance, nil); eq(D.Name(), "Zul'Farrak"); eq(plain(UI.stats.count.text), "", "session finie : propre")
+  eq(UI.stats.place.text, "Aucun donjon en cours"); for _, c in ipairs(UI.cells) do eq(c.shown, false) end
+  ns.UI.dungeonTabs.history.scripts.OnClick()
+  for i = 1, 2 do ns.UI.histRows[i].scripts.OnEnter(ns.UI.histRows[i]) end
+end)
+
+test("donjon : nouvelle instance sans message, découverte quand un boss meurt une 2e fois", function()
+  local ns = dungeonSetup()
+  local S, D = ns.Session, ns.Dungeon
+  go(ZF); fire("PLAYER_REGEN_DISABLED"); wait(600); bossKill(596, "Theka"); wait(100); go(nil); wait(300)
+  go(ZF); wait(150); bossKill(595, "Antu"); wait(50); bossKill(596, "Theka")
+  eq(#S.Get().runs, 1); eq(S.Get().runs[1].time, 700); eq(S.Get().runs[1].bosses, 1); eq(D.RunTime(), 200); eq(S.Elapsed(), 1200); eq(D.Progress(), 2, "Antu'sul était déjà du nouveau run")
+  eq(D.Killed("Antu'sul").at, 150)
+  wait(50); go(nil); wait(1900); tick(); eq(#S.Get().runs, 2, "30 min dehors : run fini"); eq(S.Get().runs[2].time, 250); eq(ns.char.instance, nil); eq(S.State(), "running", "chrono intact")
+  go(ZF); wait(60); go(nil); wait(1900); tick(); eq(#S.Get().runs, 2, "aller-retour sans boss : pas un run")
+  -- rien en cours : la sortie revient au farm
+  ns.UI.resetBtn.scripts.OnClick(); go(ZF); go(nil); eq(ns.UI.View(), "farm")
+end)
+
+test("donjon : /reload en plein run, Reset et Annuler remettent les boss vivants", function()
+  local ns = dungeonSetup()
+  go(ZF); fire("PLAYER_REGEN_DISABLED"); wait(100); bossKill(596, "Theka"); fire("PLAYER_LOGOUT")
+  local t, saved, db = W.t, ns.char, ns.db
+  ns = dungeonSetup({ charDB = saved, db = db }); W.t = t + 10; W.inst = ZF
+  for _, m in ipairs({ "farm", "dungeon" }) do local s = ns.Session.In(m, ns.Session.Get); if s.running then s.runStart = W.t end end
+  fire("PLAYER_ENTERING_WORLD")
+  eq(ns.Session.State(), "running"); eq(ns.Session.Elapsed(), 100); eq(ns.Dungeon.Progress(), 1); eq(ns.UI.View(), "dungeon")
+  wait(700); ns.UI.resetBtn.scripts.OnClick(); eq(#ns.char.history, 1); eq(ns.Session.State(), "stopped"); eq(ns.Dungeon.Progress(), 0)
+  wait(5); fire("PLAYER_REGEN_DISABLED"); wait(50); bossKill(595, "Antu"); bossKill(600, "Ukorz")
+  eq(ns.Session.Get().clear, nil, "run coupé par un Reset : pas de temps de donjon")
+  ns.UI.cancelBtn.scripts.OnClick(); eq(ns.Dungeon.Progress(), 0); fire("PLAYER_REGEN_DISABLED"); eq(ns.Session.State(), "stopped", "annulé : reste arrêté")
+  ns.UI.SetView("farm"); ns.UI.startBtn.scripts.OnClick(); eq(ns.Session.In("farm", ns.Session.State), "stopped", "pas de farm en donjon")
+end)
+
+test("donjon : rares par butin, portrait argenté et niveau ; kills par PARTY_KILL sans doublon", function()
+  local ns = dungeonSetup()
+  local S, D = ns.Session, ns.Dungeon
+  go(ZF); fire("PARTY_KILL", SECRET, SECRET); fire("PARTY_KILL", SECRET, SECRET); eq(S.Get().kills, 2); eq(S.State(), "running")
+  _G.UnitClassification = function(u) return W.units[u] and W.units[u].class end
+  _G.UnitLevel = function(u) return W.units[u] and W.units[u].level end
+  W.units.target = { name = SECRET, guid = SECRET, class = "elite", level = 46 }; fire("PLAYER_TARGET_CHANGED"); eq(next(D.spotted), nil)
+  W.units.nameplate1 = { name = SECRET, guid = SECRET, class = "rareelite", level = 45 }; fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+  eq(D.spotted.Zerillis, true); eq(D.spotted["Sandarr Dunereaver"], true); eq(D.spotted.Dustwraith, nil, "niveau 46")
+  ns.UI.Refresh(); assert(ns.UI.bossPane.info.text:find("Rare repéré", 1, true))
+  W.units.nameplate1.dead = true; fire("NAME_PLATE_UNIT_ADDED", "nameplate1"); eq(D.Killed("Zerillis"), nil, "deux possibles : on attend le butin")
+  W.items[9001] = { name = "Masque", sell = 100 }
+  W.loot = { { sources = { "Creature-0-5250-209-77-10082-00001234", 1 }, id = 9001 } }
+  fire("LOOT_READY"); fire("CHAT_MSG_LOOT", lootMsg(9001)); fire("LOOT_CLOSED")
+  eq(S.Get().kills, 2, "cadavre déjà compté"); assert(D.Killed("Zerillis")); eq(D.Progress(), 0, "un rare ne compte pas dans x / y")
+  fire("NAME_PLATE_UNIT_ADDED", "nameplate1"); eq(D.Killed("Sandarr Dunereaver"), nil, "revoir le cadavre ne tue pas l'autre")
+  W.units.target = { class = "rareelite", level = 46, dead = true }; fire("PLAYER_TARGET_CHANGED"); assert(D.Killed("Dustwraith"), "seul rare de ce niveau")
+  W.units.target = { class = SECRET, level = SECRET }; fire("PLAYER_TARGET_CHANGED")
+  -- Timmy : boss normal au portrait argenté, même niveau que le rare Krân
+  go(nil); W.room = "Allée du marché"; go({ name = "Stratholme", map = 329 })
+  W.units.target = { class = "rareelite", level = 58 }; fire("PLAYER_TARGET_CHANGED"); eq(D.spotted.Skul, true, "doute : on signale le rare")
+  fire("ENCOUNTER_START", 474, "Timmy"); bossKill(474, "Timmy le Cruel"); eq(D.spotted.Skul, nil, "c'était Timmy")
+  W.units.target.dead = true; fire("UNIT_HEALTH", "target"); fire("PLAYER_TARGET_CHANGED"); eq(D.Killed("Skul"), nil, "corps de Timmy")
+  W.units.target = { class = "rareelite", level = 58 }; fire("PLAYER_TARGET_CHANGED"); eq(D.spotted.Skul, true)
+end)
+
+test("donjon : rares du même niveau (Pierre-du-pic) : butin du groupe, dés, XP, clic sur le portrait, molette", function()
+  local ns = dungeonSetup()
+  local D, UI = ns.Dungeon, ns.UI
+  _G.UnitClassification = function(u) return W.units[u] and W.units[u].class end
+  _G.UnitLevel = function(u) return W.units[u] and W.units[u].level end
+  _G.GetLootRollItemLink = function(id) return id == 5 and "|Hitem:13282::|h[x]|h" or SECRET end
+  local LORD, MAGUS, BUTCHER = "Spirestone Battle Lord", "Spirestone Lord Magus", "Spirestone Butcher"
+  local function fresh()
+    go(nil); fire("CHAT_MSG_SYSTEM", "Pic Rochenoire a été réinitialisé."); W.units = {}
+    W.room = "Mok'Doom"; go({ name = "Pic Rochenoire", map = 229 }); UI.SetSize("normal"); eq(D.Killed(LORD), nil)
+  end
+  fresh()
+  W.units.target = { name = SECRET, guid = SECRET, class = "rareelite", level = 58, dead = true }; fire("PLAYER_TARGET_CHANGED")
+  eq(D.Killed(LORD), nil); eq(D.Killed(MAGUS), nil); UI.Refresh(); assert(UI.bossPane.info.text:find("Rare mort", 1, true) or UI.stats.place.text:find("Rare mort", 1, true))
+  fire("CHAT_MSG_LOOT", "Bob reçoit le butin : |cff0070dd|Hitem:13284::|h[Jambières]|h|r."); assert(D.Killed(LORD), "butin d'un autre joueur"); eq(D.Killed(MAGUS), nil); eq(D.unsure, nil)
+  fire("PLAYER_TARGET_CHANGED"); eq(D.Killed(MAGUS), nil, "cadavre revu"); eq(D.unsure, nil)
+  fire("START_LOOT_ROLL", 6); eq(D.Killed(MAGUS), nil); fire("START_LOOT_ROLL", 5); assert(D.Killed(MAGUS), "dés")
+  fire("CHAT_MSG_LOOT", "Bob reçoit le butin : |Hitem:226404::|h[partagé]|h."); fire("CHAT_MSG_LOOT", SECRET); eq(D.Progress(), 0, "objet commun : rien")
+  fresh(); fire("CHAT_MSG_COMBAT_XP_GAIN", "Seigneur de guerre Pierre-du-pic meurt, vous gagnez 500 points d'expérience."); assert(D.Killed(LORD)); eq(D.Killed(MAGUS), nil)
+  -- clic gauche : sur le corps, puis sur un rare vivant qui meurt ensuite
+  fresh()
+  local function btn(id) for _, b in ipairs(UI.targets) do if b.entry and b.entry.id == id then return b end end end
+  W.units.target = { name = SECRET, dead = true }; btn(LORD).scripts.PostClick(btn(LORD), "LeftButton", false); flushAfters(); assert(D.Killed(LORD), "clic sur le corps")
+  W.units.target = { name = SECRET }; btn(MAGUS).scripts.PostClick(btn(MAGUS), "LeftButton", false); flushAfters(); eq(D.Killed(MAGUS), nil)
+  W.units.target.dead = true; fire("UNIT_HEALTH", "target"); assert(D.Killed(MAGUS))
+  -- molette, même en combat
+  W.lockdown = true; local b = btn(BUTCHER)
+  b.scripts.PostClick(b, "MiddleButton", false); assert(D.Killed(BUTCHER)); b.scripts.PostClick(b, "MiddleButton", false); eq(D.Killed(BUTCHER), nil); W.lockdown = false
+end)
+
+test("donjon : Reset réinitialise aussi le jeu, Reset GPH non, la barre des resets garde le chrono", function()
+  local ns = dungeonSetup()
+  local S, D, UI = ns.Session, ns.Dungeon, ns.UI
+  local n, silent = 0, false
+  _G.ResetInstances = function() n = n + 1; if not silent then fire("CHAT_MSG_SYSTEM", "Zul'Farrak a été réinitialisé.") end end
+  _G.IsInGroup = function() return W.group end
+  _G.UnitIsGroupLeader = function() return W.leader end
+  local bar = UI.resetBar
+  local function click() bar.scripts.OnMouseUp(bar, "LeftButton") end
+  local function run() go(ZF); fire("PLAYER_REGEN_DISABLED"); wait(400); bossKill(600, "Ukorz"); wait(10) end
+  UI.SetView("dungeon"); click(); eq(n, 0, "rien à réinitialiser")
+  run(); click(); eq(n, 0); assert(chatHas("sors d'abord")); go(nil)
+  W.group = true; click(); eq(n, 0); assert(chatHas("chef du groupe")); W.leader = true
+  click(); eq(n, 1); eq(S.State(), "running", "chrono intact"); eq(#S.Get().runs, 1); eq(D.Progress(), 0)
+  click(); eq(n, 1, "déjà réinitialisé")
+  run(); go(nil); UI.resetOnlyBtn.scripts.OnClick(); eq(n, 1, "GPH seul"); eq(#ns.char.history, 1); eq(#ns.char.history[1].runs, 2)
+  UI.resetBtn.scripts.OnClick(); eq(n, 2); eq(ns.char.instance, nil)
+  run(); go(nil); UI.resetBtn.scripts.OnClick(); eq(n, 3); eq(#ns.char.history, 2); eq(S.In("dungeon", S.State), "stopped")
+  flushAfters(); assert(not chatHas("n'a pas été réinitialisé"))
+  silent = true; run(); go(nil); click(); eq(n, 4); flushAfters(); assert(chatHas("n'a pas été réinitialisé"), "le jeu n'a rien répondu")
+  UI.resetBtn.scripts.OnEnter(UI.resetBtn); bar.scripts.OnEnter(bar)
+  UI.SetView("farm"); UI.Refresh(); eq(UI.resetOnlyBtn.shown, false); UI.resetBtn.scripts.OnClick(); eq(n, 4, "onglet Farming : jamais")
+  _G.ResetInstances, _G.IsInGroup = nil, nil
+end)
+
+test("donjon : ailes reconnues par la salle ou le premier boss, arène comptée une fois, combats à plusieurs", function()
+  local ns = dungeonSetup()
+  local D = ns.Dungeon
+  local SPIRE, SM = { name = "Pic Rochenoire", map = 229 }, { name = "Monastère écarlate", map = 189 }
+  go(SPIRE); eq(#D.Keys(), 2); eq(D.Name(), "Pic Rochenoire")
+  fire("PLAYER_REGEN_DISABLED"); wait(10); bossKill(267, "Omokk"); eq(#D.Keys(), 1); eq(D.Name(), "Pic Rochenoire - inférieur")
+  W.room = "Hall de Blackhand"; tick(); eq(D.Name(), "Pic Rochenoire - supérieur"); eq(#ns.char.history, 0, "même run")
+  go(nil); W.room = "Cloître du veneur"; go(SM); eq(D.Name(), "Monastère écarlate - Bibliothèque")
+  fire("PLAYER_REGEN_DISABLED"); wait(400); bossKill(447, "Doan"); go(nil); wait(30)
+  local n = #(ns.Session.Get().runs or {})
+  W.room = "Chapelle des Croisés"; go(SM); tick(); eq(#ns.Session.Get().runs, n + 1, "autre porte = autre run"); eq(D.Progress(), 0)
+  fire("PLAYER_REGEN_DISABLED"); bossKill(450, "Whitemane"); eq(D.Progress(), 2, "Mograine et Whitemane")
+  go(nil); W.room = nil; go({ name = "Profondeurs", map = 230 }); bossKill(230, "Cercle de la loi"); eq(D.Progress(), 1)
+  assert(D.Killed("Ring of Law")); W.loot = { { sources = { "Creature-0-5250-230-77-9027-00001234", 1 }, id = 10 } }
+  fire("LOOT_READY"); fire("LOOT_CLOSED"); eq(D.Progress(), 1); eq(D.RunBosses(), 1, "arène : un seul boss")
+  -- donjon absent de Data.lua : compté quand même
+  go(nil); go({ name = "Nouveau donjon", map = 9999 }); fire("PLAYER_REGEN_DISABLED"); bossKill(99999, "Inconnu"); ns.UI.Refresh()
+  eq(D.RunBosses(), 1); assert(ns.UI.bossPane.info.text:find("le run est compté", 1, true))
+  -- sauvegarde d'une ancienne version (clé de Dungeon Journal)
+  ns.char.instance.map, ns.char.instance.key = 189, "Scarlet Monastery: Library"; eq(#D.Keys(), 4); ns.UI.Refresh(); eq(D.Name(), "Nouveau donjon")
+end)
+
+test("donjon : données complètes et cohérentes", function()
+  local ns = boot()
+  local n = 0; for _, d in ipairs(ns.DUNGEONS) do if not d.raid then n = n + 1 end end; eq(n, 35); eq(#ns.DUNGEONS, 36)
+  for _, d in ipairs(ns.DUNGEONS) do
+    local names, rooms = {}, d.rooms
+    for _, b in ipairs(d.bosses) do
+      assert(not names[b[1]], d.key .. " doublon " .. b[1]); names[b[1]] = true
+      assert(b.chest or b.npcs[1] or b.e, b[1]); assert(b.i or d.raid, b[1]); assert(b.chest or b.d or b.npcs[1], b[1])
+      assert(#("/cleartarget\n/targetexact " .. ns.Bosses.Name(b) .. "\n/click [harm,nodead]GPHMark\n/targetlasttarget [noexists,combat]") <= 255)
+    end
+    assert(names[d.final], d.key)
+    for _, o in ipairs(ns.Bosses.byMap[d.map]) do
+      if o ~= d then for r in pairs(rooms or {}) do assert(not (o.rooms and o.rooms[r]), "salle dans deux ailes : " .. r) end end
+    end
+  end
+end)
+
+test("donjon : portrait absent des données demandé au jeu, puis gardé ; raid d'Onyxia", function()
+  local ns = dungeonSetup()
+  local UI, D, real, asked, display = ns.UI, ns.Dungeon, _G.CreateFrame, 0, 0
+  _G.CreateFrame = function(kind, ...)
+    local f = real(kind, ...)
+    if kind == "PlayerModel" then f.SetCreature = function(_, id) asked = asked + 1; eq(id, 261316) end; f.GetDisplayInfo = function() return display end end
+    return f
+  end
+  local function face() for _, c in ipairs(UI.cells) do if c.entry and c.entry.id == "Magmatus" then return c.face.texture end end end
+  go({ name = "Hall of Thanes", map = 3065 }); UI.SetSize("normal"); UI.Refresh(); assert(face():find("Skull", 1, true))
+  display = 142833; UI.Refresh(); eq(face(), "RT142833"); eq(asked, 1); eq(ns.db.faces[261316], 142833)
+  _G.CreateFrame = real
+  go(nil); ns.char.instance = nil; go({ name = "Repaire d'Onyxia", map = 249, kind = "raid" }); UI.Refresh()
+  eq(#D.List().bosses, 1); fire("PLAYER_REGEN_DISABLED"); bossKill(1084, "Onyxia"); eq(D.RunBosses(), 1); assert(D.Killed("Onyxia"))
+end)
+
+test("donjon : noms dans les autres langues demandés au jeu, une seule fois", function()
+  local ns = dungeonSetup()
+  _G.GetLocale = function() return "deDE" end
+  local asked = 0
+  _G.RETRIEVING_DATA = "Abruf"
+  _G.C_TooltipInfo = { GetHyperlink = function(l)
+    asked = asked + 1
+    local npc = l:match("0%-(%d+)%-0000000000$")
+    return { lines = { { leftText = asked % 3 == 0 and "Abruf" or asked % 5 == 0 and SECRET or "DE" .. npc } } }
+  end }
+  for _ = 1, 200 do ns.UI.onTick() end
+  local b = ns.Bosses.byKey["Zul'Farrak"].bosses[1]
+  eq(ns.Bosses.Name(b), "DE8127"); eq(ns.Bosses.learnDone, true)
+  go(ZF); fire("ENCOUNTER_END", SECRET, "DE8127", 1, 5, 1); assert(ns.Dungeon.Killed("Antu'sul"), "reconnu par son nom")
+  _G.C_TooltipInfo = nil; _G.GetLocale = function() return "frFR" end
+end)
+
+test("donjon : portraits, clic gauche = cibler, clic droit = loots, rien de sécurisé touché en combat", function()
+  local ns = dungeonSetup()
+  local UI, S = ns.UI, ns.Session
+  go(ZF); UI.SetSize("normal")
+  eq(UI.cells[1].entry.id, "Sandarr Dunereaver", "rares en premier"); eq(#UI.cells, 14); eq(#UI.targets, 14); eq(UI.cells[1].face.texture, "RT9291"); eq(UI.targetsShown, true)
+  eq(UI.usedGrid[4], true, "noms affichés"); eq(UI.cells[2].name.text, "Ame en peine poudreuse")
+  local m = UI.targets[2].attr.macrotext1
+  assert(m:find("/targetexact Ame en peine poudreuse\n", 1, true) and m:find("/click [harm,nodead]GPHMark\n", 1, true) and #m <= 255, m)
+  assert(not UI.targets[5].attr.macrotext1:find("GPHMark", 1, true), "boss normal : pas de marque")
+  -- clic gauche : chrono + résultat
+  UI.targets[1].scripts.PostClick(UI.targets[1], "LeftButton", false); flushAfters()
+  eq(S.State(), "stopped", "cibler ne lance pas le chrono"); assert(UI.bossPane.info.text:find("pas à portée", 1, true))
+  W.units.target = { name = SECRET, guid = SECRET }
+  UI.targets[1].scripts.PostClick(UI.targets[1], "LeftButton", false); flushAfters()
+  assert(UI.bossPane.info.text:find("trouvé", 1, true)); eq(UI.cells[1].ring.color[2], 1)
+  -- clic droit : loots
+  W.ah[10660] = 5000
+  UI.targets[5].scripts.OnEnter(UI.targets[5])
+  UI.targets[5].scripts.PostClick(UI.targets[5], "RightButton", false)
+  local f = UI.lootFrame
+  eq(f.shown, true); eq(f.title.text, "Theka le Martyr"); assert(f.rows[1].left.text:find("Masque", 1, true)); assert(f.rows[1].right.text:find("HV", 1, true))
+  assert(f.rows[2].left.text:find("Objet 274638", 1, true), "en attendant le jeu")
+  f.rows[1].scripts.OnEnter(f.rows[1]); f.rows[1].scripts.OnClick(f.rows[1])
+  UI.targets[5].scripts.PostClick(UI.targets[5], "RightButton", false); eq(f.shown, false, "2e clic droit : ferme")
+  -- combat : fenêtre immobile, boutons intacts
+  W.lockdown = true; UI.frame.moving = false
+  UI.frame.scripts.OnDragStart(UI.frame); eq(UI.frame.moving, false); UI.StartResize("RIGHT"); eq(UI.resizing, nil)
+  bossKill(596, "Theka"); UI.Refresh(); eq(UI.cells[5].dead, true); eq(UI.cells[1].dead, false)
+  UI.SetView("farm"); UI.SetView("dungeon"); UI.Layout(); UI.Hide(); UI.Show()
+  W.lockdown = false; fire("PLAYER_REGEN_ENABLED"); eq(UI.targetsShown, true)
+  UI.SetView("farm"); eq(UI.targetsShown, false); eq(UI.targetRoot.shown, false)
+end)
+
+test("donjon : boss mort en noir et blanc avec croix, taille des portraits, fond des loots", function()
+  local ns = dungeonSetup()
+  local UI = ns.UI
+  go(ZF); UI.SetSize("normal"); eq(UI.usedGrid[3], 28, "taille de base")
+  local c = UI.cells[5]
+  local function watch(t) t.SetDesaturated = function(self, v) self.grey = v end; return t end
+  watch(c.face); UI.Refresh()
+  eq(c.face.grey, false); eq(c.top.shown, false)
+  bossKill(596, "Theka"); UI.Refresh()
+  eq(c.face.grey, true); eq(c.top.shown, true)
+  -- portrait pas encore chargé : crâne, puis nouvel essai chaque seconde
+  W.noFace = true; UI.SetView("farm"); for _, x in ipairs(UI.cells) do x.faceOK = false end; UI.SetView("dungeon")
+  assert(c.face.texture:find("Skull", 1, true)); W.noFace = nil; UI.Refresh(); eq(c.face.texture, "RT6696")
+  local n = W.faces; UI.Refresh(); eq(W.faces, n, "pas redessiné pour rien")
+  UI.ToggleOptions(); eq(UI.portraitSlider.value, 28)
+  UI.portraitSlider:SetValue(20); eq(ns.db.portraitSize, 20); eq(c.ring.width, 20); eq(UI.targets[5].height, c.height)
+  UI.portraitSlider:SetValue(50); eq(c.ring.width, 50)
+  W.lockdown = true; UI.portraitSlider:SetValue(30); eq(c.ring.width, 50, "en combat : attend")
+  W.lockdown = false; fire("PLAYER_REGEN_ENABLED"); eq(c.ring.width, 30)
+  UI.SetBgAlpha(0); UI.ToggleBossLoot(c.entry); eq(UI.lootFrame.bg.color[4], 0, "transparent")
+  eq(ns.Theme.flags, "OUTLINE", "lettres avec contour sans fond")
+  UI.SetBgAlpha(0.5); eq(UI.lootFrame.bg.color[4], 0.5); eq(ns.Theme.flags, "")
+  -- taille générale : au relâchement, le coin haut gauche ne bouge pas à l'écran ; en combat, après
+  UI.frame.left, UI.frame.top = 100, 700
+  UI.scaleSlider:SetValue(125); eq(UI.frame.scale, 1); UI.scaleSlider.scripts.OnMouseUp()
+  eq(UI.frame.scale, 1.25); eq(UI.frame.left * 1.25, 100.0); eq(UI.frame.top * 1.25, 700.0); eq(UI.lootFrame.scale, 1.25)
+  W.lockdown = true; ns.Commands.Handle("echelle 0.8"); eq(UI.frame.scale, 1.25)
+  W.lockdown = false; fire("PLAYER_REGEN_ENABLED"); eq(UI.frame.scale, 0.8); eq(UI.targetRoot.scale, 0.8)
+end)
+
+test("donjon : beaucoup de boss = taille des portraits fixe, molette, jamais hors de la fenêtre ; onglets et mode compact", function()
+  local ns = dungeonSetup()
+  local UI = ns.UI
+  go({ name = "Profondeurs de Rochenoire", map = 230 }); UI.SetSize("normal")
+  eq(#UI.cells, 29); eq(UI.usedGrid[4], nil, "sans les noms")
+  for _, h in ipairs({ 639, 400, 300, 220, 120, 80 }) do
+    UI.frame:SetSize(300, h); UI.Refresh()
+    if UI.bossPane.shown then
+      eq(UI.cells[1].ring.width, 28, "taille fixe à " .. h)
+      -- à la molette, chaque boss finit par être visible
+      local seen, any = {}, false
+      for _ = 1, 40 do
+        for i, c in ipairs(UI.cells) do if c.shown and c.entry then seen[i], any = true, true end end
+        UI.bossPane.scripts.OnMouseWheel(UI.bossPane, -1)
+      end
+      if any then for i = 1, 29 do assert(seen[i], "boss " .. i .. " invisible à " .. h) end
+      else assert(UI.bossPane.info.text:find("Agrandis", 1, true)) end
+      for _ = 1, 40 do UI.bossPane.scripts.OnMouseWheel(UI.bossPane, 1) end
+      eq(UI.bossTop, 1)
+      for _, c in ipairs(UI.cells) do
+        if c.shown and c.entry then assert(-c.points[1][3] + c.height <= UI.bossPane.height + 2, "déborde à " .. h) end
+      end
+    end
+    assert(UI.used <= h, "hauteur " .. h .. " : " .. UI.used)
+  end
+  UI.frame:SetSize(300, 639)
+  for _, k in ipairs({ "loot", "history", "bosses" }) do UI.dungeonTabs[k].scripts.OnClick(); eq(UI.DungeonTab(), k); eq(UI.bossPane.shown, k == "bosses") end
+  eq(#UI.tileData, 6, "toujours 6 valeurs"); eq(UI.stats.count.text, "0 / 15 boss")
+  for _, c in ipairs({ "farming", "donjon", "debug" }) do ns.Commands.Handle(c) end
+end)
+
+test("donjon : resets restants, minuteurs, même instance pas recomptée, refus du jeu", function()
+  local ns = dungeonSetup()
+  local D, UI = ns.Dungeon, ns.UI
+  _G.TRANSFER_ABORT_TOO_MANY_INSTANCES = "Vous êtes entré dans trop d'instances récemment."
+  local RESET = "Zul'Farrak a été réinitialisé."
+  UI.SetView("dungeon"); eq(D.ResetsLeft(), 5); UI.resetBar.scripts.OnEnter(UI.resetBar)
+  go(ZF); eq(D.ResetsLeft(), 4); wait(300)
+  go(nil); wait(60); go(ZF); eq(D.ResetsLeft(), 4, "retour dans la même instance"); wait(240)
+  ns = boot({ charDB = ns.char, db = ns.db, t = W.t }); D, UI = ns.Dungeon, ns.UI; go(ZF); eq(D.ResetsLeft(), 4, "/reload")
+  go(nil); fire("CHAT_MSG_SYSTEM", RESET); assert(chatHas("4 resets restants sur 5, tous de retour dans 50 min")); eq(D.ResetsLeft(), 4)
+  go({ name = "Pic Rochenoire", map = 229 }); eq(D.ResetsLeft(), 4, "chaque donjon a son compteur"); go(nil)
+  for i = 1, 4 do go(ZF); eq(D.ResetsLeft(), 4 - i); wait(600); go(nil); fire("CHAT_MSG_SYSTEM", RESET) end
+  assert(chatHas("plus aucun reset, prochain dans 10 min")) -- 1re entrée il y a 50 min
+  UI.SetView("dungeon"); UI.onTick()
+  eq(UI.resetBar.shown, true); eq(plain(UI.resetBar.label.text), "Resets 0 / 5"); eq(UI.resetBar.slots[1].text.text, "10:00"); eq(UI.resetBar.slots[5].text.text, "50:00")
+  UI.resetBar.scripts.OnEnter(UI.resetBar)
+  wait(601); UI.onTick(); eq(D.ResetsLeft(), 1); assert(chatHas("de nouveau disponible")); eq(UI.resetBar.slots[1].text.text, "")
+  -- le jeu refuse alors qu'on croyait avoir une place : compter depuis la sortie l'explique
+  fire("UI_ERROR_MESSAGE", 1, TRANSFER_ABORT_TOO_MANY_INSTANCES); eq(ns.db.resetFrom, "left"); eq(D.ResetsLeft(), 0); go(ZF); eq(ns.db.resetFrom, nil, "entrée acceptée"); go(nil); ns.db.resetFrom = "left"
+  wait(3600); eq(D.ResetsLeft(), 5)
+  fire("CHAT_MSG_SYSTEM", TRANSFER_ABORT_TOO_MANY_INSTANCES); eq(D.ResetsLeft(), 0, "refus inexpliqué"); UI.onTick(); UI.resetBar.scripts.OnEnter(UI.resetBar)
+  go(ZF); eq(D.ResetsLeft(), 4, "entrée acceptée")
+  fire("UI_ERROR_MESSAGE", 1, SECRET); go(nil)
+  go({ name = "Coeur du Magma", map = 409, kind = "raid" }); eq(D.Resets().map, 209, "raid : pas compté"); go(nil)
+end)
+
+--------------------------------------------------------------------------------
+-- Prix de l'HV relevés par GPH
+--------------------------------------------------------------------------------
+test("HV sans Auctionator : prix relevés à l'ouverture, pendant les recherches, gardés après /reload", function()
+  local ns = boot({ noAuctionator = true })
+  W.items[10] = { name = "Soie", sell = 150 }; W.items[11] = { name = "Pierre", sell = 5 }
+  ns.Session.Start(); fire("CHAT_MSG_LOOT", lootMsg(10, 2))
+  assert(ns.UI.SaleTiles(ns.Session.Stats())[2][2]:find("sans prix", 1, true))
+  ns.Commands.Handle("scan"); assert(chatHas("ouvre d'abord"))
+  local auctions, asked = {}, 0
+  for i = 1, 1200 do auctions[i] = { 11, 1, 900 } end
+  auctions[3] = { 10, 20, 20000 }; auctions[1100] = { 10, 5, 4500 }; auctions[7] = { 10, 1, 0 }; auctions[8] = { SECRET, SECRET, SECRET }
+  _G.C_AuctionHouse = {
+    ReplicateItems = function() asked = asked + 1 end,
+    GetNumReplicateItems = function() return #auctions end,
+    GetReplicateItemInfo = function(i)
+      local a = auctions[i + 1]
+      return "x", 1, a[2], 1, true, 1, "", 0, 0, a[3], 0, false, "", "", "", 0, a[1], false
+    end,
+    GetBrowseResults = function() return { { itemKey = { itemID = 11 }, minPrice = 700 }, { itemKey = { itemID = 11 }, minPrice = 650 }, { itemKey = { itemID = 12 }, minPrice = 0 } } end,
+  }
+  fire("AUCTION_HOUSE_SHOW"); flushAfters(); eq(asked, 1)
+  fire("REPLICATE_ITEM_LIST_UPDATE"); fire("REPLICATE_ITEM_LIST_UPDATE")
+  for _ = 1, 5 do flushAfters() end
+  assert(chatHas("2 objets")); eq(ns.Prices.AuctionPrice(10), 900); eq(ns.Session.Stats().items, 1800, "butin réévalué")
+  fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED"); eq(ns.Prices.AuctionPrice(11), 650); eq(ns.Prices.AuctionPrice(12), nil)
+  fire("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", { { itemKey = { itemID = 12 }, minPrice = 40 } }); eq(ns.Prices.AuctionPrice(12), 40)
+  fire("AUCTION_HOUSE_CLOSED"); fire("AUCTION_HOUSE_SHOW"); flushAfters(); eq(asked, 1, "15 min entre deux lectures")
+  ns.Commands.Handle("scan"); assert(chatHas("dans 15 min"))
+  -- fermé trop tôt : rien d'écrasé
+  wait(901); ns.Commands.Handle("scan"); eq(asked, 2); fire("REPLICATE_ITEM_LIST_UPDATE"); fire("AUCTION_HOUSE_CLOSED")
+  for _ = 1, 5 do flushAfters() end
+  assert(chatHas("fermé trop tôt")); eq(ns.Prices.AuctionPrice(11), 650)
+  ns.Commands.Handle("scan auto"); eq(ns.db.autoScan, false)
+  ns = boot({ noAuctionator = true, db = ns.db, t = W.t + 5000 }); eq(ns.Prices.AuctionPrice(10), 900)
+  fire("AUCTION_HOUSE_SHOW"); flushAfters(); eq(asked, 2, "lecture auto coupée")
+  ns.db.autoScan = true; ns = boot({ db = ns.db, t = W.t }); W.ah[10] = 1000; eq(ns.Prices.AuctionPrice(10), 1000, "Auctionator d'abord")
+  fire("AUCTION_HOUSE_SHOW"); flushAfters(); eq(asked, 2, "Auctionator lit déjà l'HV")
+  _G.C_AuctionHouse = nil
+end)
+
+test("donjon : un rare trouvé scintille jusqu'à sa mort, même aperçu parmi plusieurs candidats", function()
+  local ns = dungeonSetup()
+  local UI, D = ns.UI, ns.Dungeon
+  _G.UnitClassification = function(u) return W.units[u] and W.units[u].class end
+  _G.UnitLevel = function(u) return W.units[u] and W.units[u].level end
+  go(ZF); UI.SetSize("normal")
+  local function shines(id) UI.Refresh(); for _, c in ipairs(UI.cells) do if c.entry and c.entry.id == id then return c.pulse.playing == true, c.pulse.plays end end end
+  eq(shines("Zerillis"), false)
+  W.units.target = { class = "rareelite", level = 45, name = SECRET, guid = SECRET }; fire("PLAYER_TARGET_CHANGED")
+  eq(shines("Zerillis"), true); eq(shines("Sandarr Dunereaver"), true); eq(shines("Dustwraith"), false); eq(shines("Antu'sul"), false)
+  eq(select(2, shines("Zerillis")), 1, "pas relancé à chaque dessin")
+  W.lockdown = true; D.MarkKilled("Zerillis"); eq(shines("Zerillis"), false, "mort, même en combat"); eq(shines("Sandarr Dunereaver"), false, "ce n'était pas lui"); W.lockdown = false
+  D.found.Dustwraith = true; eq(shines("Dustwraith"), true); D.Revive(); eq(shines("Dustwraith"), false)
+end)
+
+-- Chaque rare de chaque donjon, vu de toutes les façons, dans toutes les conditions.
+test("donjon : tous les rares scintillent quand on les croise, et passent morts", function()
+  local ns = dungeonSetup()
+  local UI, D, B = ns.UI, ns.Dungeon, ns.Bosses
+  _G.UnitClassification = function(u) return W.units[u] and W.units[u].class end
+  _G.UnitLevel = function(u) return W.units[u] and W.units[u].level end
+  _G.UnitPowerType = function(u) return W.units[u] and W.units[u].power end
+  _G.UnitIsPlayer = function() return false end
+  UI.SetSize("normal")
+  local function fresh(d, wing, power)
+    go(nil); ns.char.instance = nil; W.units = {}; W.room = nil; D.spotted, D.found, D.unsure = {}, {}, nil
+    go({ name = d.key, map = d.map }); if wing then ns.char.instance.key = d.key end
+    B.powerOK = nil; UI.Refresh()
+    if power then W.units.nameplate9 = { class = "elite", level = 1, power = 1 }; fire("NAME_PLATE_UNIT_ADDED", "nameplate9"); eq(B.powerOK, true) end
+  end
+  local function cell(id) UI.Refresh(); for _, c in ipairs(UI.cells) do if c.entry and c.entry.id == id and c.shown ~= false then return c end end end
+  local function lights(b, why) assert(D.spotted[b[1]] or D.found[b[1]], why); local c = cell(b[1]); if c then eq(c.pulse.playing, true, why) end end
+  local function dark(b, why) assert(not D.spotted[b[1]] and not D.found[b[1]], why); local c = cell(b[1]); if c then assert(not c.pulse.playing, why) end end
+  local SEE = {
+    target = function() fire("PLAYER_TARGET_CHANGED") end, mouseover = function() fire("UPDATE_MOUSEOVER_UNIT") end,
+    nameplate1 = function() fire("NAME_PLATE_UNIT_ADDED", "nameplate1") end, party1target = function() fire("UNIT_TARGET", "party1") end,
+  }
+  local count, cells = 0, 0
+  for _, d in ipairs(ns.DUNGEONS) do for _, b in ipairs(d.bosses) do if b.rare then
+    count = count + 1
+    for _, wing in ipairs({ true, false }) do for _, power in ipairs({ true, false }) do
+      local why = d.key .. " " .. b[1] .. (wing and " aile" or "") .. (power and " énergie" or "")
+      if b.plain then
+        fresh(d, wing, power); fire("ENCOUNTER_START", b.e[1], "x"); lights(b, why); bossKill(b.e[1], "x"); assert(D.Killed(b[1]), why); dark(b, why)
+      else
+        for _, level in ipairs({ b.lv or 60, b.lv2 or b.lv or 60, 99, SECRET }) do
+          for unit, see in pairs(SEE) do
+            fresh(d, wing, power); W.units[unit] = { name = SECRET, guid = SECRET, class = "rareelite", level = level, power = b.pw or 0 }
+            see(); lights(b, why .. " " .. unit)
+            if cell(b[1]) then cells = cells + 1 end
+          end
+          -- il meurt sous nos yeux : noté mort, ou la question est posée ; le butin tranche toujours
+          fresh(d, wing, power); W.units.target = { name = SECRET, guid = SECRET, class = "rareelite", level = level, power = b.pw or 0 }
+          SEE.target(); W.units.target.dead = true; fire("UNIT_HEALTH", "target")
+          assert(D.Killed(b[1]) or D.unsure or b.e, why .. " mort");
+          D.OnLootSource("Creature-0-5250-209-77-" .. b.npcs[1] .. "-00001234"); assert(D.Killed(b[1]), why .. " butin"); dark(b, why .. " mort")
+        end
+      end
+    end end
+  end end end
+  eq(count, 41); assert(cells > 300, cells)
+  -- les deux boss normaux au portrait argenté : séparés par l'énergie
+  local by = {}; for _, d in ipairs(ns.DUNGEONS) do for _, b in ipairs(d.bosses) do by[b[1]] = { d, b } end end
+  local function pair(rare, boss)
+    local d, r, n = by[rare][1], by[rare][2], by[boss][2]
+    eq(r.lv, n.lv); assert(r.pw ~= n.pw)
+    fresh(d, true, true); W.units.target = { class = "rareelite", level = n.lv, power = n.pw }; SEE.target(); dark(r, boss .. " n'est pas " .. rare)
+    W.units.target = { class = "rareelite", level = r.lv, power = r.pw }; SEE.target(); lights(r, rare)
+    W.units.target.dead = true; fire("UNIT_HEALTH", "target"); assert(D.Killed(rare)); eq(D.Killed(boss), nil)
+    -- énergie illisible, boss tué avant : le rare est quand même vu, et sa mort aussi
+    fresh(d, true, false); bossKill(n.e[1], "x"); wait(60); W.units.target = { class = "rareelite", level = r.lv }; SEE.target(); lights(r, rare)
+  end
+  pair("Crystal Fang", "Urok Doomhowl"); pair("Skul", "Timmy the Cruel")
+  W.units = {}; fresh(by["Crystal Fang"][1], true, false); bossKill(271, "Urok"); wait(60)
+  W.units.target = { class = "rareelite", level = 60 }; SEE.target(); W.units.target.dead = true; fire("UNIT_HEALTH", "target"); assert(D.Killed("Crystal Fang"), "mort vue")
+  -- tué, sorti, instance réinitialisée sans message : revu vivant, il scintille
+  wait(10); go(nil); wait(30); go({ name = "LowerBlackrockSpire", map = 229 }); wait(5)
+  B.powerOK = true; W.units.target = { class = "rareelite", level = 60, power = 1 }; SEE.target(); eq(D.Killed("Crystal Fang"), nil); eq(D.spotted["Crystal Fang"], true)
+end)
+
+test("donjon : rares qui partagent un spawn, la lueur s'arrête pour les deux", function()
+  local ns = dungeonSetup()
+  local UI, D, B = ns.UI, ns.Dungeon, ns.Bosses
+  _G.UnitClassification = function(u) return W.units[u] and W.units[u].class end
+  _G.UnitLevel = function(u) return W.units[u] and W.units[u].level end
+  local names = {}
+  for _, d in ipairs(ns.DUNGEONS) do for _, b in ipairs(d.bosses) do if b.rare then names[b[1]] = { boss = b } end end end
+  local n = 0
+  for _, e in pairs(names) do for _, m in ipairs(B.Mates(e)) do n = n + 1; assert(names[m], m) end end
+  eq(n, 8, "noms justes")
+  go({ name = "Pic Rochenoire", map = 229 }); ns.char.instance.key = "LowerBlackrockSpire"; UI.SetSize("normal"); UI.Refresh()
+  local LORD, MAGUS, BUTCHER, GUARD = "Spirestone Battle Lord", "Spirestone Lord Magus", "Spirestone Butcher", "Burning Felguard"
+  local e = {}; for _, r in ipairs(D.List().rares) do e[r.boss[1]] = r end
+  local function see(level, dead) W.units.target = { class = "rareelite", level = level, dead = dead, name = SECRET, guid = SECRET }; fire("PLAYER_TARGET_CHANGED"); UI.Refresh() end
+  local function lit() local out = {}; for k, r in pairs(e) do if D.spotted[r.id] or D.found[r.id] then out[#out + 1] = k end end table.sort(out); return table.concat(out, ",") end
+  see(58); eq(lit(), LORD .. "," .. MAGUS)
+  see(57); eq(lit(), table.concat({ GUARD, LORD, BUTCHER, MAGUS }, ","))
+  D.MarkKilled(e[MAGUS].kill); eq(lit(), GUARD .. "," .. BUTCHER, "les deux s'éteignent, les autres restent")
+  D.MarkKilled(e[BUTCHER].kill); eq(lit(), "", "niveaux 56-57 et 57 se chevauchent")
+  -- trouvé : l'autre n'est plus signalé, même en recroisant le rare
+  D.Revive(); see(58); D.found[e[LORD].id] = true; B.OnExactTarget(e[LORD]); eq(lit(), LORD); see(58); eq(lit(), LORD)
+  -- cadavre sans savoir lequel : plus de lueur, la question reste
+  D.Revive(); see(58); see(58, true); eq(lit(), ""); eq(D.unsure, true)
+  UI.targets[1].scripts.OnEnter(UI.targets[1])
+end)
+
+-- Exécute une macro comme le jeu. near[nom] = true : monstre à portée.
+local function runMacro(text, near)
+  for line in text:gmatch("[^\n]+") do
+    local cmd, arg = line:match("^(/%a+)%s*(.*)$")
+    if cmd == "/stopmacro" then if W.lockdown then return end
+    elseif cmd == "/cleartarget" then W.units.target = nil
+    elseif cmd == "/targetexact" then if near[arg] then W.units.target = { name = SECRET, guid = SECRET, real = arg }; W.last = W.units.target end
+    elseif cmd == "/targetlasttarget" then W.units.target = W.last
+    elseif cmd == "/click" then
+      local needs = arg:match("^%[.-%]") or ""
+      local name, n = arg:sub(#needs + 1):match("^(%S+)%s*(%d*)$")
+      local b = assert(_G[name], line)
+      if needs == "" or W.units.target then
+        if b.attr.type == "raidtarget" then W.marked = W.units.target.real end
+        if b.attr.type == "macro" or b.attr.macrotext1 then runMacro(b.attr.macrotext1 or b.attr.macrotext, near) end
+        if needs ~= "" and b.scripts.PostClick then b.scripts.PostClick(b, n ~= "" and n or "LeftButton", false) end
+      end
+    else error("commande interdite : " .. line) end
+  end
+end
+
+test("donjon : Chercher les rares essaie tout, marque, garde la cible, jamais en combat", function()
+  local ns = dungeonSetup()
+  local UI, D = ns.UI, ns.Dungeon
+  local function search(near)
+    UI.find.scripts.PreClick(UI.find, "LeftButton"); runMacro(UI.find.attr.macrotext1, near)
+    UI.find.scripts.PostClick(UI.find, "LeftButton", false); flushAfters()
+  end
+  go({ name = "Pic Rochenoire", map = 229 }); ns.char.instance.key = "LowerBlackrockSpire"; UI.SetSize("normal"); UI.Refresh()
+  local rares = D.List().rares
+  eq(#rares, 7); eq(UI.find.shown, true); eq(UI.loupe.shown, true); assert(#UI.finds >= 3)
+  for _, b in ipairs(UI.finds) do assert(#b.attr.macrotext1 <= 255, b.attr.macrotext1) end
+  local a, z = D.BossName(rares[2].boss), D.BossName(rares[7].boss)
+  search({}); assert(UI.info:find("Aucun rare", 1, true)); eq(W.units.target, nil)
+  local old = { name = SECRET, guid = SECRET, real = "vieux" }; W.units.target, W.last = old, old
+  search({}); eq(W.units.target, old, "cible d'avant rendue"); eq(W.marked, nil, "jamais de crâne sur autre chose")
+  search({ [a] = true }); eq(W.units.target.real, a); eq(W.marked, a); assert(UI.info:find(a, 1, true))
+  eq(D.found[rares[2].id], true); eq(D.found[rares[7].id], nil)
+  search({ [a] = true, [z] = true }); eq(D.found[rares[2].id] and D.found[rares[7].id], true); eq(W.units.target.real, z)
+  W.lockdown = true; search({ [a] = true }); eq(W.units.target.real, z, "combat : rien ne change"); assert(UI.info:find("hors combat", 1, true)); W.lockdown = false
+  UI.find.scripts.OnEnter(UI.find); UI.find.scripts.OnLeave(UI.find)
+  runMacro(UI.targets[2].attr.macrotext1, { [D.BossName(UI.targets[2].entry.boss)] = true }); eq(W.marked, D.BossName(UI.targets[2].entry.boss), "clic sur un portrait : crâne")
+  D.Revive(); eq(next(D.found), nil)
+  -- petite fenêtre : toujours là ; en combat, changer d'onglet puis revenir par l'onglet Boss
+  UI.frame:SetSize(321, 347); UI.Layout(); UI.Refresh(); eq(UI.find.shown, true, "petite fenêtre")
+  W.lockdown = true; UI.dungeonTabs.loot.scripts.OnClick(); eq(UI.loupe.shown, false); UI.find.scripts.PostClick(UI.find, "LeftButton", false); eq(UI.DungeonTab(), "bosses"); W.lockdown = false
+  UI.dungeonTabs.loot.scripts.OnClick(); eq(UI.targetRoot.shown, false, "autre onglet : clic normal"); UI.dungeonTabs.bosses.scripts.OnClick(); eq(UI.targetRoot.shown, true)
+  -- arrêté / en pause : plus jamais sous « Reset GFT »
+  ns.Session.In("dungeon", ns.Session.Start); wait(30); ns.Session.In("dungeon", ns.Session.Pause); UI.Refresh(); eq(UI.state.text, ""); assert(UI.stats.count.text:find("en pause", 1, true))
+  ns.Session.In("dungeon", ns.Session.Cancel); UI.Refresh(); eq(UI.state.text, ""); assert(UI.stats.count.text:find("arrêté", 1, true))
+  go(nil); UI.SetView("dungeon"); UI.Refresh()
+  eq(UI.loupe.shown, false, "dehors : rien à chercher"); eq(UI.targetRoot.shown, false)
+  UI.SetSize("normal")
+  -- les 35 donjons : toutes les macros tiennent, le bouton n'apparaît que s'il y a un rare
+  for _, d in ipairs(ns.DUNGEONS) do
+    go(nil); ns.char.instance = nil; go({ name = d.key, map = d.map }); ns.char.instance.key = d.key; UI.Refresh()
+    local n = #UI.FindMacros(D.List().rares)
+    for _, t in ipairs(UI.FindMacros(D.List().rares)) do assert(#t <= 255, d.key) end
+    if #UI.cells > 0 then eq(UI.find.shown, n > 0, d.key) end
+  end
+end)
+
+test("donjon : propre dehors, la flèche ouvre tous les donjons sans toucher au suivi", function()
+  local ns = boot()
+  local UI, D, S = ns.UI, ns.Dungeon, ns.Session
+  local function shown() local n = 0; for _, c in ipairs(UI.cells) do if c.shown ~= false and c.entry then n = n + 1 end end return n end
+  local function row(key) for i, r in ipairs(UI.dungeons.data) do if r.key == key then return r, i end end end
+  UI.frame:SetSize(321, 347); UI.SetView("dungeon"); UI.Layout(); UI.Refresh()
+  eq(shown(), 0); eq(UI.stats.place.text, "Aucun donjon en cours")
+  -- ouvrir, déplier un donjon, un boss ; une seule chose dépliée à la fois
+  UI.arrow.scripts.OnClick(); eq(UI.dungeons.shown, true); eq(#UI.dungeons.data, #ns.DUNGEONS); eq(shown(), 0, "la fenêtre ne change pas")
+  eq(UI.dungeons.data[1].key, "Ragefire"); eq(row("LowerBlackrockSpire").left, "Pic Rochenoire - inférieur"); eq(plain(row("LowerBlackrockSpire").right), "56-60")
+  for _, d in ipairs(ns.DUNGEONS) do
+    assert(type(ns.MAP_ICONS[d.map][1]) == "number" and #ns.MAP_NAMES[d.map] == 2, d.key)
+    row(d.key).click(); local list = D.ListOf(d.key); eq(#UI.dungeons.data, #ns.DUNGEONS + #list.rares + #list.bosses, d.key)
+    for _, e in ipairs(list.bosses) do row(e).click(); assert(#UI.dungeons.data > #ns.DUNGEONS + #list.rares + #list.bosses, e.id); local y = UI.dungeons.scroll.bar:GetValue(); assert(y >= 0 and y <= UI.dungeons.scroll.range) end
+  end
+  local last = UI.dungeons.open; row(last).click(); eq(#UI.dungeons.data, #ns.DUNGEONS, "recliquer replie")
+  for _, r in ipairs(UI.dungeons.rows) do if r.shown then eq(r.disc and r.disc.shown or false, false, "plus de portrait sur une ligne de donjon") end end
+  -- un seul panneau à la fois
+  UI.ToggleOptions(); eq(UI.dungeons.shown, false); UI.arrow.scripts.OnClick(); eq(UI.options.shown, false); eq(UI.dungeons.shown, true)
+  -- en donjon, même en combat : le suivi et les portraits ne bougent pas
+  go(ZF); UI.Refresh(); local zf = shown(); assert(zf > 0); eq(UI.targetsShown, true); eq(row("Zul'Farrak").color, ns.Theme.violet, "donjon en cours")
+  _G.InCombatLockdown = function() return W.lockdown == true end
+  W.lockdown = true; row("Ragefire").click(); bossKill(596, "Theka"); UI.Refresh(); eq(D.Progress(), 1); eq(shown(), zf); eq(UI.dungeons.open, "Ragefire"); W.lockdown = false
+  UI.ToggleBossLoot(UI.cells[1].entry); eq(UI.dungeons.shown, false); eq(UI.lootFrame.shown, true); UI.arrow.scripts.OnClick(); eq(UI.lootFrame.shown, false)
+  -- dehors en plein run : nom et boss tués restent, plus de portraits ; retour : toujours mort
+  S.In("dungeon", S.Start); wait(30); go(nil); UI.SetView("dungeon"); UI.Refresh(); eq(shown(), 0); eq(UI.targetRoot.shown, false); eq(UI.stats.place.text, "Zul'Farrak"); assert(UI.stats.count.text:find("1 / 7 boss", 1, true))
+  go(ZF); UI.Refresh(); eq(shown(), zf); eq(D.Progress(), 1)
+  -- anglais, autre onglet, fermeture avec GPH
+  _G.GetLocale = function() return "enUS" end; UI.SetLang("en"); UI.SetView("farm"); eq(row("Ragefire").left, "Ragefire Chasm"); eq(UI.dungeons.title.text, "Dungeons")
+  UI.Hide(); eq(UI.dungeons.shown, false); UI.Show(); eq(UI.dungeons.shown, false); UI.arrow.scripts.OnClick(); UI.arrow.scripts.OnClick(); eq(UI.dungeons.shown, false)
+end)
+
+test("langue : tout est traduit, anglais hors client français, choix dans les options", function()
+  local ns = boot()
+  local function spec(x) local t = {}; for c in x:gsub("%%%%", ""):gmatch("%%[%-%d%.]*%a") do t[#t + 1] = c end return table.concat(t) end
+  for a, b in pairs(ns.EN) do
+    if not a:find("%%H") then eq(spec(b), spec(a), a) end
+    eq(b:match("%s*$"), a:match("%s*$"), a); assert(not b:find("[\128-\255]"), b)
+  end
+  for _, f in ipairs({ "Core", "Prices", "Pools", "Dungeon", "Alerts", "Theme", "UI", "DungeonUI", "Commands" }) do
+    local h = assert(io.open(ADDON_DIR .. f .. ".lua")); local text = h:read("a"); h:close()
+    for k in text:gmatch('[^%w_][LK]"(.-[^\\])"') do
+      local v = assert(load('return "' .. k .. '"'))(); assert(ns.EN[v], f .. " : " .. k)
+    end
+  end
+  for _, d in ipairs(ns.DUNGEONS) do assert(not d.wing or ns.EN[d.wing], d.wing) end
+  for _, c in ipairs(ns.Session.CATS) do for _, k in ipairs({ "label", "title", "action", "actions" }) do assert(ns.EN[c[k]], c[k]) end end
+  eq(ns.Lang(), "fr"); eq(ns.ZoneText("Pic Rochenoire - inférieur"), "Pic Rochenoire - inférieur")
+  local reloads = 0
+  _G.ReloadUI = function() reloads = reloads + 1 end
+  ns.UI.ToggleOptions(); ns.UI.langBtns.en.scripts.OnClick(); eq(reloads, 0, "en direct"); eq(ns.db.lang, "en")
+  local function noAccent(list) for _, f in ipairs(list) do if type(f.text) == "string" and f.text ~= "Français" then assert(not f.text:find("\195"), f.text) end end end
+  noAccent(W.frames); for _, x in ipairs({ ns.UI.cancelBtn, ns.UI.views.dungeon.label, ns.UI.lootCheck.label, ns.UI.gphCard.label, ns.UI.bossPane.rares }) do assert(ns.EN and x.text ~= "" and not x.text:find("[\128-\255]"), x.text) end
+  eq(ns.UI.cancelBtn.text, "Cancel"); eq(ns.UI.views.dungeon.label.text, "Dungeon"); eq(ns.UI.startBtn.text, "Start")
+  ns.UI.langBtns.fr.scripts.OnClick(); eq(ns.UI.cancelBtn.text, "Annuler"); ns.UI.langBtns.en.scripts.OnClick()
+  ns = boot({ db = ns.db, t = W.t }); eq(ns.Lang(), "en"); eq(ns.UI.startBtn.text, "Start"); eq(ns.ZoneText("Pic Rochenoire - inférieur"), "Pic Rochenoire - Lower")
+  ns.Commands.Handle("help"); ns.Commands.Handle("stats"); ns.Commands.Handle("debug"); ns.Commands.Handle("large"); ns.UI.SetView("dungeon"); ns.UI.ToggleOptions()
+  for _, m in ipairs(W.chat) do assert(not m:find("[\128-\255]"), m) end
+  for _, f in ipairs(W.frames) do if type(f.text) == "string" and f.text ~= "Français" then assert(not f.text:find("\195"), f.text) end end
+  eq(boot({ locale = "deDE" }).Lang(), "en"); eq(boot({ locale = "deDE", db = { lang = "fr" } }).Lang(), "fr")
+  _G.ReloadUI = nil
+end)
+
+test("thèmes : trois thèmes, changés en direct, gardés après un /reload", function()
+  local ns = boot()
+  local UI, T = ns.UI, ns.Theme
+  eq(T.key, "modern"); eq(#T.KEYS, 3)
+  for _, k in ipairs(T.KEYS) do
+    for c, v in pairs(T.THEMES.modern) do assert(type(T.THEMES[k][c]) == "table" and #T.THEMES[k][c] == #v, k .. " " .. c) end
+    for _, c in ipairs({ "text", "muted", "label", "gold", "violet", "green" }) do -- lisible sur fond sombre
+      local v = T.THEMES[k][c]; assert(0.3 * v[1] + 0.59 * v[2] + 0.11 * v[3] > 0.55, k .. " " .. c .. " trop sombre")
+    end
+  end
+  UI.ToggleOptions(); local gold = T.gold
+  UI.themeBtns.classic.scripts.OnClick(); eq(ns.db.theme, "classic"); eq(T.gold, gold, "même table"); eq(T.gold[2], 0.82)
+  assert(UI.frame.bg.texture:find("Rock", 1, true)); eq(UI.frame.metal.shown, true); assert(UI.resetBtn.back.texture:find("UI-Panel-Button", 1, true))
+  UI.SetBgAlpha(0); eq(UI.frame.metal.alpha, 0, "transparent : pas de bordure"); UI.SetBgAlpha(0.75)
+  UI.themeBtns.holo.scripts.OnClick(); eq(UI.frame.metal.shown, false); eq(UI.frame.holo.shown, true); eq(UI.frame.bg.color[4], 0.75)
+  eq(UI.views.farm.label.textColor[1], 0.25, "onglet repeint"); UI.SetSize("mini"); UI.SetSize("normal"); UI.SetView("dungeon"); UI.SetView("farm")
+  ns = boot({ db = ns.db, t = W.t }); eq(ns.Theme.key, "holo"); eq(ns.UI.frame.holo.shown, true)
+  ns.Commands.Handle("theme moderne"); eq(ns.db.theme, "modern"); eq(ns.UI.frame.holo.shown, false); ns.Commands.Handle("theme nimporte"); eq(ns.db.theme, "modern")
+  eq(boot({ db = { theme = "inconnu" } }).Theme.key, "modern")
+end)
+
+test("bienvenue : une seule fois, langue, thème, puis un bouton par page ; l'onglet d'avant revient", function()
+  local ns = boot({ locale = "enUS" })
+  local UI = ns.UI
+  _G.UISpecialFrames = {}
+  W.lockdown = true; _G.InCombatLockdown = function() return W.lockdown == true end
+  fire("PLAYER_ENTERING_WORLD"); flushAfters(); eq(UI.welcome, nil, "jamais en combat")
+  W.lockdown = false; fire("PLAYER_REGEN_ENABLED"); local f = UI.welcome; eq(f.shown, true); eq(UI.page, 0); eq(f.hello.shown, true); eq(f.next.shown, false)
+  f.lang.fr.scripts.OnClick(); eq(ns.Lang(), "fr"); eq(UI.page, 1); eq(f.look.shown, true); eq(f.lookTitle.text, "Choisissez votre thème")
+  f.cards.classic.scripts.OnClick(); eq(ns.db.theme, "classic"); eq(UI.page, 1); eq(f.next.text, "Tutoriel")
+  UI.Hide(); f.next.scripts.OnClick(); eq(UI.frame.shown, true, "GPH visible pendant le tutoriel"); eq(f.title.text, "Farming et Donjon"); eq(f.count.text, "1 / " .. #UI.STEPS)
+  UI.SetLang("en"); eq(f.title.text, "Farming and Dungeon"); eq(f.next.text, "Next"); eq(f.back.text, "Back"); UI.SetLang("fr")
+  local seen = {}
+  for i, s in ipairs(UI.STEPS) do
+    eq(UI.page, i + 1); eq(UI.View(), s.view); eq(UI.spot.shown, true); seen[UI.spot.target] = true
+    for _, l in ipairs({ "fr", "en" }) do assert(#s[l] == 2 and #s[l][2] > 60, i) end
+    assert(not (s.en[1] .. s.en[2]):find("[\128-\255]"), s.en[1]); assert(s.at(), s.fr[1])
+    if i < #UI.STEPS then f.next.scripts.OnClick() end
+  end
+  for _, b in ipairs({ UI.startBtn, UI.cancelBtn, UI.resetBtn, UI.resetOnlyBtn, UI.gear, UI.closeBtn, UI.resetBar }) do assert(seen[b], "bouton sans explication") end
+  eq(f.next.text, "C'est parti !"); eq(f.skip.shown, false); f.back.scripts.OnClick(); f.next.scripts.OnClick()
+  UI.ShowPage(13); eq(UI.View(), "dungeon"); f.skip.scripts.OnClick(); eq(f.shown, false); eq(UI.spot.shown, false); eq(UI.View(), "farm"); eq(ns.db.welcomed, true)
+  fire("PLAYER_ENTERING_WORLD"); flushAfters(); eq(f.shown, false, "une seule fois")
+  ns.Commands.Handle("tuto"); eq(f.shown, true); eq(UI.page, 2); f:Hide()
+  for k, v in pairs(UI.WELCOME_TEXT.fr) do assert(UI.WELCOME_TEXT.en[k], k) end
+  for _, v in pairs(UI.WELCOME_TEXT.en) do assert(not v:find("[\128-\255]"), v) end
+  ns = boot({ db = ns.db, t = W.t }); fire("PLAYER_ENTERING_WORLD"); flushAfters(); eq(ns.UI.welcome, nil)
+  _G.UISpecialFrames = nil
+end)
+
+test("autonome : aucun autre addon nommé dans le code, sauf Auctionator en option", function()
+  for _, f in ipairs({ "GoldFarmTool.toc", "Dungeon.lua", "DungeonUI.lua", "Bosses.lua", "UI.lua", "Loot.lua" }) do
+    local h = assert(io.open(ADDON_DIR .. f)); local text = h:read("a"); h:close()
+    for _, bad in ipairs({ "ForeverDungeonJournal", "Dungeon Journal", "Deps" }) do assert(not text:find(bad, 1, true), f .. " : " .. bad) end
+  end
+end)
+
+print(("\n%d ok, %d échec(s)"):format(passed, failed))
+os.exit(failed == 0 and 0 or 1)

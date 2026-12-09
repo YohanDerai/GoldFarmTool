@@ -1,0 +1,28 @@
+## Interface: 16001
+## Title: |cffffd100Gold Farm Tool|r
+## Notes: Gold per hour while farming and in dungeons: kills, loot value, auction prices, run times, rare bosses and resets.
+## Notes-frFR: L'or gagné par heure en farm et en donjon : monstres, butin et sa valeur, prix de l'HV, temps des runs, boss rares et resets.
+## Author: Loktar
+## Version: 1.0.0
+## SavedVariables: GPHDB
+## SavedVariablesPerCharacter: GPHCharDB
+## X-License: GPL v2 (Data.lua : AtlasLoot Continued)
+## IconTexture: Interface\Icons\INV_Misc_Coin_01
+
+Core.lua
+Locale.lua
+Parse.lua
+Prices.lua
+Data.lua
+Bosses.lua
+Session.lua
+Kills.lua
+Pools.lua
+Dungeon.lua
+Loot.lua
+Alerts.lua
+Theme.lua
+UI.lua
+DungeonUI.lua
+Welcome.lua
+Commands.lua

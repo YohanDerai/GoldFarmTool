@@ -1,0 +1,19 @@
+Gold Farm Tool (WoW Forever)
+
+INSTALLER
+1. Fermer WoW.
+2. Copier le dossier "GoldFarmTool" dans :
+   World of Warcraft\_forever_\Interface\AddOns
+   (souvent dans C:\Program Files (x86)). Il doit y avoir AddOns\GoldFarmTool\GoldFarmTool.toc.
+3. Lancer WoW. Une fenetre de bienvenue s'ouvre : langue, theme, tutoriel.
+Ouvrir ou fermer Gold Farm Tool : /gft      Aide : /gft aide
+Ouvrir l'hotel des ventes une fois pour que Gold Farm Tool connaisse les prix.
+
+INSTALL
+1. Close WoW.
+2. Copy the "GoldFarmTool" folder into:
+   World of Warcraft\_forever_\Interface\AddOns
+   (usually in C:\Program Files (x86)). You should get AddOns\GoldFarmTool\GoldFarmTool.toc.
+3. Start WoW. A welcome window opens: language, theme, tutorial.
+Show or hide Gold Farm Tool: /gft      Help: /gft help
+Open the auction house once so Gold Farm Tool can learn the prices.
