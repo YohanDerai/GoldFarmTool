@@ -905,6 +905,19 @@ function UI.SourceRows()
   return out
 end
 
+-- Objets désenchantés, sous le butin (l'onglet Donjon n'a pas de liste par activité).
+function UI.DisenchantRows(out)
+  local list = ns.Session.DestroyedList()
+  if #list == 0 then return out end
+  local total = 0
+  for _, k in ipairs(list) do total = total + k.total end
+  out[#out + 1] = { left = L"Désenchantement", right = M(total), fill = true, font = "GPHFontBold", h = 22 }
+  for _, k in ipairs(list) do
+    out[#out + 1] = { left = MUTED .. k.n .. "×|r " .. k.name, right = (k.per and M(k.per) or "-") .. " / " .. L"désenchantement", indent = 8, h = 18 }
+  end
+  return out
+end
+
 -- titles : ligne « HV  PNJ » en haut de la liste (en Farming, elle est à côté de « Objets ramassés »)
 function UI.LootRows(titles)
   local out = {}

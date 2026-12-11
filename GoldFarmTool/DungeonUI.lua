@@ -699,7 +699,7 @@ function UI.DrawDungeon()
   if UI.mode == "tabs" then
     if tab == "bosses" then UI.DrawBosses()
     elseif tab == "history" then UI.RenderHistory()
-    else T.SetRows(UI.bottomScroll, UI.LootRows(true), L"Aucun objet.") end
+    else T.SetRows(UI.bottomScroll, UI.DisenchantRows(UI.LootRows(true)), L"Aucun objet.") end
   end
 end
 

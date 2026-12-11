@@ -714,6 +714,9 @@ test("désenchantement : l'objet détruit sort du butin, ses éclats le remplace
   for _, r in ipairs(ns.UI.SourceRows()) do src = src .. plain(r.left) .. "\n" end
   assert(not loot:find("Jumanza", 1, true) and loot:find("2× Gros éclat irradiant", 1, true), loot)
   assert(src:find("Désenchantement", 1, true) and src:find("2× Poigne de Jumanza", 1, true), src)
+  local dun = ""
+  for _, r in ipairs(ns.UI.DisenchantRows(ns.UI.LootRows(true))) do dun = dun .. plain(r.left) .. "\n" end
+  assert(dun:find("Gros éclat irradiant\nDésenchantement\n2× Poigne de Jumanza", 1, true), "onglet Donjon : " .. dun)
   -- 3e : objet qui n'a pas été ramassé pendant la session : ses éclats ne comptent pas
   wait(10)
   fire("UNIT_SPELLCAST_SENT", "player", "Épée rouillée", "Cast-3", 13262)
