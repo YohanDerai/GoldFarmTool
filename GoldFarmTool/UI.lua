@@ -851,7 +851,7 @@ end
 -- « Prises  152 · 76 / h » (activité de récolte principale)
 function UI.ActivityTile()
   for _, c in ipairs(ns.Session.CatList()) do
-    if c.key ~= "mobs" and c.key ~= "other" and c.n > 0 then
+    if c.key ~= "mobs" and c.key ~= "other" and c.key ~= "disenchant" and c.n > 0 then
       return { L(c.def.title), c.n .. SEP .. rate(c.perHour) .. " / h" }
     end
   end
@@ -883,6 +883,10 @@ function UI.SourceRows()
     if c.key == "container" then
       for _, k in ipairs(ns.Session.ContainerList()) do
         out[#out + 1] = { left = MUTED .. k.n .. "×|r " .. L(k.name), right = (k.per and M(k.per) or "-") .. " / " .. unit, indent = 8, h = 18 }
+      end
+    elseif c.key == "disenchant" then -- objets détruits : plus dans la liste du butin, leur valeur est celle de leurs éclats
+      for _, k in ipairs(ns.Session.DestroyedList()) do
+        out[#out + 1] = { left = MUTED .. k.n .. "×|r " .. k.name, right = (k.per and M(k.per) or "-") .. " / " .. unit, indent = 8, h = 18 }
       end
     end
     for i = 1, math.min(4, #c.items) do

@@ -29,6 +29,13 @@ L.SPELLS = {
 }
 L.spellById, L.spellByName = {}, {}
 
+-- Sorts qui détruisent un objet des sacs et donnent un butin à sa place.
+L.DESTROY = { disenchant = { 13262 } }
+L.destroyById, L.destroyByName = {}, {}
+L.pending = nil   -- { name, use, t } : objet visé par le sort en cours
+L.destroy = nil   -- { name, id, t } : objet détruit, en attente de son butin
+L.destroyed = nil -- nom de l'objet désenchanté de la fenêtre de butin en cours (nil : pas compté)
+
 local function spellName(id)
   local CS = _G.C_Spell
   if CS and type(CS.GetSpellName) == "function" then
@@ -46,10 +53,39 @@ function L.BuildSpells()
       if type(n) == "string" and n ~= "" then L.spellByName[n] = cat end
     end
   end
+  for cat, ids in pairs(L.DESTROY) do
+    for _, id in ipairs(ids) do
+      L.destroyById[id] = cat
+      local n = spellName(id)
+      if type(n) == "string" and n ~= "" then L.destroyByName[n] = cat end
+    end
+  end
+end
+
+local function destroySpell(spellId)
+  if not spellId or ns.IsSecret(spellId) then return nil end
+  return L.destroyById[spellId] or L.destroyByName[spellName(spellId) or ""]
+end
+
+-- Début du sort : le jeu donne le nom de l'objet visé.
+function L.OnSpellSent(unit, target, _, spellId)
+  if unit ~= "player" or not destroySpell(spellId) then return end
+  local name = type(target) == "string" and not ns.IsSecret(target) and target ~= "" and target or nil
+  local use = L.lastUse and ns.now() - L.lastUse.t <= USE_WINDOW and L.lastUse or nil
+  L.pending = { name = name, use = use, t = ns.now() }
 end
 
 function L.OnSpellCast(unit, _, spellId)
   if unit ~= "player" or not spellId then return end
+  if destroySpell(spellId) then
+    local p = L.pending
+    if p and ns.now() - p.t > 15 then p = nil end
+    local use = p and p.use or (L.lastUse and ns.now() - L.lastUse.t <= USE_WINDOW and L.lastUse) or nil
+    if use and p and p.name and use.name and use.name ~= p.name then use = nil end -- clic sur un autre objet
+    L.destroy = { name = p and p.name or use and use.name, id = use and use.id, t = ns.now() }
+    L.pending, L.lastUse = nil, nil -- ce n'est pas une malle ouverte
+    return
+  end
   local cat = L.spellById[spellId]
   if not cat then cat = L.spellByName[spellName(spellId) or ""] end
   if cat then L.lastSpell = { cat = cat, t = ns.now() } end
@@ -88,6 +124,7 @@ end
 -- Activité d'une fenêtre de butin, d'après ses sources et le dernier sort lancé.
 function L.Classify(kinds)
   local now = ns.now()
+  if L.destroy and now - L.destroy.t <= SPELL_WINDOW then return "disenchant" end
   if ns.Call("IsFishingLoot") then return "fishing" end
   local spell = L.lastSpell and now - L.lastSpell.t <= SPELL_WINDOW and L.lastSpell.cat or nil
   local used = L.lastUse and now - L.lastUse.t <= USE_WINDOW
@@ -102,6 +139,16 @@ function L.Classify(kinds)
   end
   if spell then return spell end
   return "other"
+end
+
+-- Butin d'un objet désenchanté : l'objet sort de la session, son butin y entre à sa place.
+-- Session arrêtée ou en pause, ou objet pas ramassé pendant la session : rien n'est compté (ni démarrage auto).
+local function beginDestroy()
+  local d = L.destroy
+  L.destroy = nil
+  L.cat, L.container, L.itemSource, L.moneySource = "disenchant", nil, {}, nil
+  L.destroyed = ns.Session.Get().running and ns.Session.ConsumeItem(d.id, d.name) or nil
+  if L.destroyed then ns.Session.AddAction("disenchant") end
 end
 
 -- Lecture de la fenêtre de butin : activité, kills, attribution des objets.
@@ -133,6 +180,11 @@ function L.OnLootOpened(event)
     slots[slot] = first
   end
   local cat = L.Classify(kinds)
+  if cat == "disenchant" then
+    beginDestroy()
+    L.lastInfo = { cat = cat, slots = n, kinds = "désenchantement", spell = L.destroyed or "objet hors session" }
+    return
+  end
   L.cat = cat
   -- Pour /gft debug : comment cette fenêtre a été classée.
   local k = {}
@@ -200,6 +252,7 @@ end
 
 local function attr(id, isMoney)
   if not attributionActive() then return { cat = "other" } end
+  if L.cat == "disenchant" then return L.destroyed and { cat = "disenchant", destroyed = L.destroyed } or nil end
   local mob
   if L.cat == "mobs" then mob = isMoney and L.moneySource or (id and L.itemSource[id]) end
   return { cat = L.cat or "other", mob = mob, container = L.container }
@@ -209,9 +262,15 @@ function L.OnChatLoot(msg)
   local link, qty = ns.Parse.ParseLoot(msg)
   if not link then return false end
   local id = ns.ItemIdFromLink(link)
+  -- Désenchantement sans fenêtre de butin lue.
+  if not attributionActive() and L.destroy and ns.now() - L.destroy.t <= SPELL_WINDOW then
+    beginDestroy(); L.closedAt = ns.now()
+  end
   -- Au cas où la fenêtre de butin n'aurait pas pu être lue.
   if L.cat == "fishing" and attributionActive() then ns.Pools.OnFishing(L.fishObject, { id }) end
-  return ns.Session.AddItem(link, qty, attr(id, false))
+  local a = attr(id, false)
+  if not a then return false end -- butin d'un objet qui n'était pas compté
+  return ns.Session.AddItem(link, qty, a)
 end
 
 function L.OnChatMoney(msg)
@@ -224,7 +283,9 @@ function L.OnChatMoney(msg)
   local current = ns.Call("GetMoney")
   if current then L.moneySnap = current end
   if copper <= 0 then return false end
-  return ns.Session.AddMoney(copper, attr(nil, true))
+  local a = attr(nil, true)
+  if not a then return false end
+  return ns.Session.AddMoney(copper, a)
 end
 
 function L.Init()
@@ -234,6 +295,7 @@ function L.Init()
   ns.On("LOOT_CLOSED", function() L.OnLootClosed() end)
   ns.On("CHAT_MSG_LOOT", function(_, msg) L.OnChatLoot(msg) end)
   ns.On("CHAT_MSG_MONEY", function(_, msg) L.OnChatMoney(msg) end)
+  ns.On("UNIT_SPELLCAST_SENT", function(_, unit, target, castGUID, spellId) L.OnSpellSent(unit, target, castGUID, spellId) end)
   ns.On("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, castGUID, spellId) L.OnSpellCast(unit, castGUID, spellId) end)
   local hook = _G.hooksecurefunc
   if type(hook) == "function" then

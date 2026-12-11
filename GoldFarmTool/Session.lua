@@ -42,6 +42,7 @@ function S.New()
     items = {},         -- [itemId] = { id, link, name, qty, times, opened, quality, vendor, ah, bind }
     cats = {},          -- [activité] = { n = actions, money =, loot = {} } (pêche, minage, monstres...)
     containers = {},    -- [nom de la malle] = { n = ouvertures, money =, loot = {} }
+    destroyed = {},     -- [nom de l'objet désenchanté] = { n =, money =, loot = {} }
     zone = nil,
     goalAlerted = false,
     targetAlerted = false, -- objectif d'or atteint (annoncé une fois)
@@ -138,6 +139,7 @@ S.CATS = {
   { key = "skinning", label = "Dépeçage", title = "Dépeçages", action = "dépeçage", actions = "dépeçages" },
   { key = "container", label = "Malles ouvertes", title = "Malles ouvertes", action = "malle", actions = "malles" },
   { key = "chest", label = "Coffres au sol", title = "Coffres", action = "coffre", actions = "coffres" },
+  { key = "disenchant", label = "Désenchantement", title = "Désenchantés", action = "désenchantement", actions = "désenchantements" },
   { key = "other", label = "Autre", title = "Autres butins", action = "butin", actions = "butins" },
 }
 S.CAT = {}
@@ -155,6 +157,7 @@ end
 function upgrade(s)
   s.cats = s.cats or {}
   s.containers = s.containers or {}
+  s.destroyed = s.destroyed or {}
   return s
 end
 
@@ -191,6 +194,7 @@ local function attribute(attr, fn)
   if attr.mob then fn(mob(attr.mob)) end
   fn(bucket(s.cats, attr.cat or "other"))
   if attr.container then fn(bucket(s.containers, attr.container)) end
+  if attr.destroyed then fn(bucket(s.destroyed, attr.destroyed)) end
 end
 
 function S.AddMoney(copper, attr)
@@ -228,6 +232,33 @@ function S.ConsumeContainer(itemId)
   if not e then return false end
   e.opened = math.min(e.qty, (e.opened or 0) + 1)
   return true
+end
+
+-- Objet de la session désenchanté : il ne vaut plus rien, son butin le remplace.
+-- Retrouvé par son numéro, sinon par son nom. Renvoie son nom, ou nil s'il ne vient pas de cette session.
+function S.ConsumeItem(id, name)
+  local items = S.Get().items
+  local e = id and items[id]
+  if not e and name then
+    for _, x in pairs(items) do if x.name == name and S.Kept(x) > 0 then e = x; break end end
+  end
+  if not e or S.Kept(e) <= 0 then return nil end
+  e.opened = (e.opened or 0) + 1
+  local label = e.name or name or "?"
+  local b = bucket(S.Get().destroyed, label)
+  b.n = b.n + 1
+  return label
+end
+
+-- Objets désenchantés, le plus rentable d'abord.
+function S.DestroyedList()
+  local list = {}
+  for name, b in pairs(S.Get().destroyed) do
+    local total, per = S.SourceValue(b)
+    list[#list + 1] = { name = name, n = b.n, total = total, per = per }
+  end
+  table.sort(list, function(a, b) return a.total > b.total end)
+  return list
 end
 
 --------------------------------------------------------------------------------

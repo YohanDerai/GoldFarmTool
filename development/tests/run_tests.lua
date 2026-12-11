@@ -682,6 +682,51 @@ test("malle cerclée de mithril pêchée puis ouverte : contenu compté, malle p
   assert(txt:find("Pêche", 1, true), txt)
 end)
 
+test("désenchantement : l'objet détruit sort du butin, ses éclats le remplacent (pas de double comptage)", function()
+  local ns = boot()
+  local GRIP, SHARD, OLD = 9512, 11178, 1234
+  W.items[GRIP] = { name = "Poigne de Jumanza", sell = 1 }; W.ah[GRIP] = 4800
+  W.items[SHARD] = { name = "Gros éclat irradiant", sell = 1 }; W.ah[SHARD] = 18900
+  W.items[OLD] = { name = "Épée rouillée", sell = 1 }; W.ah[OLD] = 500
+  W.loot = { { sources = { mobGUID(7), 1 }, id = GRIP } }
+  fire("LOOT_OPENED"); fire("CHAT_MSG_LOOT", lootMsg(GRIP)); fire("LOOT_CLOSED"); wait(10)
+  fire("LOOT_OPENED"); fire("CHAT_MSG_LOOT", lootMsg(GRIP)); fire("LOOT_CLOSED"); wait(10)
+  eq(ns.Session.Stats().items, 2 * 4800, "2 poignes ramassées")
+  -- 1er : sort lancé sur l'objet (le jeu donne son nom), fenêtre de butin de l'objet
+  W.bags[0] = { [1] = GRIP }
+  C_Container.UseContainerItem(0, 1)
+  fire("UNIT_SPELLCAST_SENT", "player", "Poigne de Jumanza", "Cast-1", 13262); wait(3)
+  fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", 13262)
+  W.loot = { { sources = { "Item-5250-0-400000000ABCDEF", 1 }, id = SHARD } }
+  fire("LOOT_OPENED"); fire("CHAT_MSG_LOOT", lootMsg(SHARD)); fire("LOOT_CLOSED")
+  local s = ns.Session.Get()
+  eq(s.items[GRIP].opened, 1); eq(s.cats.disenchant.n, 1); eq(s.cats.container, nil, "pas une malle")
+  eq(ns.Session.Stats().items, 4800 + 18900, "1 poigne + 1 éclat")
+  eq(s.destroyed["Poigne de Jumanza"].loot[SHARD], 1)
+  -- 2e : sans nom de cible ni fenêtre de butin (butin direct) : l'objet cliqué suffit
+  wait(10); C_Container.UseContainerItem(0, 1)
+  fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-2", 13262); wait(1)
+  fire("CHAT_MSG_LOOT", lootMsg(SHARD))
+  eq(s.items[GRIP].opened, 2); eq(s.cats.disenchant.n, 2)
+  eq(ns.Session.Stats().items, 2 * 18900, "plus de poignes, 2 éclats")
+  local loot, src = "", ""
+  for _, r in ipairs(ns.UI.LootRows()) do loot = loot .. plain(r.left) .. "\n" end
+  for _, r in ipairs(ns.UI.SourceRows()) do src = src .. plain(r.left) .. "\n" end
+  assert(not loot:find("Jumanza", 1, true) and loot:find("2× Gros éclat irradiant", 1, true), loot)
+  assert(src:find("Désenchantement", 1, true) and src:find("2× Poigne de Jumanza", 1, true), src)
+  -- 3e : objet qui n'a pas été ramassé pendant la session : ses éclats ne comptent pas
+  wait(10)
+  fire("UNIT_SPELLCAST_SENT", "player", "Épée rouillée", "Cast-3", 13262)
+  fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3", 13262)
+  W.loot = { { sources = { "Item-5250-0-400000000ABCDEF", 1 }, id = SHARD } }
+  fire("LOOT_OPENED"); fire("CHAT_MSG_LOOT", lootMsg(SHARD)); fire("LOOT_CLOSED")
+  eq(s.items[SHARD].qty, 2, "éclat d'un objet hors session ignoré"); eq(s.cats.disenchant.n, 2)
+  -- butin normal juste après : compté normalement
+  wait(10); W.loot = { { sources = { mobGUID(8), 1 }, id = OLD } }
+  fire("LOOT_OPENED"); fire("CHAT_MSG_LOOT", lootMsg(OLD)); fire("LOOT_CLOSED")
+  eq(s.items[OLD].qty, 1); eq(s.cats.mobs.loot[OLD], 1)
+end)
+
 test("herboristerie et minage (sort reconnu par numéro ou par nom), objets au sol", function()
   local ns = boot()
   W.items[3820] = { name = "Étouffante", sell = 10 }

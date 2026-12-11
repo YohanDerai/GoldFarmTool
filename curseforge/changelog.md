@@ -1,3 +1,7 @@
+# 1.1.1
+
+- Disenchanting: a disenchanted item looted during the session no longer counts, its shards replace it. New "Disenchanting" section in the sources list.
+
 # 1.1.0
 
 - Gold goal: set a target in gold, see a progress bar and the estimated time left, in farming and in dungeons.
