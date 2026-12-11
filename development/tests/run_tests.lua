@@ -89,7 +89,7 @@ end
 local function boot(opts)
   opts = opts or {}
   W = {
-    t = opts.t or 1000000, items = {}, ah = {}, units = {}, loot = {}, money = 0, frames = {},
+    t = opts.t or 1000000, items = opts.items or {}, ah = opts.ah or {}, units = {}, loot = {}, money = 0, frames = {},
     tickers = {}, afters = {}, free = { 16, 0, 0, 0, 0 }, forbidden = {}, chat = {}, sounds = 0,
     zone = "Les Maleterres", combat = false,
   }
@@ -141,6 +141,10 @@ local function boot(opts)
       local it = W.items[id]
       if not it then return nil end
       return it.name, itemLink(id), it.quality or 1, 10, 1, "Divers", "Divers", 20, "", 0, it.sell or 0, 15, 0, it.bind or 0
+    end,
+    GetItemInfoInstant = function(id)
+      local it = W.items[id]
+      if it then return id, "", "", "", 0, it.class or 15, 0 end
     end,
   }
   G.Auctionator = not opts.noAuctionator and {
@@ -685,7 +689,7 @@ end)
 test("désenchantement : l'objet détruit sort du butin, ses éclats le remplacent (pas de double comptage)", function()
   local ns = boot()
   local GRIP, SHARD, OLD = 9512, 11178, 1234
-  W.items[GRIP] = { name = "Poigne de Jumanza", sell = 1 }; W.ah[GRIP] = 4800
+  W.items[GRIP] = { name = "Poigne de Jumanza", sell = 1, class = 4 }; W.ah[GRIP] = 4800
   W.items[SHARD] = { name = "Gros éclat irradiant", sell = 1 }; W.ah[SHARD] = 18900
   W.items[OLD] = { name = "Épée rouillée", sell = 1 }; W.ah[OLD] = 500
   W.loot = { { sources = { mobGUID(7), 1 }, id = GRIP } }
@@ -728,6 +732,38 @@ test("désenchantement : l'objet détruit sort du butin, ses éclats le remplace
   wait(10); W.loot = { { sources = { mobGUID(8), 1 }, id = OLD } }
   fire("LOOT_OPENED"); fire("CHAT_MSG_LOOT", lootMsg(OLD)); fire("LOOT_CLOSED")
   eq(s.items[OLD].qty, 1); eq(s.cats.mobs.loot[OLD], 1)
+end)
+
+test("désenchantement pas reconnu par le sort : arme ou armure « ouverte » = désenchantée, anciennes sessions corrigées", function()
+  local GRIP, SHARD, TRUNK = 18083, 11178, 13875
+  local function items()
+    return { [GRIP] = { name = "Poignes de Jumanza", sell = 4898, class = 4 },
+             [SHARD] = { name = "Gros éclat irradiant", sell = 1 },
+             [TRUNK] = { name = "Malle cerclée de mithril", sell = 0, class = 15 } }
+  end
+  -- session sauvegardée par la 1.1.0 : poignes rangées dans les malles ouvertes
+  local old = { run = { created = 1, elapsed = 600, running = false, money = 0, kills = 3, mobs = {},
+    items = { [GRIP] = { id = GRIP, name = "Poignes de Jumanza", link = "x", qty = 2, times = 2, opened = 2 },
+              [SHARD] = { id = SHARD, name = "Gros éclat irradiant", link = "x", qty = 2, times = 2 },
+              [TRUNK] = { id = TRUNK, name = "Malle cerclée de mithril", link = "x", qty = 1, times = 1, opened = 1 } },
+    containers = { ["Poignes de Jumanza"] = { n = 2, money = 0, loot = { [SHARD] = 2 } },
+                   ["Malle cerclée de mithril"] = { n = 1, money = 500, loot = {} } },
+    cats = { container = { n = 3, money = 500, loot = { [SHARD] = 2 } } } }, history = {} }
+  local ns = boot({ charDB = old, items = items(), ah = { [SHARD] = 18999 } })
+  local s = ns.Session.In("dungeon", ns.Session.Get)
+  eq(s.destroyed["Poignes de Jumanza"].n, 2); eq(s.destroyed["Poignes de Jumanza"].loot[SHARD], 2)
+  eq(s.containers["Poignes de Jumanza"], nil); eq(s.containers["Malle cerclée de mithril"].n, 1, "vraie malle gardée")
+  eq(s.cats.disenchant.n, 2); eq(s.cats.container.n, 1); eq(s.cats.container.loot[SHARD], nil)
+  -- nouveau désenchantement sans sort reconnu : objet cliqué + fenêtre de butin de l'objet
+  ns = boot({ items = items(), ah = { [SHARD] = 18999 } })
+  W.loot = { { sources = { mobGUID(7), 1 }, id = GRIP } }
+  fire("LOOT_OPENED"); fire("CHAT_MSG_LOOT", lootMsg(GRIP)); fire("LOOT_CLOSED"); wait(10)
+  W.bags[0] = { [1] = GRIP }; C_Container.UseContainerItem(0, 1)
+  W.loot = { { sources = { "Item-5250-0-400000000ABCDEF", 1 }, id = SHARD } }
+  fire("LOOT_OPENED"); fire("CHAT_MSG_LOOT", lootMsg(SHARD)); fire("LOOT_CLOSED")
+  s = ns.Session.Get()
+  eq(s.items[GRIP].opened, 1); eq(s.cats.disenchant.n, 1); eq(s.cats.container, nil)
+  eq(s.destroyed["Poignes de Jumanza"].loot[SHARD], 1)
 end)
 
 test("herboristerie et minage (sort reconnu par numéro ou par nom), objets au sol", function()

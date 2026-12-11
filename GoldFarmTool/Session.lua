@@ -153,11 +153,45 @@ local function bucket(tbl, key)
   return b
 end
 
+-- Arme ou armure : ça ne s'ouvre pas. Une « malle » de ce genre a été désenchantée.
+function S.IsGear(id)
+  local G = _G.C_Item
+  local fn = G and G.GetItemInfoInstant or _G.GetItemInfoInstant
+  if not id or type(fn) ~= "function" then return false end
+  local classID = select(6, ns.Call(fn, id))
+  return classID == 2 or classID == 4
+end
+
+-- Avant la 1.1.1, un objet désenchanté était rangé dans les malles ouvertes : on le range au bon endroit.
+local function fixDisenchants(s)
+  s.fixedDE = true
+  for name, b in pairs(s.containers) do
+    local gear = false
+    for id, e in pairs(s.items) do if e.name == name and (e.opened or 0) > 0 and S.IsGear(id) then gear = true end end
+    if gear then
+      s.containers[name] = nil
+      local to = bucket(s.destroyed, name)
+      to.n, to.money = to.n + b.n, to.money + b.money
+      for id, q in pairs(b.loot) do to.loot[id] = (to.loot[id] or 0) + q end
+      local c, d = bucket(s.cats, "container"), bucket(s.cats, "disenchant")
+      d.n, c.n = d.n + b.n, math.max(0, c.n - b.n)
+      d.money, c.money = d.money + b.money, math.max(0, c.money - b.money)
+      for id, q in pairs(b.loot) do
+        d.loot[id] = (d.loot[id] or 0) + q
+        c.loot[id] = (c.loot[id] or 0) - q
+        if c.loot[id] <= 0 then c.loot[id] = nil end
+      end
+      if c.n == 0 and c.money == 0 and not next(c.loot) then s.cats.container = nil end
+    end
+  end
+end
+
 -- Anciennes sessions sauvegardées : champs ajoutés depuis.
 function upgrade(s)
   s.cats = s.cats or {}
   s.containers = s.containers or {}
   s.destroyed = s.destroyed or {}
+  if not s.fixedDE then fixDisenchants(s) end
   return s
 end
 

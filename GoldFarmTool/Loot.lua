@@ -233,6 +233,11 @@ function L.OnLootOpened(event)
       end
     end
     local name = (use and use.id == id and use.name) or (id and ns.Prices.ItemInfo(id)) or "Conteneur"
+    if ns.Session.IsGear(id) then -- arme ou armure : désenchantée, pas ouverte
+      L.destroy, L.lastUse = { id = id, name = name, t = now }, nil
+      beginDestroy()
+      return
+    end
     L.container = name
     L.lastUse = nil
     ns.Session.ConsumeContainer(id)
