@@ -1654,6 +1654,28 @@ test("HV sans Auctionator : prix relevés à l'ouverture, pendant les recherches
   _G.C_AuctionHouse = nil
 end)
 
+test("HV : bouton Scanner dans les options, sans autre addon", function()
+  local ns = boot({ noAuctionator = true })
+  local UI = ns.UI
+  W.items[10] = { name = "Soie", sell = 150 }
+  local auctions, asked = { { 10, 2, 1800 } }, 0
+  _G.C_AuctionHouse = {
+    ReplicateItems = function() asked = asked + 1 end,
+    GetNumReplicateItems = function() return #auctions end,
+    GetReplicateItemInfo = function(i) local a = auctions[i + 1]; return "x", 1, a[2], 1, true, 1, "", 0, 0, a[3], 0, false, "", "", "", 0, a[1], false end,
+  }
+  ns.db.autoScan = false
+  UI.ToggleOptions(); assert(UI.scanBtn.shown ~= false and UI.autoScanBtn)
+  UI.scanBtn.scripts.OnClick(); assert(chatHas("ouvre d'abord")); eq(asked, 0)
+  assert(UI.scanBtn.scripts.OnEnter); UI.scanBtn.scripts.OnEnter(UI.scanBtn)
+  fire("AUCTION_HOUSE_SHOW"); flushAfters(); eq(asked, 0, "auto coupé")
+  UI.scanBtn.scripts.OnClick(); eq(asked, 1); fire("REPLICATE_ITEM_LIST_UPDATE"); for _ = 1, 3 do flushAfters() end
+  eq(ns.Prices.AuctionPrice(10), 900); assert(ns.Prices.ScanText():find("1 prix", 1, true) and ns.Prices.ScanText():find("15 min", 1, true), ns.Prices.ScanText())
+  UI.scanBtn.scripts.OnClick(); assert(chatHas("prochaine lecture possible")); eq(asked, 1)
+  UI.autoScanBtn.scripts.OnClick(); eq(ns.db.autoScan, true)
+  fire("AUCTION_HOUSE_CLOSED"); _G.C_AuctionHouse = nil
+end)
+
 test("HV avec Auctionator : le prix le plus récent gagne, mis à jour au scan, vieux prix en gris", function()
   local ns = boot()
   local SHARD = 11178

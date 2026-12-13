@@ -204,7 +204,7 @@ function UI.CreateOptions()
   if UI.options then return UI.options end
   local o = _G.CreateFrame("Frame", "GPHOptions", _G.UIParent)
   UI.options = o
-  o:SetSize(230, 430)
+  o:SetSize(230, 460)
   o:SetFrameStrata("DIALOG")
   o:SetClampedToScreen(true)
   o:EnableMouse(true)
@@ -302,8 +302,24 @@ function UI.CreateOptions()
   UI.junkBtn:SetScript("OnClick", function() UI.SetSellJunk(not ns.db.sellJunk) end)
   UI.Tooltip(UI.junkBtn, function() return L"Vend les objets gris en ouvrant un marchand (Maj : pas cette fois)." .. ns.Junk.OwnerText() end)
 
+  -- Prix de l'HV relevés par GFT lui-même : aucun autre addon nécessaire.
+  local ah = T.Text(o, "Small", T.muted)
+  ah:SetPoint("TOPLEFT", 14, -392)
+  T.Say(ah, K"Prix de l'HV")
+  UI.scanBtn = T.Button(o, K"Scanner", 70, 20)
+  UI.scanBtn:SetPoint("TOPRIGHT", -62, -388)
+  UI.scanBtn:SetScript("OnClick", function()
+    local why = ns.Prices.Scan()
+    if why then ns.Print(why) end
+  end)
+  UI.Tooltip(UI.scanBtn, function() return ns.Prices.ScanText() end)
+  UI.autoScanBtn = T.Button(o, "Auto", 44, 20)
+  UI.autoScanBtn:SetPoint("TOPRIGHT", -14, -388)
+  UI.autoScanBtn:SetScript("OnClick", function() ns.db.autoScan = not ns.db.autoScan; UI.MarkChoices() end)
+  UI.Tooltip(UI.autoScanBtn, K"Scanne tout l'HV à chaque ouverture (au plus toutes les 15 min). Coupé si Auctionator le fait déjà.")
+
   UI.tutoBtn = T.Button(o, K"Revoir le tutoriel", 202, 22)
-  UI.tutoBtn:SetPoint("TOPLEFT", 14, -394)
+  UI.tutoBtn:SetPoint("TOPLEFT", 14, -424)
   UI.tutoBtn:SetScript("OnClick", function() o:Hide(); UI.StartTour() end)
 
   o:Hide()
@@ -325,6 +341,8 @@ function UI.MarkChoices()
     if UI.goalBox and not (UI.goalBox.HasFocus and UI.goalBox:HasFocus()) then UI.goalBox:SetText(g > 0 and tostring(g) or "") end
     if UI.goalBox then T.PaintBox(UI.goalBox.box, T.line, 0.3) end
   end
+  if UI.autoScanBtn then UI.autoScanBtn:SetTint(ns.db.autoScan and T.gold or nil) end
+  if UI.scanBtn then UI.scanBtn:SetTint(ns.Prices.atAH and not ns.Prices.scan and T.gold or nil) end
   if UI.MarkWelcome then UI.MarkWelcome() end
 end
 

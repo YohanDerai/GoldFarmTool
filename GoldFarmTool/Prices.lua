@@ -71,6 +71,7 @@ function Pr.Scan()
   Pr.scan = { best = {} }
   ns.Print(L"lecture des prix de l'HV, garde la fenêtre ouverte...")
   if not pcall(AH.ReplicateItems) then Pr.scan = nil; return L"le jeu a refusé la lecture de l'HV." end
+  if ns.UI.MarkChoices then ns.UI.MarkChoices() end
 end
 
 function Pr.ReadBatch(scan)
@@ -88,6 +89,7 @@ function Pr.ReadBatch(scan)
   end
   Pr.scan = nil
   ns.Print((L"prix de l'HV enregistrés : %d objets."):format(save(scan.best)))
+  if ns.UI.MarkChoices then ns.UI.MarkChoices() end
   ns.Session.RefreshPrices()
   ns.Fire("GPH_UPDATE")
 end
@@ -101,11 +103,27 @@ function Pr.OnReplicate()
   Pr.ReadBatch(scan)
 end
 
+-- Infobulle du bouton Scanner : où on en est.
+function Pr.ScanText()
+  local n = 0
+  for _ in pairs(book()) do n = n + 1 end
+  local lines = { (L"%d prix relevés par GFT, sans autre addon."):format(n) }
+  local last = ns.db.scanAt
+  if last then lines[#lines + 1] = (L"Dernier scan : il y a %s."):format(ns.FormatTime(ns.now() - last)) end
+  local wait = SCAN_WAIT - (ns.now() - (last or 0))
+  if Pr.scan then lines[#lines + 1] = L"Scan en cours..."
+  elseif not Pr.atAH then lines[#lines + 1] = L"Ouvre l'hôtel des ventes, puis clique."
+  elseif wait > 0 then lines[#lines + 1] = (L"Prochain scan possible dans %d min (limite du jeu)."):format(math.ceil(wait / 60))
+  else lines[#lines + 1] = L"Clique pour lire tous les prix de l'HV." end
+  return table.concat(lines, "\n")
+end
+
 function Pr.HasPrices() return Pr.HasAuctionator() or next(book()) ~= nil end
 
 function Pr.Init()
   ns.On("AUCTION_HOUSE_SHOW", function()
     Pr.atAH = true
+    if ns.UI.MarkChoices then ns.UI.MarkChoices() end
     Pr.WatchAuctionator()
     -- Auctionator fait déjà sa propre lecture, et le jeu n'en permet qu'une.
     if ns.db.autoScan and not Pr.HasAuctionator() and ns.now() - (ns.db.scanAt or 0) >= SCAN_WAIT then
@@ -114,6 +132,7 @@ function Pr.Init()
   end)
   ns.On("AUCTION_HOUSE_CLOSED", function()
     Pr.atAH = false
+    if ns.UI.MarkChoices then ns.UI.MarkChoices() end
     if Pr.scan then Pr.scan = nil; ns.Print(L"HV fermé trop tôt : prix non enregistrés.") end
   end)
   ns.On("REPLICATE_ITEM_LIST_UPDATE", function() Pr.OnReplicate() end)
