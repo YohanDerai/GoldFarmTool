@@ -3,7 +3,7 @@ local ADDON_NAME, ns = ...
 ns = ns or {}
 _G.GoldFarmTool = ns
 
-ns.VERSION = "1.1.1"
+ns.VERSION = "1.1.2"
 ns.NAME = ADDON_NAME or "GoldFarmTool"
 
 -- Réglages communs à tous les personnages (GPHDB).

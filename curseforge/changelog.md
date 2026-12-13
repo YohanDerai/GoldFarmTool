@@ -1,3 +1,10 @@
+# 1.1.2
+
+- Auction prices: "Scan" button in the options, plus auto scan on/off. No other addon needed.
+- With Auctionator: the most recent price wins, prices update right after its scans, and prices older than 2 days are shown in grey.
+- Blackrock Spire: the shared entrance hall no longer picks the Upper wing, Hordemar City now means Lower.
+- New /gft state command: timer, dungeon and wing at a glance.
+
 # 1.1.1
 
 - Disenchanting: a disenchanted item looted during the session no longer counts, its shards replace it. New "Disenchanting" section in the sources list.
