@@ -151,6 +151,8 @@ local function boot(opts)
     API = { v1 = {
       GetAuctionPriceByItemID = function(caller, id) assert(caller == "GoldFarmTool"); return W.ah[id] end,
       GetAuctionPriceByItemLink = function(caller, link) return W.ah[tonumber(link:match("item:(%d+)"))] end,
+      GetAuctionAgeByItemID = function(caller, id) if W.ah[id] then return (W.ahAge or {})[id] or 0 end end,
+      RegisterForDBUpdate = function(caller, fn) W.onAuctionatorScan = fn end,
     } },
   } or nil
   -- Sacs : W.bags[bag][slot] = itemId ; utiliser un objet = clic droit (accroché par l'addon)
@@ -1649,6 +1651,28 @@ test("HV sans Auctionator : prix relevés à l'ouverture, pendant les recherches
   fire("AUCTION_HOUSE_SHOW"); flushAfters(); eq(asked, 2, "lecture auto coupée")
   ns.db.autoScan = true; ns = boot({ db = ns.db, t = W.t }); W.ah[10] = 1000; eq(ns.Prices.AuctionPrice(10), 1000, "Auctionator d'abord")
   fire("AUCTION_HOUSE_SHOW"); flushAfters(); eq(asked, 2, "Auctionator lit déjà l'HV")
+  _G.C_AuctionHouse = nil
+end)
+
+test("HV avec Auctionator : le prix le plus récent gagne, mis à jour au scan, vieux prix en gris", function()
+  local ns = boot()
+  local SHARD = 11178
+  W.items[SHARD] = { name = "Gros éclat irradiant", sell = 1 }
+  W.ah[SHARD] = 18999; W.ahAge = { [SHARD] = 1 } -- scan complet d'hier
+  ns.Session.Start(); fire("CHAT_MSG_LOOT", lootMsg(SHARD, 2))
+  eq(ns.Session.Stats().items, 2 * 18999)
+  -- recherche à l'HV aujourd'hui : GFT voit 1 po 55, plus récent qu'Auctionator
+  _G.C_AuctionHouse = { GetBrowseResults = function() return { { itemKey = { itemID = SHARD }, minPrice = 15595 } } end }
+  fire("AUCTION_HOUSE_SHOW"); fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  local p, age = ns.Prices.AuctionPrice(SHARD); eq(p, 15595); eq(age, 0)
+  -- Auctionator rescanne aujourd'hui : même jour, Auctionator ; la session suit tout de suite
+  W.ah[SHARD], W.ahAge[SHARD] = 13972, 0; W.onAuctionatorScan()
+  eq(ns.Prices.AuctionPrice(SHARD), 13972); eq(ns.Session.Stats().items, 2 * 13972)
+  -- trois jours plus tard, sans rien revoir : prix en gris dans la liste
+  wait(3 * 86400); W.ahAge[SHARD] = 3; ns.Session.RefreshPrices()
+  local row = ns.UI.LootRows()[1]
+  assert(row.middle:find("|cff", 1, true) and not row.middle:find("|cffffd700", 1, true), row.middle)
+  eq(ns.Session.Get().items[SHARD].ahAge, 3)
   _G.C_AuctionHouse = nil
 end)
 

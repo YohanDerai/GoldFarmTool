@@ -919,6 +919,9 @@ function UI.DisenchantRows(out)
   return out
 end
 
+-- Prix HV vieux de plusieurs jours : en gris, sans les couleurs des pièces.
+local function grey(text) return MUTED .. text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") .. "|r" end
+
 -- titles : ligne « HV  PNJ » en haut de la liste (en Farming, elle est à côté de « Objets ramassés »)
 function UI.LootRows(titles)
   local out = {}
@@ -929,7 +932,7 @@ function UI.LootRows(titles)
       local ahUnit = ns.Prices.AHUnit(e)
       if titles and #out == 0 then out[1] = { left = L"Objet", middle = L"HV", right = L"PNJ", font = "GPHFontTiny", muted = true, h = 16 } end
       out[#out + 1] = { icon = T.ItemIcon(e.id), left = MUTED .. kept .. "×|r " .. T.ItemName(e),
-        middle = ahUnit and M(ahUnit * kept) or MUTED .. "-|r",
+        middle = ahUnit and ((e.ahAge or 0) >= ns.Prices.OLD and grey(M(ahUnit * kept)) or M(ahUnit * kept)) or MUTED .. "-|r",
         right = (e.vendor or 0) > 0 and M(e.vendor * kept) or MUTED .. "-|r", id = e.id, link = e.link }
     end
   end

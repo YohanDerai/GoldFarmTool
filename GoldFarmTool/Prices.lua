@@ -32,13 +32,21 @@ local function book()
   return ns.db.ahPrices[key]
 end
 
+-- Quand chaque prix a été vu (epoch), pour garder le plus récent face à Auctionator.
+local function seen()
+  local key = tostring(ns.Call("GetRealmName") or "?") .. "-" .. tostring(ns.Call("UnitFactionGroup", "player") or "?")
+  ns.db.ahSeen = ns.db.ahSeen or {}
+  ns.db.ahSeen[key] = ns.db.ahSeen[key] or {}
+  return ns.db.ahSeen[key]
+end
+
 local function keep(best, id, price)
   if type(id) == "number" and type(price) == "number" and price > 0 and (not best[id] or price < best[id]) then best[id] = price end
 end
 
 local function save(best)
-  local p, n = book(), 0
-  for id, price in pairs(best) do p[id], n = price, n + 1 end
+  local p, t, n, now = book(), seen(), 0, ns.now()
+  for id, price in pairs(best) do p[id], t[id], n = price, now, n + 1 end
   return n
 end
 
@@ -98,6 +106,7 @@ function Pr.HasPrices() return Pr.HasAuctionator() or next(book()) ~= nil end
 function Pr.Init()
   ns.On("AUCTION_HOUSE_SHOW", function()
     Pr.atAH = true
+    Pr.WatchAuctionator()
     -- Auctionator fait déjà sa propre lecture, et le jeu n'en permet qu'une.
     if ns.db.autoScan and not Pr.HasAuctionator() and ns.now() - (ns.db.scanAt or 0) >= SCAN_WAIT then
       _G.C_Timer.After(1, function() if Pr.atAH then Pr.Scan() end end)
@@ -114,23 +123,48 @@ function Pr.Init()
   ns.On("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", function(_, added) Pr.OnBrowse(added) end)
 end
 
+-- Scan d'Auctionator fini : les prix de la session suivent tout de suite.
+function Pr.WatchAuctionator()
+  if Pr.watching or not Pr.HasAuctionator() then return end
+  local api = _G.Auctionator.API.v1
+  if type(api.RegisterForDBUpdate) ~= "function" then return end
+  Pr.watching = pcall(api.RegisterForDBUpdate, CALLER, function()
+    ns.Session.RefreshPrices()
+    ns.Fire("GPH_UPDATE")
+  end)
+end
+
+-- Prix HV et son âge en jours (nil : inconnu). Le plus récent des deux sources ; le même jour, Auctionator.
 function Pr.AuctionPrice(itemId, link)
-  return Pr.AuctionatorPrice(itemId, link) or (itemId and book()[itemId]) or nil
+  local a, aAge = Pr.AuctionatorPrice(itemId, link)
+  local g = itemId and book()[itemId]
+  local t = itemId and seen()[itemId]
+  local gAge = t and math.max(0, math.floor((ns.now() - t) / 86400)) or nil
+  if g and (not a or gAge and (aAge == nil or gAge < aAge)) then return g, gAge end
+  if a then return a, aAge end
+  return nil
 end
 
 function Pr.AuctionatorPrice(itemId, link)
   if not Pr.HasAuctionator() then return nil end
   local api = _G.Auctionator.API.v1
-  local price
+  local price, age
   if link and type(api.GetAuctionPriceByItemLink) == "function" then
     price = ns.Call(api.GetAuctionPriceByItemLink, CALLER, link)
+    if type(api.GetAuctionAgeByItemLink) == "function" then age = ns.Call(api.GetAuctionAgeByItemLink, CALLER, link) end
   end
   if (type(price) ~= "number" or price <= 0) and itemId then
     price = ns.Call(api.GetAuctionPriceByItemID, CALLER, itemId)
+    age = nil
   end
-  if type(price) == "number" and price > 0 then return price end
+  if age == nil and itemId and type(api.GetAuctionAgeByItemID) == "function" then
+    age = ns.Call(api.GetAuctionAgeByItemID, CALLER, itemId)
+  end
+  if type(price) == "number" and price > 0 then return price, type(age) == "number" and age or nil end
   return nil
 end
+
+Pr.OLD = 2 -- jours : un prix plus vieux est affiché en gris
 
 -- Met à jour les prix connus d'une entrée de butin (appelé au ramassage puis à l'affichage).
 function Pr.Refresh(entry)
@@ -139,8 +173,8 @@ function Pr.Refresh(entry)
   if quality then entry.quality = quality end
   if type(sellPrice) == "number" then entry.vendor = sellPrice end
   if bindType then entry.bind = bindType end
-  local ah = Pr.AuctionPrice(entry.id, entry.link)
-  if ah then entry.ah = ah end
+  local ah, age = Pr.AuctionPrice(entry.id, entry.link)
+  if ah then entry.ah, entry.ahAge = ah, age end
 end
 
 -- Peut-on le vendre à l'HV ? Non pour les objets gris, liés quand ramassés et objets de quête.
