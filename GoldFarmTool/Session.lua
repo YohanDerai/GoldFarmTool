@@ -123,7 +123,9 @@ end
 function S.Accepting()
   local s = S.Get()
   if s.running then return true end
-  if S.State() == "stopped" and ns.db.autoStart and not s.hold then
+  -- Annuler bloque le démarrage auto dehors (monstres au passage), jamais en donjon.
+  local dungeon = S.Mode() == "dungeon" and ns.char.inDungeon
+  if S.State() == "stopped" and ns.db.autoStart and (not s.hold or dungeon) then
     S.Start()
     return true
   end

@@ -1,6 +1,7 @@
 # 1.1.1
 
 - Disenchanting: a disenchanted item looted during the session no longer counts, its shards replace it. New "Disenchanting" section in the sources list.
+- Dungeon timer: starts as soon as you or a group member is in combat, or at the first loot, even after Cancel or a pause. A dungeon entry the game did not report is caught too.
 
 # 1.1.0
 

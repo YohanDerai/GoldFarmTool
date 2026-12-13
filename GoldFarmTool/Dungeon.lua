@@ -452,6 +452,7 @@ function D.Enter(map, name, raid)
       newInstance(map, name)
       ns.char.instance.raid = raid or nil
       s.lapStart, s.lapEnd = S.Elapsed(), nil
+      s.hold = nil -- nouveau donjon : un ancien Annuler ne bloque plus le chrono
     end
     if s.autoPaused then S.Start() end -- mis en pause par une ancienne version
   end)
@@ -518,9 +519,32 @@ function D.OnSystemMessage(msg)
   ns.Fire("GPH_UPDATE")
 end
 
--- Le chrono part au premier combat (l'attente du groupe à l'entrée ne compte pas).
+-- Le chrono part au premier combat (l'attente du groupe à l'entrée ne compte pas), et repart s'il était en pause
+-- ou annulé : en donjon, un combat lance toujours le chrono.
 function D.OnCombat()
-  if ns.char.inDungeon then ns.Session.Accepting() end
+  if not ns.char.inDungeon then D.Check() end -- entrée pas encore vue
+  if not ns.char.inDungeon or not ns.db.autoStart then return end
+  local S = ns.Session
+  S.In("dungeon", function()
+    local s = S.Get()
+    if not s.running then s.hold = nil; S.Start() end
+  end)
+end
+
+-- Toi ou quelqu'un du groupe en combat ? (le tank tire les monstres avant que tu ne frappes)
+local function groupFighting()
+  if ns.Call("UnitAffectingCombat", "player") then return true end
+  local raid = ns.Call("IsInRaid")
+  for i = 1, raid and 40 or 4 do
+    if ns.Call("UnitAffectingCombat", (raid and "raid" or "party") .. i) then return true end
+  end
+  return false
+end
+
+-- Chaque seconde : le groupe se bat et le chrono ne tourne pas.
+function D.CheckCombat()
+  if not ns.char.inDungeon or not ns.db.autoStart then return end
+  if not ns.Session.In("dungeon", ns.Session.Get).running and groupFighting() then D.OnCombat() end
 end
 
 function D.Init()

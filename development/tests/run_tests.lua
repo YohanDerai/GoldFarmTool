@@ -1297,8 +1297,37 @@ test("donjon : /reload en plein run, Reset et Annuler remettent les boss vivants
   wait(700); ns.UI.resetBtn.scripts.OnClick(); eq(#ns.char.history, 1); eq(ns.Session.State(), "stopped"); eq(ns.Dungeon.Progress(), 0)
   wait(5); fire("PLAYER_REGEN_DISABLED"); wait(50); bossKill(595, "Antu"); bossKill(600, "Ukorz")
   eq(ns.Session.Get().clear, nil, "run coupé par un Reset : pas de temps de donjon")
-  ns.UI.cancelBtn.scripts.OnClick(); eq(ns.Dungeon.Progress(), 0); fire("PLAYER_REGEN_DISABLED"); eq(ns.Session.State(), "stopped", "annulé : reste arrêté")
+  ns.UI.cancelBtn.scripts.OnClick(); eq(ns.Dungeon.Progress(), 0); eq(ns.Session.State(), "stopped"); fire("PLAYER_REGEN_DISABLED"); eq(ns.Session.State(), "running", "annulé : repart au combat")
   ns.UI.SetView("farm"); ns.UI.startBtn.scripts.OnClick(); eq(ns.Session.In("farm", ns.Session.State), "stopped", "pas de farm en donjon")
+end)
+
+test("donjon : chrono au premier combat même après un Annuler, une pause ou une entrée ratée", function()
+  local ns = dungeonSetup()
+  local S, UI = ns.Session, ns.UI
+  local function state() return S.In("dungeon", S.State) end
+  -- Annuler dehors, puis nouveau donjon : le premier combat lance le chrono
+  UI.SetView("dungeon"); UI.cancelBtn.scripts.OnClick(); eq(S.In("dungeon", S.Get).hold, true)
+  go({ name = "Stratholme", map = 329 }); eq(state(), "stopped")
+  fire("PLAYER_REGEN_DISABLED"); eq(state(), "running", "Annuler d'avant le donjon")
+  -- pause à la main en plein donjon : le combat suivant relance
+  wait(30); UI.startBtn.scripts.OnClick(); eq(state(), "paused"); wait(60)
+  fire("PLAYER_REGEN_DISABLED"); eq(state(), "running", "reprise au combat")
+  -- Annuler dans le donjon : remis à zéro, repart au combat suivant
+  UI.cancelBtn.scripts.OnClick(); eq(state(), "stopped"); fire("PLAYER_REGEN_DISABLED"); eq(state(), "running")
+  -- ... ou au premier butin
+  UI.cancelBtn.scripts.OnClick(); fire("CHAT_MSG_MONEY", "Votre part du butin : 2 Argent"); eq(state(), "running")
+  -- ... ou quand le groupe se bat sans moi (le tank tire)
+  UI.cancelBtn.scripts.OnClick(); UI.onTick(); eq(state(), "stopped")
+  W.units.party2 = { combat = true }; UI.onTick(); eq(state(), "running", "groupe en combat"); W.units.party2 = nil
+  -- Démarrer dehors après un Annuler : le prochain donjon redémarre bien
+  go(nil); UI.cancelBtn.scripts.OnClick(); UI.SetView("dungeon"); UI.startBtn.scripts.OnClick()
+  eq(state(), "stopped"); eq(S.In("dungeon", S.Get).hold, nil)
+  -- entrée que les événements n'ont pas signalée (même donjon, pas de PLAYER_ENTERING_WORLD)
+  wait(2000); W.inst = { name = "Stratholme", map = 329 }
+  fire("PLAYER_REGEN_DISABLED"); eq(ns.char.inDungeon, true); eq(state(), "running", "rattrapée au combat")
+  go(nil); wait(2000); W.inst = { name = "Scholomance", map = 289 }
+  for _ = 1, 3 do UI.onTick() end
+  eq(ns.char.inDungeon, true, "rattrapée par le minuteur"); eq(ns.Dungeon.Instance().name, "Scholomance")
 end)
 
 test("donjon : rares par butin, portrait argenté et niveau ; kills par PARTY_KILL sans doublon", function()

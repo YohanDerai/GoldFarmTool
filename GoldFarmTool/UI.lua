@@ -33,6 +33,7 @@ function UI.ToggleTimer()
       ns.Print(L"tu es en donjon : c'est l'onglet Donjon qui compte.")
       return
     elseif view == "dungeon" and not ns.char.inDungeon and S.In(view, S.State) == "stopped" then
+      S.In(view, S.Get).hold = nil -- après un Annuler : le premier combat relance bien le chrono
       ns.Print(L"entre dans un donjon : le chrono démarrera au premier combat.")
       return
     end
@@ -1172,7 +1173,9 @@ function UI.Init()
     tick = tick + 1
     ns.Alerts.CheckGoal()
     ns.Alerts.CheckTarget()
-    ns.Dungeon.Sync()
+    -- Entrée ratée par les événements du jeu : rattrapée à la seconde suivante.
+    if ns.Dungeon.inside then ns.Dungeon.Sync() elseif tick % 3 == 0 then ns.Dungeon.Check() end
+    ns.Dungeon.CheckCombat()
     ns.Bosses.LearnStep()
     ns.Dungeon.CheckTimeout()
     ns.Dungeon.CheckResets()
