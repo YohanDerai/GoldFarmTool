@@ -1328,6 +1328,11 @@ test("donjon : chrono au premier combat même après un Annuler, une pause ou un
   go(nil); wait(2000); W.inst = { name = "Scholomance", map = 289 }
   for _ = 1, 3 do UI.onTick() end
   eq(ns.char.inDungeon, true, "rattrapée par le minuteur"); eq(ns.Dungeon.Instance().name, "Scholomance")
+  -- /gft etat : tout sur quelques lignes
+  W.chat = {}; UI.cancelBtn.scripts.OnClick(); go(nil); ns.Commands.Handle("etat")
+  local out = table.concat(W.chat, "\n")
+  assert(out:find("version 1.1.1", 1, true) and out:find("dehors", 1, true) and out:find("chrono Donjon : arrêté (bloqué par Annuler)", 1, true)
+    and out:find("démarrage auto", 1, true), out)
 end)
 
 test("donjon : rares par butin, portrait argenté et niveau ; kills par PARTY_KILL sans doublon", function()
@@ -1417,7 +1422,10 @@ test("donjon : ailes reconnues par la salle ou le premier boss, arène comptée 
   local SPIRE, SM = { name = "Pic Rochenoire", map = 229 }, { name = "Monastère écarlate", map = 189 }
   go(SPIRE); eq(#D.Keys(), 2); eq(D.Name(), "Pic Rochenoire")
   fire("PLAYER_REGEN_DISABLED"); wait(10); bossKill(267, "Omokk"); eq(#D.Keys(), 1); eq(D.Name(), "Pic Rochenoire - inférieur")
-  W.room = "Hall de Blackhand"; tick(); eq(D.Name(), "Pic Rochenoire - supérieur"); eq(#ns.char.history, 0, "même run")
+  W.room = "Hall de Blackhand"; tick(); eq(D.Name(), "Pic Rochenoire - inférieur", "entrée des deux ailes : ne change rien")
+  W.room = "La colonie"; tick(); eq(D.Name(), "Pic Rochenoire - supérieur"); eq(#ns.char.history, 0, "même run")
+  go(nil); wait(2000); W.room = "Hall de Blackhand"; go(SPIRE); eq(#D.Keys(), 2, "nouveau run, aile pas encore connue")
+  W.room = "Cité de Hordemar"; tick(); eq(D.Name(), "Pic Rochenoire - inférieur")
   go(nil); W.room = "Cloître du veneur"; go(SM); eq(D.Name(), "Monastère écarlate - Bibliothèque")
   fire("PLAYER_REGEN_DISABLED"); wait(400); bossKill(447, "Doan"); go(nil); wait(30)
   local n = #(ns.Session.Get().runs or {})
@@ -1868,7 +1876,7 @@ test("langue : tout est traduit, anglais hors client français, choix dans les o
   eq(ns.UI.cancelBtn.text, "Cancel"); eq(ns.UI.views.dungeon.label.text, "Dungeon"); eq(ns.UI.startBtn.text, "Start")
   ns.UI.langBtns.fr.scripts.OnClick(); eq(ns.UI.cancelBtn.text, "Annuler"); ns.UI.langBtns.en.scripts.OnClick()
   ns = boot({ db = ns.db, t = W.t }); eq(ns.Lang(), "en"); eq(ns.UI.startBtn.text, "Start"); eq(ns.ZoneText("Pic Rochenoire - inférieur"), "Blackrock Spire - Lower")
-  ns.Commands.Handle("help"); ns.Commands.Handle("stats"); ns.Commands.Handle("debug"); ns.Commands.Handle("large"); ns.UI.SetView("dungeon"); ns.UI.ToggleOptions()
+  ns.Commands.Handle("help"); ns.Commands.Handle("stats"); ns.Commands.Handle("debug"); ns.Commands.Handle("etat"); ns.Commands.Handle("large"); ns.UI.SetView("dungeon"); ns.UI.ToggleOptions()
   for _, m in ipairs(W.chat) do assert(not m:find("[\128-\255]"), m) end
   for _, f in ipairs(W.frames) do if type(f.text) == "string" and f.text ~= "Français" then assert(not f.text:find("\195"), f.text) end end
   eq(boot({ locale = "deDE" }).Lang(), "en"); eq(boot({ locale = "deDE", db = { lang = "fr" } }).Lang(), "fr")

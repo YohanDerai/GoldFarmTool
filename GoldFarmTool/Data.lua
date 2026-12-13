@@ -460,7 +460,7 @@ ns.DUNGEONS = {
       i = { 11684, 11933, 11930, 11924, 22204, 22207, 11934, 11815, 11928, 11931, 11932, 12033, 226404 } },
   } },
   { key = "LowerBlackrockSpire", map = 229, final = "Overlord Wyrmthalak", wing = "inférieur",
-    rooms = { "Skitterweb Tunnels", "Tunnels de Toile-grouillante", "Tazz'Alor", "Tazz’Alor", "Halycon's Lair", "Antre d'Halycon", "Mok'Doom", "Chamber of Battle", "Chambre de guerre", "The Storehouse", "L'entrepôt" }, bosses = {
+    rooms = { "Hordemar City", "Cité de Hordemar", "Skitterweb Tunnels", "Tunnels de Toile-grouillante", "Tazz'Alor", "Tazz’Alor", "Halycon's Lair", "Antre d'Halycon", "Mok'Doom", "Chamber of Battle", "Chambre de guerre", "The Storehouse", "L'entrepôt" }, bosses = {
     { "Burning Felguard", fr = "Gangregarde ardent", npc = 10263, d = 5047, pw = 1, lv = 56, lv2 = 57, rare = true, opt = true,
       i = { 13181, 13182 } },
     { "Spirestone Butcher", fr = "Boucher Pierre-du-pic", npc = 9219, d = 11574, pw = 1, lv = 57, rare = true, opt = true,
@@ -533,7 +533,7 @@ ns.DUNGEONS = {
       i = { 18328, 18312, 18309, 18326, 18327, 18318, 18321, 18310, 18314, 18315 } },
   } },
   { key = "UpperBlackrockSpire", map = 229, final = "General Drakkisath", wing = "supérieur",
-    rooms = { "Hall of Blackhand", "Hall de Blackhand", "The Rookery", "La colonie", "Blackrock Stadium", "Stade Rochenoire", "Dragonspire Hall", "Hall de la Flèche des dragons", "The Furnace", "La Fournaise", "Spire Throne", "Trône du Pic", "Hall of Binding", "Hall des liens", "Salle de Main-Noire" }, bosses = {
+    rooms = { "The Rookery", "La colonie", "Blackrock Stadium", "Stade Rochenoire", "Dragonspire Hall", "Hall de la Flèche des dragons", "The Furnace", "La Fournaise", "Spire Throne", "Trône du Pic", "Hall of Binding", "Hall des liens" }, bosses = { -- Hall de Main-Noire : entrée des deux ailes, ne dit rien
     { "Pyroguard Emberseer", fr = "Pyrogarde Prophète ardent", npc = 9816, d = 143803, lv = 60, e = { 3062 },
       i = { 16672, 12929, 12927, 12905, 12926, 23320, 249520, 17322, 226404 } },
     { "Solakar Flamewreath", fr = "Solakar Voluteflamme", npc = 10264, d = 9581, lv = 60, opt = true,

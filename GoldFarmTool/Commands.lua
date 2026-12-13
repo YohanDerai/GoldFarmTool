@@ -6,7 +6,7 @@ local C = ns.Module("Commands")
 local HELP = {
   "/gft  - affiche / cache la fenêtre",
   "/gft start | pause | reset  - chrono (reset = enregistre la session dans l'historique)",
-  "/gft annuler  - remet à zéro sans enregistrer ; le chrono attend « Démarrer »",
+  "/gft annuler  - remet à zéro sans enregistrer ; dehors le chrono attend « Démarrer », en donjon il repart au combat",
   "/gft farming | donjon  - choisit l'onglet du haut (automatique en entrant dans un donjon)",
   "/gft stats  - résumé dans le chat",
   "/gft historique  - 10 dernières sessions (et le record)",
@@ -26,10 +26,31 @@ local HELP = {
   "/gft auto  - démarrage auto du chrono au 1er kill (on/off)",
   "/gft son  - son des alertes (on/off)",
   "/gft lock  - verrouille la fenêtre   /gft echelle <0.5-2>",
+  "/gft etat  - état du chrono et du donjon (à copier si quelque chose ne marche pas)",
   "/gft debug  - comment les kills sont détectés",
 }
 
 local function onOff(v) return v and "|cff40ff40on|r" or "|cffff4040off|r" end
+
+-- /gft etat : tout ce qu'il faut pour comprendre un chrono qui ne démarre pas, sur quelques lignes.
+local STATES = { running = "en marche", paused = "en pause", stopped = "arrêté" }
+function C.PrintState()
+  local S, D = ns.Session, ns.Dungeon
+  local isIn, kind = ns.Call("IsInInstance")
+  local info = { ns.Call("GetInstanceInfo") }
+  local room = ns.Call("GetMinimapZoneText")
+  ns.Print((L"version %s | jeu : %s (%s, n° %s) | salle : %s"):format(ns.VERSION,
+    isIn and tostring(info[1] or "?") or L"dehors", tostring(kind), tostring(info[8]), tostring(room or "?")))
+  local inst = D.Instance()
+  ns.Print((L"addon : %s | donjon : %s | aile : %s"):format(ns.char.inDungeon and L"en donjon" or L"dehors",
+    inst and tostring(inst.name) or L"aucun", inst and tostring(inst.key or L"inconnue") or "-"))
+  for _, mode in ipairs({ "dungeon", "farm" }) do
+    local s = S.In(mode, S.Get)
+    ns.Print((L"chrono %s : %s%s | %s"):format(mode == "dungeon" and L"Donjon" or "Farming", L(STATES[S.In(mode, S.State)]),
+      s.hold and L" (bloqué par Annuler)" or "", ns.FormatTime(S.In(mode, S.Elapsed))))
+  end
+  ns.Print((L"démarrage auto : %s | en combat : %s"):format(onOff(ns.db.autoStart), onOff(ns.Call("UnitAffectingCombat", "player"))))
+end
 
 function C.PrintStats()
   local st = ns.Session.Stats()
@@ -75,6 +96,8 @@ function C.Handle(input)
     ns.UI.Show(); ns.UI.SetView("farm")
   elseif cmd == "donjon" or cmd == "dungeon" then
     ns.UI.Show(); ns.UI.SetView("dungeon")
+  elseif cmd == "etat" or cmd == "état" or cmd == "state" then
+    C.PrintState()
   elseif cmd == "stats" then
     C.PrintStats()
   elseif cmd == "historique" or cmd == "history" or cmd == "record" then
