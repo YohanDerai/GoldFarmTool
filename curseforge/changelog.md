@@ -1,3 +1,13 @@
+# 1.2.0
+
+- Price rules by quality: white materials, white equipment, green, blue and epic items can each use auction, vendor or the default source.
+- Click the AH or Vendor header above the loot list to use only that column (click again: Auto).
+- On-screen loot feed: every item and coin you loot shows up with its icon and value, then fades away.
+- Combat and gathering timers, to the millisecond (off by default).
+- Minimap button (it stays on screen if another addon hides the minimap) and a Gold Farm Tool page in Options > AddOns.
+- New "Prices and displays" options panel. "Move the displays" lets you drag the feed and timers anywhere.
+- New commands: /gft feed, /gft move, /gft timer combat | gather, /gft minimap.
+
 # 1.1.2
 
 - Auction prices: "Scan" button in the options, plus auto scan on/off. No other addon needed.
