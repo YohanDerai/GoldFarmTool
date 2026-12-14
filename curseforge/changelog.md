@@ -1,3 +1,11 @@
+# 1.3.0
+
+- History: click a session to see everything you looted, with auction and vendor totals. In dungeons, the loot is split run by run. Runs of the current session are clickable too.
+- Price trend: click any item (session detail, Loot tab, boss loot) to open a 7-day auction price chart: daily low and high, peak, lowest price, vendor price and the change over the last 3 days.
+- Daily auction prices come from Auctionator's history when it is installed, and Gold Farm Tool now keeps its own daily record (8 days).
+- Shift-click on an item still links it in chat.
+- Sessions saved before 1.3.0 only kept their total, so they have no loot detail.
+
 # 1.2.1
 
 - Loot feed: each row now shows the quantity looted, the auction total and the vendor total. The price used in your gold total is in gold.
