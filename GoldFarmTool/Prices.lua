@@ -144,6 +144,37 @@ function Pr.Trend(points)
   return t
 end
 
+-- Conseil de vente, d'après les prix des derniers jours :
+-- sell : bien au-dessus de son prix habituel ; hold : bien en dessous ; vendor : le PNJ paie plus que l'HV net ;
+-- ok : prix normal. nil : invendable à l'HV ou pas assez de jours relevés.
+Pr.ADVICE_GAP = 0.15 -- écart avec le prix habituel (médiane des derniers jours) pour conseiller d'agir
+Pr.ADVICE_DAYS = 3   -- jours relevés nécessaires
+
+local function median(points)
+  local v = {}
+  for _, p in ipairs(points) do v[#v + 1] = p.lo end
+  table.sort(v)
+  local n = #v
+  return n % 2 == 1 and v[(n + 1) / 2] or (v[n / 2] + v[n / 2 + 1]) / 2
+end
+
+function Pr.Advice(entry, points)
+  if not entry or not entry.id then return nil end
+  if entry.quality == nil or entry.vendor == nil then Pr.Refresh(entry) end
+  if entry.quality == nil or not Pr.AHSellable(entry) then return nil end
+  points = points or Pr.History(entry.id)
+  local t = Pr.Trend(points)
+  if not t then return nil end
+  local net = Pr.Net(t.now)
+  if (entry.vendor or 0) >= net then return { kind = "vendor", net = net } end
+  if #points < Pr.ADVICE_DAYS then return nil end
+  local usual = median(points)
+  local gap = usual > 0 and (t.now - usual) / usual or 0
+  local a = { usual = usual, pct = math.floor(math.abs(gap) * 100 + 0.5), net = net }
+  a.kind = gap >= Pr.ADVICE_GAP and "sell" or gap <= -Pr.ADVICE_GAP and "hold" or "ok"
+  return a
+end
+
 -- Toute recherche faite à l'HV par le joueur met les prix à jour.
 function Pr.OnBrowse(results)
   local best = {}
@@ -296,10 +327,14 @@ function Pr.AHSellable(entry)
   return entry.quality ~= 0 and entry.bind ~= 1 and entry.bind ~= 4
 end
 
--- Prix HV unitaire (nil si invendable à l'HV ou prix inconnu) + raison.
+-- L'HV garde 5 % de chaque vente : tout ce que GFT compte est le prix net, ce que le joueur touche vraiment.
+Pr.CUT = 0.05
+function Pr.Net(price) return price and math.floor(price * (1 - Pr.CUT) + 0.5) end
+
+-- Prix HV net unitaire (nil si invendable à l'HV ou prix inconnu) + raison.
 function Pr.AHUnit(entry)
   if not Pr.AHSellable(entry) then return nil, entry.quality == 0 and "gris" or "lié" end
-  if entry.ah then return entry.ah end
+  if entry.ah then return Pr.Net(entry.ah) end
   return nil, "pas de prix"
 end
 
@@ -343,11 +378,12 @@ function Pr.UnitValue(entry)
   local vendor = entry.vendor or 0
   -- Objets gris ou liés quand ramassés : invendables à l'HV.
   local noAH = not Pr.AHSellable(entry)
-  if mode ~= "vendor" and entry.ah and not noAH then
-    if mode == "ah" or entry.ah > vendor then return entry.ah, L"HV" end
+  local net = Pr.Net(entry.ah)
+  if mode ~= "vendor" and net and not noAH then
+    if mode == "ah" or net > vendor then return net, L"HV" end
   end
   if vendor > 0 then return vendor, "vendeur" end
-  if mode == "ah" and entry.ah and not noAH then return entry.ah, L"HV" end
+  if mode == "ah" and net and not noAH then return net, L"HV" end
   return 0, nil
 end
 

@@ -285,9 +285,36 @@ function D.Resets(map, from)
   return last, waits, r ~= nil and r.map == last.map and now - r.t < 600
 end
 
-function D.ResetsLeft()
-  local _, waits, refused = D.Resets()
+function D.ResetsLeft(map)
+  local _, waits, refused = D.Resets(map)
   return refused and 0 or D.MAX_RESETS - #waits
+end
+
+-- Dernière instance de chaque donjon gardé en mémoire, du plus récent au plus ancien.
+local function dungeons()
+  local list, seen, out = entries(), {}, {}
+  for i = #list, 1, -1 do
+    local e = list[i]
+    if not seen[e.map] then seen[e.map] = true; out[#out + 1] = e end
+  end
+  return out
+end
+
+-- Les autres donjons faits dans l'heure (places encore prises), le plus bloqué d'abord :
+-- { map, name, left, waits }. Le donjon de la barre (le dernier visité) n'y est pas.
+function D.OtherResets()
+  local out = {}
+  for i, e in ipairs(dungeons()) do
+    if i > 1 then
+      local _, waits = D.Resets(e.map)
+      if #waits > 0 then out[#out + 1] = { map = e.map, name = e.name, left = D.ResetsLeft(e.map), waits = waits } end
+    end
+  end
+  table.sort(out, function(a, b)
+    if a.left ~= b.left then return a.left < b.left end
+    return a.waits[1] < b.waits[1]
+  end)
+  return out
 end
 
 -- Dernier donjon pas encore réinitialisé (le jeu le fait seul après 30 min dehors).
@@ -355,15 +382,18 @@ function D.OnRefused(msg)
   ns.Fire("GPH_UPDATE")
 end
 
--- Prévient quand une place se libère après avoir été bloqué.
+-- Prévient quand une place se libère après avoir été bloqué, pour chaque donjon (même celui qu'on a quitté).
 function D.CheckResets()
-  local last = lastEntry()
-  if not last then return end
-  local left = D.ResetsLeft()
-  if left == 0 then D.blocked = last.map
-  elseif D.blocked then
-    if D.blocked == last.map then ns.Print((L"%s : un reset est de nouveau disponible."):format(last.name)) end
-    D.blocked = nil
+  D.blocked = D.blocked or {}
+  local still = {}
+  for _, e in ipairs(dungeons()) do
+    if D.ResetsLeft(e.map) == 0 then D.blocked[e.map] = e.name; still[e.map] = true end
+  end
+  for map, name in pairs(D.blocked) do
+    if not still[map] then
+      D.blocked[map] = nil
+      ns.Print((L"%s : un reset est de nouveau disponible."):format(name))
+    end
   end
 end
 

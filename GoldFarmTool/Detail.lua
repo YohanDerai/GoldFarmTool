@@ -25,9 +25,27 @@ local function dayText(d) return dateText(d * 86400 + 43200, L"%d/%m") end
 
 local COIN = "Interface\\Icons\\INV_Misc_Coin_01"
 local DETAIL_W, DETAIL_MAX = 310, 440
-local TREND_W, TREND_H = 310, 318
+local TREND_W, TREND_H = 310, 342
 local GRAPH_X, GRAPH_Y = 62, 82 -- coin haut gauche du graphique dans la fenêtre
 local GRAPH_W, GRAPH_H = TREND_W - GRAPH_X - 16, 118
+
+--------------------------------------------------------------------------------
+-- Conseil de vente : une phrase, en couleur (vert : vends, rouge : attends, or : PNJ).
+--------------------------------------------------------------------------------
+function UI.AdviceText(a)
+  if not a then return nil end
+  if a.kind == "sell" then return GREEN .. (L"Bon moment pour vendre : %d %% au-dessus de son prix habituel."):format(a.pct) .. "|r" end
+  if a.kind == "hold" then return T.RED .. (L"Mieux vaut attendre : %d %% sous son prix habituel."):format(a.pct) .. "|r" end
+  if a.kind == "vendor" then return T.GOLD .. L"Vends-le au PNJ : il paie plus que l'HV, taxe déduite." .. "|r" end
+  return MUTED .. L"Prix habituel : vends quand tu veux." .. "|r"
+end
+
+-- Survol d'un objet dans GFT : le conseil sous l'infobulle du jeu, et ce que fait le clic.
+function T.ItemTipExtra(G, d)
+  local advice = UI.AdviceText(ns.Prices.Advice({ id = d.id, link = d.link }))
+  if advice then G:AddLine(advice, 1, 1, 1, true) end
+  G:AddLine(MUTED .. (L"Clic : tendance du prix HV sur %d jours"):format(ns.Prices.TREND_DAYS) .. "|r")
+end
 
 --------------------------------------------------------------------------------
 -- Clic sur un objet : Maj / Ctrl gardent leur effet (lien dans le chat, essayage), sinon la tendance.
@@ -46,7 +64,7 @@ local function itemRow(r, indent)
     if not x then return MUTED .. "-|r" end
     return (r.s == nil or r.s == src) and M(x) or grey(M(x))
   end
-  return { icon = T.ItemIcon(r.id), h = 22, indent = indent, id = r.id, link = r.link,
+  return { icon = T.ItemIcon(r.id), h = 22, indent = indent, id = r.id, link = r.link, trend = true,
     left = MUTED .. r.n .. "×|r " .. T.ItemName(e), middle = col(ah, "ah"), right = col(vendor, "vendor"),
     click = function() UI.ItemClick(r) end }
 end
@@ -200,6 +218,11 @@ local function createTrend()
   if f.empty.SetWordWrap then f.empty:SetWordWrap(true) end
   f.empty:SetJustifyH("CENTER")
   f.stats = { stat(f, 1), stat(f, 2), stat(f, 3), stat(f, 4) }
+  f.advice = T.Text(f, "Small")
+  f.advice:SetPoint("TOPLEFT", 14, -(GRAPH_Y + GRAPH_H + 30 + 4 * 17 + 6))
+  f.advice:SetWidth(TREND_W - 28)
+  if f.advice.SetWordWrap then f.advice:SetWordWrap(true) end
+  f.advice:SetJustifyH("LEFT")
   UI.trend = f
   UI.ApplyStyle()
   return f
@@ -330,6 +353,7 @@ function UI.DrawTrend()
     f.empty:Show()
     s[1][1]:SetText(L"Prix PNJ"); s[1][2]:SetText((vendor or 0) > 0 and M(vendor) or "-")
     for i = 2, #s do s[i][1]:SetText(""); s[i][2]:SetText("") end
+    f.advice:SetText("")
     return
   end
   f.empty:Hide()
@@ -348,6 +372,8 @@ function UI.DrawTrend()
   s[2][1]:SetText(L"Plus bas"); s[2][2]:SetText(M(t.low) .. MUTED .. "  " .. dayText(t.lowDay) .. "|r")
   s[3][1]:SetText(L"Prix PNJ"); s[3][2]:SetText((vendor or 0) > 0 and M(vendor) or "-")
   s[4][1]:SetText(L"Jours relevés"); s[4][2]:SetText(t.days .. " / " .. ns.Prices.TREND_DAYS)
+  f.advice:SetText(UI.AdviceText(ns.Prices.Advice(entry, points)) or
+    MUTED .. (L"Conseil de vente à partir de %d jours relevés."):format(ns.Prices.ADVICE_DAYS) .. "|r")
 end
 
 -- Ouvre la tendance à côté du détail (ou de la fenêtre principale) ; recliquer le même objet la ferme.

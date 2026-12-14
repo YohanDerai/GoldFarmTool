@@ -686,7 +686,7 @@ function UI.Create()
       UI.MarkChoices()
       ns.Print(L"prix : " .. ns.Prices.ModeText() .. ".")
     end)
-    UI.Tooltip(b, function() return L"Prix : " .. ns.Prices.ModeText() .. "\n" .. L"Clic : n'utiliser que cette colonne (re-clic : Auto)" end)
+    UI.Tooltip(b, function() return L"Prix : " .. ns.Prices.ModeText() .. "\n" .. L"HV : prix net, les 5 % gardés par l'HV déduits." .. "\n" .. L"Clic : n'utiliser que cette colonne (re-clic : Auto)" end)
     return b
   end
   lc.pnjBtn, lc.hvBtn = head("vendor", K"PNJ", -14), head("ah", K"HV", -86)
@@ -809,7 +809,7 @@ function UI.Layout()
   if not f or not UI.edges then return end
   local w, h = frameSize(f)
   local inner = w - 2 * PAD
-  local all = { UI.stats, UI.mini, UI.lootCheck, UI.lootScroll, UI.bottomScroll, UI.histScroll, UI.bossPane, UI.resetBar }
+  local all = { UI.stats, UI.mini, UI.lootCheck, UI.lootScroll, UI.bottomScroll, UI.histScroll, UI.bossPane, UI.resetBar, UI.otherResets }
   for _, b in ipairs(UI.dungeonTabs) do all[#all + 1] = b end
   for _, b in ipairs(UI.tabs) do all[#all + 1] = b end
   showAll(all, false)
@@ -969,7 +969,7 @@ local function rate(x) return x and ("%.0f"):format(x) or "-" end
 -- Valeurs communes aux deux onglets.
 function UI.SaleTiles(st)
   return { { L"Or ramassé", M(st.money) },
-    { L"Vente HDV", ns.Prices.HasPrices() and M(st.ahSale) or MUTED .. L"sans prix|r" },
+    { L"Net HDV", ns.Prices.HasPrices() and M(st.ahSale) or MUTED .. L"sans prix|r" },
     { L"Vente PNJ", M(st.vendorSale) } }
 end
 
@@ -1074,7 +1074,7 @@ function UI.LootRows(titles)
       if titles and #out == 0 then out[1] = { left = L"Objet", middle = L"HV", right = L"PNJ", font = "GPHFontTiny", muted = true, h = 16 } end
       out[#out + 1] = { icon = T.ItemIcon(e.id), left = MUTED .. kept .. "×|r " .. T.ItemName(e),
         middle = ahUnit and ((e.ahAge or 0) >= ns.Prices.OLD and grey(M(ahUnit * kept)) or M(ahUnit * kept)) or MUTED .. "-|r",
-        right = (e.vendor or 0) > 0 and M(e.vendor * kept) or MUTED .. "-|r", id = e.id, link = e.link,
+        right = (e.vendor or 0) > 0 and M(e.vendor * kept) or MUTED .. "-|r", id = e.id, link = e.link, trend = true,
         click = function() UI.ItemClick({ id = e.id, link = e.link, q = e.quality, n = kept, ah = ahUnit, v = e.vendor }) end }
     end
   end

@@ -847,6 +847,7 @@ local function rowEnter(row)
   if not G or not d or not (d.tip or d.id) then return end
   G:SetOwner(row, "ANCHOR_RIGHT")
   if d.tip then d.tip(G) else ns.Call(G.SetHyperlink, G, "item:" .. d.id) end
+  if d.trend and T.ItemTipExtra then T.ItemTipExtra(G, d) end
   G:Show()
 end
 

@@ -211,6 +211,9 @@ local function boot(opts)
   end
   toc:close()
   ns.now = function() return W.t end
+  -- Les tests écrits avant le prix net comptent le prix HV brut ; opts.cut remet la taxe de l'HV.
+  W.defaultCut = ns.Prices.CUT
+  ns.Prices.CUT = opts.cut or 0
   W.eventFrame = W.frames[1]
   W.eventFrame.scripts.OnEvent(W.eventFrame, "ADDON_LOADED", "GoldFarmTool")
   return ns
@@ -606,7 +609,7 @@ test("« objets ramassés » : cache / affiche la liste, la fenêtre change de t
   eq(ns.db.showLoot, true); eq(ns.UI.lootScroll.shown, true)
 end)
 
-test("lignes Vente HDV et Vente PNJ, détail HV / PNJ par objet", function()
+test("lignes Net HDV et Vente PNJ, détail HV / PNJ par objet", function()
   local ns = boot()
   W.items[10] = { name = "Soie", sell = 150 }; W.ah[10] = 1000           -- HV possible
   W.items[11] = { name = "Bracelet gris", sell = 300, quality = 0 }      -- gris
@@ -624,7 +627,7 @@ test("lignes Vente HDV et Vente PNJ, détail HV / PNJ par objet", function()
   eq(st.items, 3000 + 300 + 800 + 100, "total estimé = meilleur prix de chaque objet")
   ns.UI.Refresh()
   local t = ns.UI.tiles
-  eq(t[2].label.text, "Vente HDV"); eq(plain(t[2].value.text), "30pa")
+  eq(t[2].label.text, "Net HDV"); eq(plain(t[2].value.text), "30pa")
   eq(t[3].label.text, "Vente PNJ"); eq(plain(t[3].value.text), "16pa 50pc")
   local loot = {}
   for _, r in ipairs(ns.UI.LootRows()) do loot[plain(r.left)] = plain(r.middle) .. " " .. plain(r.right) end
@@ -1613,6 +1616,41 @@ test("donjon : resets restants, minuteurs, même instance pas recomptée, refus 
   go({ name = "Coeur du Magma", map = 409, kind = "raid" }); eq(D.Resets().map, 209, "raid : pas compté"); go(nil)
 end)
 
+test("donjon : les resets des autres donjons restent visibles (5 LBRS puis BRD)", function()
+  local ns = dungeonSetup()
+  local D, UI = ns.Dungeon, ns.UI
+  local LBRS, BRD = { name = "Pic Rochenoire", map = 229 }, { name = "Profondeurs de Rochenoire", map = 230 }
+  UI.SetView("dungeon"); UI.frame:SetSize(300, 639)
+  for _ = 1, 5 do go(LBRS); wait(540); go(nil); fire("CHAT_MSG_SYSTEM", "Pic Rochenoire a été réinitialisé."); wait(60) end
+  eq(D.ResetsLeft(), 0); UI.onTick(); eq(UI.otherResets.shown, false, "un seul donjon : pas de ligne en plus")
+  go(BRD); UI.onTick()
+  eq(plain(UI.resetBar.label.text), "Resets 4 / 5", "la barre suit BRD")
+  local others = D.OtherResets()
+  eq(#others, 1); eq(others[1].name, "Pic Rochenoire"); eq(others[1].left, 0)
+  eq(UI.otherResets.shown, true)
+  eq(plain(UI.otherResets.text.text), "Pic Rochenoire  0 / 5  ·  +1 dans 10:00")
+  -- au survol : le détail de chaque donjon
+  local lines = {}
+  local G = _G.GameTooltip
+  G.AddLine = function(_, t) lines[#lines + 1] = plain(t) end
+  G.AddDoubleLine = function(_, l, r) lines[#lines + 1] = plain(l) .. " = " .. plain(r) end
+  UI.otherResets.scripts.OnEnter(UI.otherResets)
+  local all = table.concat(lines, "\n")
+  assert(all:find("Autres donjons", 1, true), all); assert(all:find("Pic Rochenoire = 0 / 5  +1 dans 10:00", 1, true), all)
+  assert(not all:find("Clic : réinitialiser", 1, true), "le clic ne fait rien sur cette ligne")
+  G.AddLine, G.AddDoubleLine = nil, nil
+  -- une place revient à LBRS pendant qu'on est à BRD : on est prévenu
+  wait(601); UI.onTick()
+  assert(chatHas("Pic Rochenoire : un reset est de nouveau disponible."))
+  eq(plain(UI.otherResets.text.text), "Pic Rochenoire  1 / 5")
+  -- un 3e donjon
+  go(nil); fire("CHAT_MSG_SYSTEM", "Profondeurs de Rochenoire a été réinitialisé."); go(ZF); UI.onTick()
+  eq(#D.OtherResets(), 2); eq(D.OtherResets()[1].name, "Pic Rochenoire", "le plus bloqué d'abord")
+  assert(plain(UI.otherResets.text.text):find("+1 autre donjon", 1, true), UI.otherResets.text.text)
+  -- une heure plus tard : plus rien en attente, la ligne disparaît
+  wait(3600); UI.onTick(); eq(UI.otherResets.shown, false)
+end)
+
 --------------------------------------------------------------------------------
 -- Prix de l'HV relevés par GPH
 --------------------------------------------------------------------------------
@@ -2325,6 +2363,56 @@ test("historique : clic sur une session = son butin ; clic sur un objet = tendan
   table.insert(ns.char.history, { zone = "Azshara", date = now - DAY, duration = 3600, total = 50000, gph = 50000 })
   UI.ShowSession(ns.char.history[#ns.char.history]); eq(d.shown, true); assert(d.scroll.text.text:find("1.3.0", 1, true)); eq(f.shown, false)
   UI.Hide(); eq(d.shown, false)
+end)
+
+test("prix HV net (taxe de 5 %) et conseil de vente : fenêtre de tendance et survol des objets", function()
+  local ns = boot({ cut = 0.05, noAuctionator = true })
+  eq(W.defaultCut, 0.05, "taxe de l'HV par défaut")
+  local UI, Pr, DAY = ns.UI, ns.Prices, 86400
+  local now = W.t
+  local function prices(id, list) -- list[jours passés] = prix
+    for ago = 9, 0, -1 do -- du plus ancien au plus récent : le dernier relevé est le prix actuel
+      if list[ago] then W.t = now - ago * DAY; Pr.OnBrowse({ { itemKey = { itemID = id }, minPrice = list[ago] } }) end
+    end
+    W.t = now
+  end
+  W.items[40] = { name = "Soie", sell = 100 };        prices(40, { [6] = 200, [5] = 200, [4] = 200, [3] = 200, [0] = 260 })
+  W.items[41] = { name = "Cuir", sell = 10 };         prices(41, { [5] = 300, [4] = 300, [3] = 300, [0] = 200 })
+  W.items[42] = { name = "Lingot", sell = 1000 };     prices(42, { [3] = 1020, [2] = 1020, [0] = 1020 })
+  W.items[43] = { name = "Herbe", sell = 5 };         prices(43, { [3] = 200, [2] = 210, [0] = 205 })
+  W.items[44] = { name = "Gemme", sell = 5 };         prices(44, { [1] = 500, [0] = 900 })
+  -- net partout : total, tuile « Net HDV », liste du butin
+  ns.Session.Start(); fire("CHAT_MSG_LOOT", lootMsg(40, 2)); fire("CHAT_MSG_LOOT", lootMsg(42)); wait(3600)
+  local st = ns.Session.Stats()
+  eq(st.ahSale, 2 * 247 + 969, "prix HV moins 5 %")
+  eq(st.items, 2 * 247 + 1000, "le lingot : le PNJ paie plus que l'HV net")
+  UI.Refresh()
+  eq(UI.tiles[2].label.text, "Net HDV")
+  -- conseils
+  local function advice(id) return Pr.Advice({ id = id }) end
+  eq(advice(40).kind, "sell"); eq(advice(40).pct, 30)
+  eq(advice(41).kind, "hold"); eq(advice(41).pct, 33)
+  eq(advice(42).kind, "vendor")
+  eq(advice(43).kind, "ok")
+  eq(advice(44), nil, "2 jours relevés : pas assez pour conseiller")
+  W.items[45] = { name = "Bracelet gris", sell = 50, quality = 0 }; eq(advice(45), nil, "invendable à l'HV")
+  -- fenêtre de tendance : une phrase de conseil sous les chiffres
+  UI.ToggleTrend({ id = 40, n = 1 })
+  local f = UI.trend
+  assert(plain(f.advice.text):find("Bon moment pour vendre : 30 %", 1, true), f.advice.text)
+  UI.ToggleTrend({ id = 41, n = 1 }); assert(plain(f.advice.text):find("Mieux vaut attendre : 33 %", 1, true), f.advice.text)
+  UI.ToggleTrend({ id = 44, n = 1 }); assert(plain(f.advice.text):find("à partir de 3 jours", 1, true), f.advice.text)
+  UI.HideTrend()
+  -- survol d'un objet dans la liste du butin : le conseil et ce que fait le clic
+  local lines = {}
+  _G.GameTooltip.AddLine = function(_, text) lines[#lines + 1] = plain(text) end
+  UI.tabs.mobs.scripts.OnClick(); UI.Refresh()
+  local hovered
+  for _, r in ipairs(UI.lootScroll.rows) do if r.shown and r.data.id == 40 then r.scripts.OnEnter(r); hovered = true end end
+  assert(hovered)
+  eq(#lines, 2); assert(lines[1]:find("Bon moment pour vendre", 1, true)); eq(lines[2], "Clic : tendance du prix HV sur 7 jours")
+  for k, l in pairs(UI.lootScroll.rows) do if l.shown and l.data.id == 42 then lines = {}; l.scripts.OnEnter(l) end end
+  assert(lines[1]:find("Vends-le au PNJ", 1, true), lines[1])
 end)
 
 test("tendance : l'historique d'Auctionator (pic du jour) se mélange à celui de GFT", function()

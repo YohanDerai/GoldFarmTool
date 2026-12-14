@@ -51,7 +51,7 @@ dans la liste des addons de l'écran des personnages. `/gft` ouvre la fenêtre.
 - **Reset** : termine la session et l'enregistre dans l'**historique**.
 - **Annuler** : remet tout à zéro **sans rien enregistrer**. Gold Farm Tool reste « arrêté » (quêtes, monstres au passage)
   jusqu'à ce que tu cliques sur **Démarrer**. Confirmation demandée à partir de 10 min de session.
-- **Vente HDV** : ce que rapporterait le butin vendu à l'hôtel des ventes (prix de l'HV ;
+- **Net HDV** : ce que rapporterait le butin vendu à l'hôtel des ventes, les 5 % gardés par l'HV déduits (prix de l'HV ;
   objets liés, gris et sans prix exclus). **Vente PNJ** : le même butin vendu aux marchands.
 - Ligne **Objets ramassés** (clic pour replier, ou `/gft butin`) : liste des objets, survol = infobulle,
   avec quantité et valeur « HV » / « PNJ » (« - » = invendable).
