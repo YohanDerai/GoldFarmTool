@@ -4,6 +4,7 @@
 - Selling advice: hover an item in Gold Farm Tool, or open its price trend, to get one line of advice. Good time to sell, better wait, sell it to a vendor, or usual price. It compares today's price with its usual price over the last days.
 - Resets of other dungeons: after leaving a dungeon for another, a small line above the resets bar shows the dungeon you left, with its resets left and when the next one comes back. Hover it for every dungeon.
 - "A reset is available again" now warns for every dungeon, not only the one you are in.
+- "You have entered too many instances recently" no longer empties the resets of the dungeon you just left when another dungeon is full: the refusal is for the full one.
 
 # 1.3.0
 

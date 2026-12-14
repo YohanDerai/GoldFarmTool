@@ -375,6 +375,11 @@ function D.OnRefused(msg)
   if ns.IsSecret(msg) or type(text) ~= "string" or msg ~= text then return end
   local last, waits = D.Resets()
   if not last then return end
+  -- Le jeu ne dit pas pour quel donjon. Un autre donjon déjà à 0 (ex. LBRS plein, on sort de BRD) :
+  -- c'est lui qu'on a voulu retenter, le compteur du dernier donjon ne change pas.
+  for _, o in ipairs(D.OtherResets()) do
+    if o.left == 0 then ns.Fire("GPH_UPDATE"); return end
+  end
   if #waits < D.MAX_RESETS then
     local _, other = D.Resets(last.map, "left")
     if #other >= D.MAX_RESETS then ns.db.resetFrom = "left" else ns.char.refused = { map = last.map, t = ns.now() } end

@@ -1639,6 +1639,13 @@ test("donjon : les resets des autres donjons restent visibles (5 LBRS puis BRD)"
   assert(all:find("Autres donjons", 1, true), all); assert(all:find("Pic Rochenoire = 0 / 5  +1 dans 10:00", 1, true), all)
   assert(not all:find("Clic : réinitialiser", 1, true), "le clic ne fait rien sur cette ligne")
   G.AddLine, G.AddDoubleLine = nil, nil
+  -- refus du jeu à la sortie de BRD alors que LBRS est plein : c'est LBRS qu'on retentait, BRD garde ses resets
+  _G.TRANSFER_ABORT_TOO_MANY_INSTANCES = "Vous êtes entré dans trop d'instances récemment."
+  go(nil); fire("CHAT_MSG_SYSTEM", "Profondeurs de Rochenoire a été réinitialisé.")
+  fire("UI_ERROR_MESSAGE", 1, TRANSFER_ABORT_TOO_MANY_INSTANCES); UI.onTick()
+  eq(D.ResetsLeft(), 4, "BRD pas touché"); eq(ns.db.resetFrom, nil); eq(ns.char.refused, nil)
+  eq(plain(UI.resetBar.label.text), "Resets 4 / 5")
+  go(BRD); eq(D.ResetsLeft(), 3, "nouvelle instance de BRD"); UI.onTick()
   -- une place revient à LBRS pendant qu'on est à BRD : on est prévenu
   wait(601); UI.onTick()
   assert(chatHas("Pic Rochenoire : un reset est de nouveau disponible."))
