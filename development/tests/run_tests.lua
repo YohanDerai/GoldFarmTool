@@ -1676,6 +1676,69 @@ test("HV : bouton Scanner dans les options, sans autre addon", function()
   fire("AUCTION_HOUSE_CLOSED"); _G.C_AuctionHouse = nil
 end)
 
+test("prix : règles par qualité dans les options, en-têtes HV / PNJ cliquables", function()
+  local ns = boot()
+  local Pr, UI = ns.Prices, ns.UI
+  W.items[20] = { name = "Cuir léger", sell = 50, class = 7 }
+  W.items[21] = { name = "Épée courte", sell = 400, class = 2 }
+  W.items[22] = { name = "Bottes vertes", sell = 500, class = 4, quality = 2 }
+  W.ah[20], W.ah[21], W.ah[22] = 300, 1000, 3000
+  local function value(id) local e = { id = id }; Pr.Refresh(e); return (Pr.UnitValue(e)) end
+  eq(Pr.Group({ id = 20, quality = 1 }), "mats"); eq(Pr.Group({ id = 21, quality = 1 }), "white"); eq(Pr.Group({ id = 22, quality = 2 }), "green")
+  eq(value(20), 300); eq(value(21), 1000); eq(value(22), 3000)
+  UI.Create(); UI.ToggleOptions()
+  UI.ruleBtns.white.scripts.OnClick(); eq(ns.db.priceRules.white, "ah")
+  UI.ruleBtns.white.scripts.OnClick(); eq(ns.db.priceRules.white, "vendor"); eq(value(21), 400, "équipement blanc au PNJ")
+  UI.modeBtns.vendor.scripts.OnClick(); eq(ns.db.priceMode, "vendor")
+  UI.ruleBtns.mats.scripts.OnClick(); eq(value(20), 300, "matériaux à l'HV malgré le mode PNJ"); eq(value(22), 500)
+  UI.ruleBtns.white.scripts.OnClick(); eq(ns.db.priceRules.white, nil, "retour à Défaut")
+  -- en-têtes de la liste du butin
+  UI.lootCheck.hvBtn.scripts.OnClick(); eq(ns.db.priceMode, "ah"); eq(value(22), 3000)
+  UI.lootCheck.hvBtn.scripts.OnClick(); eq(ns.db.priceMode, "auto")
+  UI.lootCheck.pnjBtn.scripts.OnClick(); eq(ns.db.priceMode, "vendor"); assert(UI.modeBtns.vendor.tinted)
+end)
+
+test("à l'écran : fil de butin, chronos de combat et de récolte, minicarte, options", function()
+  _G.Minimap = _G.Minimap or (function() local m = _G.CreateFrame("Frame"); m:SetSize(140, 140); return m end)()
+  local clock = 1000
+  local ns = boot()
+  _G.GetTime = function() return clock end
+  local H, UI, S = ns.Hud, ns.UI, ns.Session
+  local function tick(dt) clock = clock + dt; H.clock.scripts.OnUpdate(H.clock) end
+  W.items[30] = { name = "Cuir léger", sell = 50 }
+  W.items[31] = { name = "Lin", sell = 10 }
+  S.Start()
+  fire("CHAT_MSG_LOOT", lootMsg(30, 2)); eq(#H.feed, 1); eq(H.feedFrame.rows[1].shown, true)
+  assert(H.feedFrame.rows[1].text.text:find("2× ", 1, true) and H.feedFrame.rows[1].text.text:find("Cuir léger", 1, true), H.feedFrame.rows[1].text.text)
+  fire("CHAT_MSG_LOOT", lootMsg(31, 1)); fire("CHAT_MSG_LOOT", lootMsg(30, 1))
+  eq(#H.feed, 2, "même objet : une seule ligne"); assert(H.feed[1].text:find("3× ", 1, true), H.feed[1].text)
+  S.AddMoney(250); eq(H.feed[1].key, "money"); S.AddMoney(250); eq(H.feed[1].copper, 500); eq(#H.feed, 3)
+  tick(4); eq(#H.feed, 3); tick(3); eq(#H.feed, 0, "effacé après la durée + le fondu"); eq(H.feedFrame.rows[1].shown, false)
+  ns.Commands.Handle("fil"); eq(ns.db.feed, false); S.AddMoney(100); eq(#H.feed, 0); ns.Commands.Handle("fil")
+  -- chronos : coupés par défaut
+  fire("PLAYER_REGEN_DISABLED"); eq(H.combat.state, nil)
+  ns.Commands.Handle("chrono combat"); ns.Commands.Handle("chrono recolte"); eq(ns.db.combatTimer, true); eq(ns.db.gatherTimer, true)
+  fire("PLAYER_REGEN_DISABLED"); tick(12.3456); eq(H.combat.text.text, "00:12.345"); eq(H.combat.shown, true)
+  fire("PLAYER_REGEN_ENABLED"); tick(1); eq(H.combat.text.text, "00:12.345", "temps figé à la sortie"); tick(5); eq(H.combat.shown, false)
+  fire("UNIT_SPELLCAST_START", "player", "x", 8613); tick(1.5); eq(H.gather.text.text, "00:01.500")
+  fire("UNIT_SPELLCAST_STOP", "player"); tick(10); eq(H.gather.shown, false)
+  fire("UNIT_SPELLCAST_START", "player", "x", 133); eq(H.gather.state, nil, "autre sort : rien")
+  -- placer : cadres visibles, glisser, position gardée
+  ns.Commands.Handle("placer"); eq(H.editing, true); eq(H.combat.edit.shown, true); assert(#H.feed > 0)
+  H.feedFrame.GetCenter = function() return 900, 500 end; _G.UIParent.GetCenter = function() return 800, 400 end
+  H.feedFrame.edit.scripts.OnDragStop(); eq(ns.db.hudPos.feed[2], 100); eq(ns.db.hudPos.feed[3], 100)
+  ns.Commands.Handle("placer"); eq(H.editing, nil); eq(#H.feed, 0); eq(H.combat.shown, false)
+  -- minicarte
+  eq(H.mapButton.shown, true); ns.Commands.Handle("minicarte"); eq(H.mapButton.shown, false); ns.Commands.Handle("minicarte"); eq(H.mapButton.shown, true)
+  H.mapButton.scripts.OnClick(H.mapButton, "RightButton"); eq(UI.options.shown, true)
+  _G.Minimap.shown = false; H.PlaceMinimapButton(); eq(H.mapButton.shown, true, "minicarte cachée par un autre addon : bouton libre")
+  eq(H.mapButton.points[1][2], _G.UIParent); _G.Minimap.shown = true
+  -- options : second volet
+  eq(UI.hudBtns.feed.text, "On"); UI.hudBtns.feed.scripts.OnClick(); eq(ns.db.feed, false); eq(UI.hudBtns.feed.text, "Off")
+  UI.feedTimeBtn.scripts.OnClick(); eq(ns.db.feedTime, 8); UI.placeBtn.scripts.OnClick(); eq(H.editing, true); UI.placeBtn.scripts.OnClick()
+  assert(H.settingsPanel); _G.GetTime = function() return W.t end
+end)
+
 test("HV avec Auctionator : le prix le plus récent gagne, mis à jour au scan, vieux prix en gris", function()
   local ns = boot()
   local SHARD = 11178
@@ -1905,7 +1968,7 @@ test("langue : tout est traduit, anglais hors client français, choix dans les o
     if not a:find("%%H") then eq(spec(b), spec(a), a) end
     eq(b:match("%s*$"), a:match("%s*$"), a); assert(not b:find("[\128-\255]"), b)
   end
-  for _, f in ipairs({ "Core", "Prices", "Pools", "Dungeon", "Alerts", "Junk", "Theme", "UI", "DungeonUI", "Commands" }) do
+  for _, f in ipairs({ "Core", "Prices", "Pools", "Dungeon", "Alerts", "Junk", "Theme", "UI", "DungeonUI", "Hud", "Commands" }) do
     local h = assert(io.open(ADDON_DIR .. f .. ".lua")); local text = h:read("a"); h:close()
     for k in text:gmatch('[^%w_][LK]"(.-[^\\])"') do
       local v = assert(load('return "' .. k .. '"'))(); assert(ns.EN[v], f .. " : " .. k)

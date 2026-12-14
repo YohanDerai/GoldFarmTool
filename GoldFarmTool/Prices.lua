@@ -208,9 +208,43 @@ function Pr.AHUnit(entry)
   return nil, "pas de prix"
 end
 
+-- Règles par qualité : chaque groupe suit la source générale, ou force HV / vendeur.
+-- Ex. : les cuirs au prix HV, les armes blanches au prix PNJ.
+Pr.GROUPS = {
+  { key = "mats", label = "Blancs : matériaux", color = { 1, 1, 1 } },
+  { key = "white", label = "Blancs : équipement", color = { 1, 1, 1 } },
+  { key = "green", label = "Verts", color = { 0.12, 1, 0 } },
+  { key = "blue", label = "Bleus", color = { 0, 0.44, 0.87 } },
+  { key = "epic", label = "Violets", color = { 0.64, 0.21, 0.93 } },
+}
+
+-- Groupe d'un objet (nil : gris ou qualité inconnue, toujours au prix vendeur).
+function Pr.Group(entry)
+  local q = entry.quality
+  if q == 1 then return ns.Session.IsGear(entry.id) and "white" or "mats" end
+  return ({ [2] = "green", [3] = "blue", [4] = "epic", [5] = "epic" })[q]
+end
+
+-- Source retenue pour cet objet : auto | ah | vendor.
+function Pr.Mode(entry)
+  local rules, group = ns.db.priceRules, Pr.Group(entry)
+  return rules and group and rules[group] or ns.db.priceMode or "auto"
+end
+
+function Pr.SetRule(group, mode)
+  ns.db.priceRules = ns.db.priceRules or {}
+  ns.db.priceRules[group] = mode
+  ns.Fire("GPH_UPDATE")
+end
+
+function Pr.SetMode(mode)
+  ns.db.priceMode = mode
+  ns.Fire("GPH_UPDATE")
+end
+
 -- Prix unitaire retenu + source ("HV", "vendeur" ou nil si aucun prix).
 function Pr.UnitValue(entry)
-  local mode = ns.db.priceMode or "auto"
+  local mode = Pr.Mode(entry)
   local vendor = entry.vendor or 0
   -- Objets gris ou liés quand ramassés : invendables à l'HV.
   local noAH = not Pr.AHSellable(entry)

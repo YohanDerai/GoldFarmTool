@@ -25,5 +25,6 @@ Junk.lua
 Theme.lua
 UI.lua
 DungeonUI.lua
+Hud.lua
 Welcome.lua
 Commands.lua

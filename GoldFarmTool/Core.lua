@@ -17,6 +17,13 @@ ns.DEFAULTS = {
   bagAlert = 2,          -- alerte quand il reste ce nombre de places libres (0 = off)
   poolMinutes = 70,      -- minuteur des remous élémentaires (0 = off)
   sound = true,
+  feed = true,           -- fil de butin à l'écran
+  feedTime = 5,          -- secondes d'affichage d'une ligne du fil
+  feedAlpha = 0.6,       -- opacité du fond des lignes du fil
+  combatTimer = false,   -- chrono de combat à l'écran
+  gatherTimer = false,   -- chrono de récolte à l'écran
+  minimap = true,        -- bouton de la minicarte
+  minimapAngle = 200,
   combatLog = "auto",    -- auto = seulement hors Forever (journal de combat bloqué) | on | off
   scale = 1,
   locked = false,

@@ -238,6 +238,7 @@ function S.AddMoney(copper, attr)
   local s = S.Get()
   s.money = s.money + copper
   attribute(attr, function(b) b.money = b.money + copper end)
+  ns.Fire("GPH_LOOT_MONEY", copper)
   ns.Fire("GPH_UPDATE")
   return true
 end
@@ -257,6 +258,7 @@ function S.AddItem(link, qty, attr)
   e.times = e.times + 1
   ns.Prices.Refresh(e)
   attribute(attr, function(b) b.loot[id] = (b.loot[id] or 0) + qty end)
+  ns.Fire("GPH_LOOT_ITEM", e, qty)
   ns.Fire("GPH_UPDATE")
   return true
 end

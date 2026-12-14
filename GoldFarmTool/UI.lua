@@ -159,7 +159,7 @@ function UI.ApplyStyle()
   T.ApplyFonts(a < 0.4) -- peu de fond : contour noir autour des lettres
   if UI.frame then T.Decorate(UI.frame, a) end
   for _, f in ipairs({ UI.lootFrame or false, UI.dungeons or false }) do if f then T.Decorate(f, a) end end
-  for _, f in ipairs({ UI.options or false, UI.welcome or false }) do if f then T.Decorate(f, 0.96, nil, true) end end
+  for _, f in ipairs({ UI.options or false, UI.options2 or false, UI.welcome or false }) do if f then T.Decorate(f, 0.96, nil, true) end end
   for _, c in ipairs(UI.cards or {}) do c.bg:SetColorTexture(T.line[1], T.line[2], T.line[3], math.min(0.07, a * 0.1)) end
 end
 
@@ -318,6 +318,90 @@ function UI.CreateOptions()
   UI.autoScanBtn:SetScript("OnClick", function() ns.db.autoScan = not ns.db.autoScan; UI.MarkChoices() end)
   UI.Tooltip(UI.autoScanBtn, K"Scanne tout l'HV à chaque ouverture (au plus toutes les 15 min). Coupé si Auctionator le fait déjà.")
 
+  -- Second volet, collé au premier : prix, affichages à l'écran, minicarte.
+  local p = _G.CreateFrame("Frame", "GPHOptions2", o)
+  UI.options2 = p
+  p:SetSize(230, 460)
+  p:EnableMouse(true)
+  p.bg = p:CreateTexture(nil, "BACKGROUND")
+  p.bg:SetAllPoints(p)
+  local title2 = T.Text(p, "Tab", T.gold)
+  title2:SetPoint("TOPLEFT", 14, -12)
+  T.Say(title2, K"Prix et affichages")
+
+  -- Source des prix, puis une règle par qualité (Défaut = suit la source)
+  local src = T.Text(p, "Small", T.muted)
+  src:SetPoint("TOPLEFT", 14, -44)
+  T.Say(src, K"Source")
+  UI.modeBtns = {}
+  for i, m in ipairs({ { "auto", "Auto" }, { "ah", K"HV" }, { "vendor", K"PNJ" } }) do
+    local b = T.Button(p, m[2], 40, 20)
+    b:SetPoint("TOPRIGHT", -14 - (3 - i) * 44, -40)
+    b:SetScript("OnClick", function() ns.Prices.SetMode(m[1]); UI.MarkChoices() end)
+    UI.modeBtns[m[1]] = b
+  end
+  UI.Tooltip(UI.modeBtns.auto, K"Auto : le plus élevé entre le prix HV et le prix PNJ")
+  local per = T.Text(p, "Tiny", T.muted)
+  per:SetPoint("TOPLEFT", 14, -68)
+  T.Say(per, K"Par qualité (Défaut : suit la source)")
+  UI.ruleBtns = {}
+  for i, g in ipairs(ns.Prices.GROUPS) do
+    local y = -82 - (i - 1) * 24
+    local label = T.Text(p, "Small", g.color)
+    label:SetPoint("TOPLEFT", 14, y - 4)
+    T.Say(label, g.label)
+    local b = T.Button(p, K"Défaut", 70, 20)
+    b:SetPoint("TOPRIGHT", -14, y)
+    b:SetScript("OnClick", function()
+      local cur = (ns.db.priceRules or {})[g.key]
+      ns.Prices.SetRule(g.key, ({ [""] = "ah", ah = "vendor", vendor = nil })[cur or ""])
+      UI.MarkChoices()
+    end)
+    UI.Tooltip(b, K"Clic : Défaut, puis HV, puis PNJ")
+    UI.ruleBtns[g.key] = b
+  end
+
+  -- Affichages à l'écran : un interrupteur par ligne
+  local hud = T.Text(p, "Small", T.gold)
+  hud:SetPoint("TOPLEFT", 14, -212)
+  T.Say(hud, K"À l'écran")
+  UI.hudBtns = {}
+  local H = ns.Hud
+  local rows = {
+    { "feed", K"Fil de butin", K"Chaque objet ou pièce ramassé s'affiche puis s'efface.", function(on) ns.db.feed = on end },
+    { "combatTimer", K"Chrono de combat", K"Temps passé en combat, au millième.", function(on) ns.db.combatTimer = on end },
+    { "gatherTimer", K"Chrono de récolte", K"Durée de chaque dépeçage, minage ou cueillette.", function(on) ns.db.gatherTimer = on end },
+    { "minimap", K"Bouton de la minicarte", K"Clic : fenêtre, clic droit : options. Glisser pour le déplacer.", function(on) H.SetMinimap(on) end },
+  }
+  for i, r in ipairs(rows) do
+    local y = -230 - (i - 1) * 24
+    local label = T.Text(p, "Small", T.muted)
+    label:SetPoint("TOPLEFT", 14, y - 4)
+    T.Say(label, r[2])
+    local b = T.Button(p, "On", 50, 20)
+    b:SetPoint("TOPRIGHT", -14, y)
+    b:SetScript("OnClick", function() r[4](not (ns.db[r[1]] ~= false and ns.db[r[1]])); UI.MarkChoices() end)
+    UI.Tooltip(b, r[3])
+    UI.hudBtns[r[1]] = b
+  end
+  local life = T.Text(p, "Small", T.muted)
+  life:SetPoint("TOPLEFT", 14, -330)
+  T.Say(life, K"Durée du fil")
+  UI.feedTimeBtn = T.Button(p, "5 s", 50, 20)
+  UI.feedTimeBtn:SetPoint("TOPRIGHT", -14, -326)
+  UI.feedTimeBtn:SetScript("OnClick", function()
+    ns.db.feedTime = ({ [3] = 5, [5] = 8, [8] = 12 })[ns.db.feedTime or 5] or 3
+    UI.MarkChoices()
+  end)
+  UI.Tooltip(UI.feedTimeBtn, K"Clic : 3, 5, 8 ou 12 secondes")
+  UI.placeBtn = T.Button(p, K"Placer les affichages", 202, 22)
+  UI.placeBtn:SetPoint("TOPLEFT", 14, -360)
+  UI.placeBtn:SetScript("OnClick", function() H.SetEditing(not H.editing); UI.MarkChoices() end)
+  UI.Tooltip(UI.placeBtn, K"Montre le fil et les chronos : glisse-les où tu veux, puis re-clique.")
+  local reset = T.Button(p, K"Position par défaut", 202, 20)
+  reset:SetPoint("TOPLEFT", 14, -388)
+  reset:SetScript("OnClick", function() H.ResetPositions() end)
+
   UI.tutoBtn = T.Button(o, K"Revoir le tutoriel", 202, 22)
   UI.tutoBtn:SetPoint("TOPLEFT", 14, -424)
   UI.tutoBtn:SetScript("OnClick", function() o:Hide(); UI.StartTour() end)
@@ -342,6 +426,21 @@ function UI.MarkChoices()
     if UI.goalBox then T.PaintBox(UI.goalBox.box, T.line, 0.3) end
   end
   if UI.autoScanBtn then UI.autoScanBtn:SetTint(ns.db.autoScan and T.gold or nil) end
+  local mode = ns.db.priceMode or "auto"
+  for k, b in pairs(UI.modeBtns or {}) do b:SetTint(k == mode and T.gold or nil) end
+  for k, b in pairs(UI.ruleBtns or {}) do
+    local r = (ns.db.priceRules or {})[k]
+    T.Say(b, r == "ah" and K"HV" or r == "vendor" and K"PNJ" or K"Défaut")
+    b:SetTint(r and T.gold or nil)
+  end
+  if UI.MarkPriceHeader then UI.MarkPriceHeader() end
+  for k, b in pairs(UI.hudBtns or {}) do
+    local on = ns.db[k] and true or false
+    T.Say(b, on and "On" or "Off")
+    b:SetTint(on and T.gold or nil)
+  end
+  if UI.feedTimeBtn then UI.feedTimeBtn:SetText((ns.db.feedTime or 5) .. " s") end
+  if UI.placeBtn then UI.placeBtn:SetTint(ns.Hud.editing and T.gold or nil) end
   if UI.scanBtn then UI.scanBtn:SetTint(ns.Prices.atAH and not ns.Prices.scan and T.gold or nil) end
   if UI.MarkWelcome then UI.MarkWelcome() end
 end
@@ -387,8 +486,10 @@ function UI.PlaceBeside(f, width)
   f:ClearAllPoints()
   if type(right) == "number" and type(screen) == "number" and right * (ns.db.scale or 1) + width > screen then
     f:SetPoint("TOPRIGHT", UI.frame, "TOPLEFT", -gap, 0)
+    return "left"
   else
     f:SetPoint("TOPLEFT", UI.frame, "TOPRIGHT", gap, 0)
+    return "right"
   end
 end
 
@@ -396,7 +497,10 @@ function UI.ToggleOptions()
   local o = UI.CreateOptions()
   if o:IsShown() then o:Hide(); return end
   UI.HideDungeons()
-  UI.PlaceBeside(o, 236)
+  local side = UI.PlaceBeside(o, 236 + 234)
+  local p = UI.options2
+  p:ClearAllPoints()
+  if side == "left" then p:SetPoint("TOPRIGHT", o, "TOPLEFT", -4, 0) else p:SetPoint("TOPLEFT", o, "TOPRIGHT", 4, 0) end
   o:Show()
 end
 
@@ -568,12 +672,30 @@ function UI.Create()
   lc.label = T.Text(lc, "Tab")
   lc.label:SetPoint("LEFT", 18, 0)
   T.Say(lc.label, K"Objets ramassés")
-  lc.pnj = T.Text(lc, "Tiny", T.muted)
-  lc.pnj:SetPoint("RIGHT", -14, 0)
-  T.Say(lc.pnj, K"PNJ")
-  lc.hv = T.Text(lc, "Tiny", T.muted)
-  lc.hv:SetPoint("RIGHT", -86, 0)
-  T.Say(lc.hv, K"HV")
+  -- En-têtes HV / PNJ cliquables : choisit la source des prix (re-clic : Auto).
+  local function head(mode, label, x)
+    local b = _G.CreateFrame("Button", nil, lc)
+    b:SetSize(34, 18)
+    b:SetPoint("RIGHT", x + 10, 0)
+    b.text = T.Text(b, "Tiny", T.muted)
+    b.text:SetPoint("RIGHT", -10, 0)
+    T.Say(b.text, label)
+    b:SetScript("OnClick", function()
+      ns.Prices.SetMode((ns.db.priceMode or "auto") == mode and "auto" or mode)
+      UI.MarkChoices()
+      ns.Print(L"prix : " .. ns.Prices.ModeText() .. ".")
+    end)
+    UI.Tooltip(b, function() return L"Prix : " .. ns.Prices.ModeText() .. "\n" .. L"Clic : n'utiliser que cette colonne (re-clic : Auto)" end)
+    return b
+  end
+  lc.pnjBtn, lc.hvBtn = head("vendor", K"PNJ", -14), head("ah", K"HV", -86)
+  lc.pnj, lc.hv = lc.pnjBtn.text, lc.hvBtn.text
+  function UI.MarkPriceHeader()
+    local mode = ns.db.priceMode or "auto"
+    T.Color(lc.hv, mode == "ah" and T.gold or T.muted)
+    T.Color(lc.pnj, mode == "vendor" and T.gold or T.muted)
+  end
+  UI.MarkPriceHeader()
   lc:SetScript("OnClick", function() UI.SetShowLoot(ns.db.showLoot == false) end)
   UI.lootScroll = T.List(f, "GPHLootScroll", 72)
 
@@ -733,7 +855,7 @@ function UI.Layout()
     lc:SetPoint("TOPLEFT", PAD, -(y + 2))
     lc:SetWidth(inner)
     lc.sign:SetText(showLoot and "–" or "+")
-    showAll({ lc.hv, lc.pnj }, showLoot)
+    showAll({ lc.hvBtn, lc.pnjBtn }, showLoot)
     lc:Show()
     y = y + 26
     if lootH > 0 then

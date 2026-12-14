@@ -25,6 +25,9 @@ local HELP = {
   "/gft butin  - affiche / cache la liste des objets ramassés",
   "/gft auto  - démarrage auto du chrono au 1er kill (on/off)",
   "/gft son  - son des alertes (on/off)",
+  "/gft fil  - fil de butin à l'écran (on/off)   /gft placer  - déplacer le fil et les chronos",
+  "/gft chrono combat | recolte  - chrono de combat / de récolte à l'écran (on/off)",
+  "/gft minicarte  - bouton de la minicarte (on/off)",
   "/gft lock  - verrouille la fenêtre   /gft echelle <0.5-2>",
   "/gft etat  - état du chrono et du donjon (à copier si quelque chose ne marche pas)",
   "/gft debug  - comment les kills sont détectés",
@@ -104,7 +107,7 @@ function C.Handle(input)
     C.PrintHistory()
   elseif cmd == "prix" or cmd == "price" then
     local map = { auto = "auto", hv = "ah", ah = "ah", vendeur = "vendor", vendor = "vendor" }
-    if map[arg] then db.priceMode = map[arg] end
+    if map[arg] then ns.Prices.SetMode(map[arg]); if ns.UI.MarkChoices then ns.UI.MarkChoices() end end
     ns.Print(L"prix : " .. ns.Prices.ModeText() .. ".")
   elseif cmd == "objectif" or cmd == "goal" then
     local n = tonumber(arg)
@@ -163,6 +166,22 @@ function C.Handle(input)
   elseif cmd == "son" or cmd == "sound" then
     db.sound = not db.sound
     ns.Print(L"son des alertes : " .. onOff(db.sound))
+  elseif cmd == "fil" or cmd == "feed" then
+    db.feed = not db.feed
+    ns.Print(L"fil de butin : " .. onOff(db.feed))
+  elseif cmd == "placer" or cmd == "move" then
+    ns.Hud.SetEditing(not ns.Hud.editing)
+  elseif cmd == "chrono" or cmd == "timer" then
+    local key = (arg == "combat") and "combatTimer" or (arg == "recolte" or arg == "récolte" or arg == "gather") and "gatherTimer"
+    if key then
+      db[key] = not db[key]
+      ns.Print((key == "combatTimer" and L"chrono de combat : " or L"chrono de récolte : ") .. onOff(db[key]))
+    else
+      ns.Print(L"/gft chrono combat | recolte")
+    end
+  elseif cmd == "minicarte" or cmd == "minimap" then
+    ns.Hud.SetMinimap(db.minimap == false)
+    ns.Print(L"bouton de la minicarte : " .. onOff(db.minimap))
   elseif cmd == "lock" then
     db.locked = not db.locked
     ns.Print(L"fenêtre verrouillée : " .. onOff(db.locked))

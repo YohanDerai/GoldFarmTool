@@ -127,6 +127,6 @@ Made for **WoW Forever**. Available in **English** and **French**.
 
 - Boss and loot data come from **AtlasLoot Continued** (Okrah, Lag, Daviesh and contributors), under the GPL v2 license.
 - Fonts: **Inter**, under the SIL Open Font License.
-- Gold Farm Tool is released under the GPL v2 license. Source code: [github.com/YohanDerai/GoldFarmTool](https://github.com/YohanDerai/GoldFarmTool)
+- Gold Farm Tool is released under the GPL v2 license. The source code is included in the download.
 
 Found a bug or have an idea? Leave a comment, I read them all.
