@@ -220,10 +220,10 @@ end
 
 --------------------------------------------------------------------------------
 -- Resets restants
--- Règle de Blizzard (20/11/2026) : réinitialiser et entrer 5 fois par heure au maximum, pour chaque donjon.
--- Blizzard ne dit pas d'où part l'heure. Hypothèse, comme sur Classic : chaque entrée dans une instance neuve
--- rend sa place 60 min plus tard. Si le jeu refuse l'entrée plus tôt que prévu, on compte depuis la sortie
--- quand cela explique le refus.
+-- Règle constatée en jeu (14/12/2026) : 5 resets par heure, tous donjons confondus. Chaque reset prend une
+-- place, rendue 1 h après le reset. Entrer dans un donjon neuf ne coûte rien, et un donjon que le jeu
+-- réinitialise seul (30 min dehors) non plus. Ex. : 4 resets de LBRS, BRD accepté, reset de BRD, BRD refusé.
+-- (Le correctif de Blizzard du 20/11 parle de « chaque donjon », mais le jeu applique une limite commune.)
 --------------------------------------------------------------------------------
 D.MAX_RESETS = 5
 local HOUR = 3600
@@ -239,13 +239,20 @@ local function lastEntry(map)
   for i = #list, 1, -1 do if not map or list[i].map == map then return list[i] end end
 end
 
+-- Heure du reset (les instances réinitialisées avant la 1.4.1 n'ont que leur heure de sortie).
+local function resetTime(e)
+  return e.resetAt or (e.reset and e.manual ~= false and e.left) or nil
+end
+
 local function addEntry(map, name, t)
   local list, now = entries(), ns.now()
   local old = lastEntry(map)
-  if old then old.left, old.reset = old.left or t, true end
+  -- Même donjon, instance neuve sans reset vu : le jeu l'a réinitialisée seul (30 min dehors), ça ne compte pas.
+  if old and not old.reset then old.left, old.reset, old.manual = old.left or t, true, false end
   for i = #list, 1, -1 do
     local e = list[i]
-    if e.left and now - e.left > HOUR then table.remove(list, i) end
+    -- Une instance quittée (ou jamais quittée : déconnexion dedans) depuis plus de 2 h ne sert plus à rien.
+    if now - math.max(e.t, e.left or 0, e.resetAt or 0) > 2 * HOUR then table.remove(list, i) end
   end
   list[#list + 1] = { map = map, name = name, t = t }
 end
@@ -258,7 +265,6 @@ local function trackEnter(map, name)
     for i, x in ipairs(entries()) do if x == e then table.remove(entries(), i); break end end
     table.insert(entries(), e) -- le dernier visité est celui qu'on affiche
   else
-    if #select(2, D.Resets(map)) >= D.MAX_RESETS then ns.db.resetFrom = nil end -- entrée acceptée : on comptait trop large
     addEntry(map, name, ns.now())
   end
   ns.char.refused = nil
@@ -269,51 +275,34 @@ local function trackLeave()
   if e then e.left = e.left or ns.now() end
 end
 
--- Donjon affiché (le dernier visité), et secondes avant le retour de chaque place prise, la plus proche d'abord.
-function D.Resets(map, from)
-  local last, now, waits = lastEntry(map), ns.now(), {}
+-- Dernier donjon visité, et secondes avant le retour de chaque place prise (tous donjons), la plus proche d'abord.
+-- refused : le jeu vient de refuser une entrée alors qu'on croyait avoir une place.
+function D.Resets()
+  local last, now, waits = lastEntry(), ns.now(), {}
   if not last then return nil, waits, false end
   for _, e in ipairs(entries()) do
-    if e.map == last.map then
-      local start = (from or ns.db.resetFrom) == "left" and (e.left or now) or e.t
-      if start + HOUR > now then waits[#waits + 1] = start + HOUR - now end
-    end
+    local t = resetTime(e)
+    if t and t + HOUR > now then waits[#waits + 1] = t + HOUR - now end
   end
   table.sort(waits)
   while #waits > D.MAX_RESETS do table.remove(waits, 1) end
   local r = ns.char.refused
-  return last, waits, r ~= nil and r.map == last.map and now - r.t < 600
+  return last, waits, r ~= nil and now - r.t < 600
 end
 
-function D.ResetsLeft(map)
-  local _, waits, refused = D.Resets(map)
+function D.ResetsLeft()
+  local _, waits, refused = D.Resets()
   return refused and 0 or D.MAX_RESETS - #waits
 end
 
--- Dernière instance de chaque donjon gardé en mémoire, du plus récent au plus ancien.
-local function dungeons()
-  local list, seen, out = entries(), {}, {}
-  for i = #list, 1, -1 do
-    local e = list[i]
-    if not seen[e.map] then seen[e.map] = true; out[#out + 1] = e end
+-- Resets de l'heure, du plus ancien au plus récent : { name, wait } (pour l'infobulle).
+function D.ResetList()
+  local out, now = {}, ns.now()
+  for _, e in ipairs(entries()) do
+    local t = resetTime(e)
+    if t and t + HOUR > now then out[#out + 1] = { name = e.name, wait = t + HOUR - now } end
   end
-  return out
-end
-
--- Les autres donjons faits dans l'heure (places encore prises), le plus bloqué d'abord :
--- { map, name, left, waits }. Le donjon de la barre (le dernier visité) n'y est pas.
-function D.OtherResets()
-  local out = {}
-  for i, e in ipairs(dungeons()) do
-    if i > 1 then
-      local _, waits = D.Resets(e.map)
-      if #waits > 0 then out[#out + 1] = { map = e.map, name = e.name, left = D.ResetsLeft(e.map), waits = waits } end
-    end
-  end
-  table.sort(out, function(a, b)
-    if a.left ~= b.left then return a.left < b.left end
-    return a.waits[1] < b.waits[1]
-  end)
+  table.sort(out, function(a, b) return a.wait < b.wait end)
   return out
 end
 
@@ -362,43 +351,30 @@ end
 local function minutes(sec) return math.max(1, math.ceil(sec / 60)) .. " min" end
 
 local function announce(e)
-  local _, waits = D.Resets(e.map)
+  local _, waits = D.Resets()
   local n = D.MAX_RESETS - #waits
   ns.Print((L"%s réinitialisé : %s%s"):format(e.name, n == 0 and L"plus aucun reset, prochain dans " .. minutes(waits[1])
     or (n > 1 and L"%d resets restants sur %d" or L"%d reset restant sur %d"):format(n, D.MAX_RESETS),
     #waits > 0 and L", tous de retour dans " .. minutes(waits[#waits]) .. "." or "."))
 end
 
--- « Vous êtes entré dans trop d'instances récemment. »
+-- « Vous êtes entré dans trop d'instances récemment. » alors qu'on croyait avoir une place :
+-- 0 affiché pendant 10 min (ou jusqu'à la prochaine entrée acceptée).
 function D.OnRefused(msg)
   local text = _G.TRANSFER_ABORT_TOO_MANY_INSTANCES
   if ns.IsSecret(msg) or type(text) ~= "string" or msg ~= text then return end
-  local last, waits = D.Resets()
-  if not last then return end
-  -- Le jeu ne dit pas pour quel donjon. Un autre donjon déjà à 0 (ex. LBRS plein, on sort de BRD) :
-  -- c'est lui qu'on a voulu retenter, le compteur du dernier donjon ne change pas.
-  for _, o in ipairs(D.OtherResets()) do
-    if o.left == 0 then ns.Fire("GPH_UPDATE"); return end
-  end
-  if #waits < D.MAX_RESETS then
-    local _, other = D.Resets(last.map, "left")
-    if #other >= D.MAX_RESETS then ns.db.resetFrom = "left" else ns.char.refused = { map = last.map, t = ns.now() } end
-  end
+  if not lastEntry() then return end
+  if D.ResetsLeft() > 0 then ns.char.refused = { t = ns.now() } end
   ns.Fire("GPH_UPDATE")
 end
 
--- Prévient quand une place se libère après avoir été bloqué, pour chaque donjon (même celui qu'on a quitté).
+-- Prévient quand une place se libère après avoir été bloqué.
 function D.CheckResets()
-  D.blocked = D.blocked or {}
-  local still = {}
-  for _, e in ipairs(dungeons()) do
-    if D.ResetsLeft(e.map) == 0 then D.blocked[e.map] = e.name; still[e.map] = true end
-  end
-  for map, name in pairs(D.blocked) do
-    if not still[map] then
-      D.blocked[map] = nil
-      ns.Print((L"%s : un reset est de nouveau disponible."):format(name))
-    end
+  if not lastEntry() then return end
+  if D.ResetsLeft() == 0 then D.blocked = true
+  elseif D.blocked then
+    D.blocked = nil
+    ns.Print(L"un reset de donjon est de nouveau disponible.")
   end
 end
 
@@ -550,7 +526,7 @@ function D.OnSystemMessage(msg)
   for i = #list, 1, -1 do
     local e = list[i]
     if is(e.name) then
-      if not e.reset then e.reset = true; announce(e) end
+      if not e.reset then e.reset, e.resetAt = true, ns.now(); announce(e) end
       break
     end
   end

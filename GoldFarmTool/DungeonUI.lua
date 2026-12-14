@@ -12,7 +12,6 @@ T.OnTheme(function() MUTED, GREEN, SEP = T.MUTED, T.GREEN, T.SEP end)
 local TABS = { { key = "bosses", label = "Boss" }, { key = "loot", label = "Butin" }, { key = "history", label = "Historique" } }
 UI.PORTRAIT_MIN, UI.PORTRAIT_MAX = 16, 50
 local RESET_H = 16 -- barre des resets, en bas
-local OTHER_H = 14 -- au-dessus : les autres donjons faits dans l'heure, seulement s'il y en a
 local RING = { boss = { 0.85, 0.68, 0.30 }, rare = { 0.36, 0.68, 1 }, dead = { 0.3, 0.3, 0.33 },
                spotted = { 1, 0.5, 0 }, found = { 0.25, 1, 0.25 } }
 
@@ -426,19 +425,6 @@ function UI.CreateDungeon(f)
     bar.slots[i] = c
   end
   bar:Hide()
-  -- Une ligne discrète pour les autres donjons faits dans l'heure (ex. LBRS quand on est passé à BRD).
-  local other = _G.CreateFrame("Frame", nil, f)
-  UI.otherResets = other
-  other:SetHeight(OTHER_H)
-  other:EnableMouse(true)
-  other:SetScript("OnEnter", UI.ResetTooltip)
-  other:SetScript("OnLeave", hideTooltip)
-  other.text = T.Text(other, "Tiny", T.muted)
-  other.text:SetPoint("LEFT", 2, 0)
-  other.text:SetPoint("RIGHT", -2, 0)
-  other.text:SetJustifyH("LEFT")
-  if other.text.SetWordWrap then other.text:SetWordWrap(false) end
-  other:Hide()
   UI.targetRoot = _G.CreateFrame("Frame", "GPHTargets", _G.UIParent, "SecureFrameTemplate")
   UI.targetRoot:SetFrameStrata("MEDIUM")
   UI.targetRoot:SetSize(1, 1)
@@ -543,13 +529,6 @@ end
 -- Suite de UI.Layout pour l'onglet Donjon : totaux, trois onglets, puis le contenu sur toute la hauteur restante.
 function UI.LayoutDungeon(w, h, y)
   local bodyH = h - y - 26 - RESET_H - 8
-  if UI.othersShown and bodyH - OTHER_H >= 40 then
-    bodyH = bodyH - OTHER_H
-    UI.otherResets:ClearAllPoints()
-    UI.otherResets:SetPoint("TOPLEFT", 12, -(h - RESET_H - 6 - OTHER_H - 1))
-    UI.otherResets:SetWidth(w - 24)
-    UI.otherResets:Show()
-  end
   if h - y >= RESET_H + 6 then
     local bar, slotW = UI.resetBar, math.floor((w - 24 - 72) / ns.Dungeon.MAX_RESETS)
     bar:ClearAllPoints()
@@ -642,20 +621,6 @@ function UI.DrawResets()
     c.fill:SetWidth(math.max(0.1, (bar.slotW or 40) * part))
     c.text:SetText(wait and clock(wait) or "")
   end
-  -- Autres donjons : le plus bloqué, et combien d'autres (le détail au survol).
-  local others = ns.Dungeon.OtherResets()
-  if (#others > 0) ~= (UI.othersShown or false) then
-    UI.othersShown = #others > 0
-    UI.Layout()
-  end
-  local o = others[1]
-  if o then
-    local text = ("%s  %s%d / %d|r"):format(o.name, o.left == 0 and T.RED or GREEN, o.left, max)
-    if o.left == 0 then text = text .. "  ·  " .. (L"+1 dans %s"):format(clock(o.waits[1])) end
-    if #others == 2 then text = text .. "  ·  " .. L"+1 autre donjon"
-    elseif #others > 2 then text = text .. "  ·  " .. (L"+%d autres donjons"):format(#others - 1) end
-    UI.otherResets.text:SetText(text)
-  end
 end
 
 function UI.ResetTooltip(self)
@@ -664,27 +629,24 @@ function UI.ResetTooltip(self)
   local last, waits, refused = ns.Dungeon.Resets()
   local max = ns.Dungeon.MAX_RESETS
   G:SetOwner(self, "ANCHOR_TOP")
-  G:SetText(last and last.name or L"Resets de donjon")
+  G:SetText(L"Resets de donjon")
   G:AddDoubleLine(L"Resets restants", ns.Dungeon.ResetsLeft() .. " / " .. max, 1, 1, 1, 1, 1, 1)
   if #waits > 0 then
     G:AddDoubleLine(L"Prochain de retour", clock(waits[1]), 1, 1, 1, 1, 1, 1)
     G:AddDoubleLine(L"Tous de retour", clock(waits[#waits]), 1, 1, 1, 1, 1, 1)
   end
   if refused then G:AddLine(L"Le jeu vient de refuser l'entrée : réessaie dans quelques minutes.", 1, 0.42, 0.42, true) end
-  local others = ns.Dungeon.OtherResets()
-  if #others > 0 then
+  -- Quel donjon a pris chaque place : utile quand on change de donjon (ex. LBRS puis BRD).
+  local list = ns.Dungeon.ResetList()
+  if #list > 0 then
     G:AddLine(" ")
-    G:AddLine(L"Autres donjons", T.gold[1], T.gold[2], T.gold[3])
-    for _, o in ipairs(others) do
-      local right = (o.left == 0 and T.RED or GREEN) .. o.left .. " / " .. max .. "|r"
-      right = right .. MUTED .. "  " .. (o.left == 0 and (L"+1 dans %s"):format(clock(o.waits[1]))
-        or (L"tous dans %s"):format(clock(o.waits[#o.waits]))) .. "|r"
-      G:AddDoubleLine(o.name, right, 1, 1, 1, 1, 1, 1)
+    for _, r in ipairs(list) do
+      G:AddDoubleLine(r.name, MUTED .. (L"libre dans %s"):format(clock(r.wait)) .. "|r", 1, 1, 1, 1, 1, 1)
     end
     G:AddLine(" ")
   end
-  if self == UI.resetBar then G:AddLine(L"Clic : réinitialiser le donjon dans le jeu. Le chrono continue.", 0.45, 1, 0.55, true) end
-  G:AddLine(L"5 par heure, pour chaque donjon. Chaque entrée dans un donjon neuf prend une place, rendue 1 h plus tard.", 0.76, 0.79, 0.85, true)
+  G:AddLine(L"Clic : réinitialiser le donjon dans le jeu. Le chrono continue.", 0.45, 1, 0.55, true)
+  G:AddLine(L"5 resets par heure, tous donjons confondus. Chaque reset prend une place, rendue 1 h plus tard. Entrer dans un donjon neuf ne coûte rien.", 0.76, 0.79, 0.85, true)
   G:Show()
 end
 

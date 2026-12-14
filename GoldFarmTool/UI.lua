@@ -809,7 +809,7 @@ function UI.Layout()
   if not f or not UI.edges then return end
   local w, h = frameSize(f)
   local inner = w - 2 * PAD
-  local all = { UI.stats, UI.mini, UI.lootCheck, UI.lootScroll, UI.bottomScroll, UI.histScroll, UI.bossPane, UI.resetBar, UI.otherResets }
+  local all = { UI.stats, UI.mini, UI.lootCheck, UI.lootScroll, UI.bottomScroll, UI.histScroll, UI.bossPane, UI.resetBar }
   for _, b in ipairs(UI.dungeonTabs) do all[#all + 1] = b end
   for _, b in ipairs(UI.tabs) do all[#all + 1] = b end
   showAll(all, false)

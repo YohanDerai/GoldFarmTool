@@ -1336,7 +1336,7 @@ test("donjon : chrono au premier combat même après un Annuler, une pause ou un
   -- /gft etat : tout sur quelques lignes
   W.chat = {}; UI.cancelBtn.scripts.OnClick(); go(nil); ns.Commands.Handle("etat")
   local out = table.concat(W.chat, "\n")
-  assert(out:find("version 1.4.0", 1, true) and out:find("dehors", 1, true) and out:find("chrono Donjon : arrêté (bloqué par Annuler)", 1, true)
+  assert(out:find("version 1.4.1", 1, true) and out:find("dehors", 1, true) and out:find("chrono Donjon : arrêté (bloqué par Annuler)", 1, true)
     and out:find("démarrage auto", 1, true), out)
 end)
 
@@ -1590,72 +1590,60 @@ test("donjon : beaucoup de boss = taille des portraits fixe, molette, jamais hor
   for _, c in ipairs({ "farming", "donjon", "debug" }) do ns.Commands.Handle(c) end
 end)
 
-test("donjon : resets restants, minuteurs, même instance pas recomptée, refus du jeu", function()
+test("donjon : 5 resets par heure tous donjons confondus ; entrer ne coûte rien ; refus du jeu", function()
   local ns = dungeonSetup()
   local D, UI = ns.Dungeon, ns.UI
   _G.TRANSFER_ABORT_TOO_MANY_INSTANCES = "Vous êtes entré dans trop d'instances récemment."
   local RESET = "Zul'Farrak a été réinitialisé."
   UI.SetView("dungeon"); eq(D.ResetsLeft(), 5); UI.resetBar.scripts.OnEnter(UI.resetBar)
-  go(ZF); eq(D.ResetsLeft(), 4); wait(300)
-  go(nil); wait(60); go(ZF); eq(D.ResetsLeft(), 4, "retour dans la même instance"); wait(240)
-  ns = boot({ charDB = ns.char, db = ns.db, t = W.t }); D, UI = ns.Dungeon, ns.UI; go(ZF); eq(D.ResetsLeft(), 4, "/reload")
-  go(nil); fire("CHAT_MSG_SYSTEM", RESET); assert(chatHas("4 resets restants sur 5, tous de retour dans 50 min")); eq(D.ResetsLeft(), 4)
-  go({ name = "Pic Rochenoire", map = 229 }); eq(D.ResetsLeft(), 4, "chaque donjon a son compteur"); go(nil)
-  for i = 1, 4 do go(ZF); eq(D.ResetsLeft(), 4 - i); wait(600); go(nil); fire("CHAT_MSG_SYSTEM", RESET) end
-  assert(chatHas("plus aucun reset, prochain dans 10 min")) -- 1re entrée il y a 50 min
+  go(ZF); eq(D.ResetsLeft(), 5, "entrer dans un donjon neuf ne coûte rien"); wait(300)
+  go(nil); wait(60); go(ZF); eq(D.ResetsLeft(), 5, "retour dans la même instance"); wait(240)
+  ns = boot({ charDB = ns.char, db = ns.db, t = W.t }); D, UI = ns.Dungeon, ns.UI; go(ZF); eq(D.ResetsLeft(), 5, "/reload")
+  go(nil); fire("CHAT_MSG_SYSTEM", RESET); assert(chatHas("4 resets restants sur 5, tous de retour dans 60 min")); eq(D.ResetsLeft(), 4)
+  -- un autre donjon puise dans les mêmes 5 resets
+  go({ name = "Pic Rochenoire", map = 229 }); eq(D.ResetsLeft(), 4); wait(600); go(nil)
+  fire("CHAT_MSG_SYSTEM", "Pic Rochenoire a été réinitialisé."); eq(D.ResetsLeft(), 3, "tous donjons confondus")
+  for i = 1, 3 do go(ZF); wait(600); go(nil); fire("CHAT_MSG_SYSTEM", RESET); eq(D.ResetsLeft(), 3 - i) end
+  assert(chatHas("plus aucun reset, prochain dans 20 min")) -- 1er reset il y a 40 min
   UI.SetView("dungeon"); UI.onTick()
-  eq(UI.resetBar.shown, true); eq(plain(UI.resetBar.label.text), "Resets 0 / 5"); eq(UI.resetBar.slots[1].text.text, "10:00"); eq(UI.resetBar.slots[5].text.text, "50:00")
-  UI.resetBar.scripts.OnEnter(UI.resetBar)
-  wait(601); UI.onTick(); eq(D.ResetsLeft(), 1); assert(chatHas("de nouveau disponible")); eq(UI.resetBar.slots[1].text.text, "")
-  -- le jeu refuse alors qu'on croyait avoir une place : compter depuis la sortie l'explique
-  fire("UI_ERROR_MESSAGE", 1, TRANSFER_ABORT_TOO_MANY_INSTANCES); eq(ns.db.resetFrom, "left"); eq(D.ResetsLeft(), 0); go(ZF); eq(ns.db.resetFrom, nil, "entrée acceptée"); go(nil); ns.db.resetFrom = "left"
-  wait(3600); eq(D.ResetsLeft(), 5)
-  fire("CHAT_MSG_SYSTEM", TRANSFER_ABORT_TOO_MANY_INSTANCES); eq(D.ResetsLeft(), 0, "refus inexpliqué"); UI.onTick(); UI.resetBar.scripts.OnEnter(UI.resetBar)
-  go(ZF); eq(D.ResetsLeft(), 4, "entrée acceptée")
-  fire("UI_ERROR_MESSAGE", 1, SECRET); go(nil)
-  go({ name = "Coeur du Magma", map = 409, kind = "raid" }); eq(D.Resets().map, 209, "raid : pas compté"); go(nil)
-end)
-
-test("donjon : les resets des autres donjons restent visibles (5 LBRS puis BRD)", function()
-  local ns = dungeonSetup()
-  local D, UI = ns.Dungeon, ns.UI
-  local LBRS, BRD = { name = "Pic Rochenoire", map = 229 }, { name = "Profondeurs de Rochenoire", map = 230 }
-  UI.SetView("dungeon"); UI.frame:SetSize(300, 639)
-  for _ = 1, 5 do go(LBRS); wait(540); go(nil); fire("CHAT_MSG_SYSTEM", "Pic Rochenoire a été réinitialisé."); wait(60) end
-  eq(D.ResetsLeft(), 0); UI.onTick(); eq(UI.otherResets.shown, false, "un seul donjon : pas de ligne en plus")
-  go(BRD); UI.onTick()
-  eq(plain(UI.resetBar.label.text), "Resets 4 / 5", "la barre suit BRD")
-  local others = D.OtherResets()
-  eq(#others, 1); eq(others[1].name, "Pic Rochenoire"); eq(others[1].left, 0)
-  eq(UI.otherResets.shown, true)
-  eq(plain(UI.otherResets.text.text), "Pic Rochenoire  0 / 5  ·  +1 dans 10:00")
-  -- au survol : le détail de chaque donjon
+  eq(UI.resetBar.shown, true); eq(plain(UI.resetBar.label.text), "Resets 0 / 5"); eq(UI.resetBar.slots[1].text.text, "20:00"); eq(UI.resetBar.slots[5].text.text, "60:00")
+  -- au survol : quel donjon a pris chaque place
   local lines = {}
   local G = _G.GameTooltip
   G.AddLine = function(_, t) lines[#lines + 1] = plain(t) end
   G.AddDoubleLine = function(_, l, r) lines[#lines + 1] = plain(l) .. " = " .. plain(r) end
-  UI.otherResets.scripts.OnEnter(UI.otherResets)
+  UI.resetBar.scripts.OnEnter(UI.resetBar)
   local all = table.concat(lines, "\n")
-  assert(all:find("Autres donjons", 1, true), all); assert(all:find("Pic Rochenoire = 0 / 5  +1 dans 10:00", 1, true), all)
-  assert(not all:find("Clic : réinitialiser", 1, true), "le clic ne fait rien sur cette ligne")
+  assert(all:find("Zul'Farrak = libre dans 20:00", 1, true), all); assert(all:find("Pic Rochenoire = libre dans 30:00", 1, true), all)
+  assert(all:find("tous donjons confondus", 1, true), all)
   G.AddLine, G.AddDoubleLine = nil, nil
-  -- refus du jeu à la sortie de BRD alors que LBRS est plein : c'est LBRS qu'on retentait, BRD garde ses resets
-  _G.TRANSFER_ABORT_TOO_MANY_INSTANCES = "Vous êtes entré dans trop d'instances récemment."
-  go(nil); fire("CHAT_MSG_SYSTEM", "Profondeurs de Rochenoire a été réinitialisé.")
-  fire("UI_ERROR_MESSAGE", 1, TRANSFER_ABORT_TOO_MANY_INSTANCES); UI.onTick()
-  eq(D.ResetsLeft(), 4, "BRD pas touché"); eq(ns.db.resetFrom, nil); eq(ns.char.refused, nil)
-  eq(plain(UI.resetBar.label.text), "Resets 4 / 5")
-  go(BRD); eq(D.ResetsLeft(), 3, "nouvelle instance de BRD"); UI.onTick()
-  -- une place revient à LBRS pendant qu'on est à BRD : on est prévenu
-  wait(601); UI.onTick()
-  assert(chatHas("Pic Rochenoire : un reset est de nouveau disponible."))
-  eq(plain(UI.otherResets.text.text), "Pic Rochenoire  1 / 5")
-  -- un 3e donjon
-  go(nil); fire("CHAT_MSG_SYSTEM", "Profondeurs de Rochenoire a été réinitialisé."); go(ZF); UI.onTick()
-  eq(#D.OtherResets(), 2); eq(D.OtherResets()[1].name, "Pic Rochenoire", "le plus bloqué d'abord")
-  assert(plain(UI.otherResets.text.text):find("+1 autre donjon", 1, true), UI.otherResets.text.text)
-  -- une heure plus tard : plus rien en attente, la ligne disparaît
-  wait(3600); UI.onTick(); eq(UI.otherResets.shown, false)
+  wait(1201); UI.onTick(); eq(D.ResetsLeft(), 1); assert(chatHas("un reset de donjon est de nouveau disponible.")); eq(UI.resetBar.slots[1].text.text, "")
+  -- le jeu refuse alors qu'on croyait avoir une place : 0 pendant 10 min, ou jusqu'à la prochaine entrée acceptée
+  fire("UI_ERROR_MESSAGE", 1, TRANSFER_ABORT_TOO_MANY_INSTANCES); eq(D.ResetsLeft(), 0); UI.onTick(); UI.resetBar.scripts.OnEnter(UI.resetBar)
+  wait(601); eq(D.ResetsLeft(), 2, "10 min plus tard : refus oublié, et une 2e place revenue")
+  fire("CHAT_MSG_SYSTEM", TRANSFER_ABORT_TOO_MANY_INSTANCES); eq(D.ResetsLeft(), 0)
+  go(ZF); eq(D.ResetsLeft(), 2, "entrée acceptée")
+  fire("UI_ERROR_MESSAGE", 1, SECRET); go(nil)
+  go({ name = "Coeur du Magma", map = 409, kind = "raid" }); eq(D.Resets().map, 209, "raid : pas compté"); go(nil)
+end)
+
+test("donjon : la journée du 14/12 (4 resets de LBRS, BRD accepté, reset de BRD, BRD refusé)", function()
+  local ns = dungeonSetup()
+  local D, UI = ns.Dungeon, ns.UI
+  local LBRS, BRD = { name = "Pic Rochenoire", map = 229 }, { name = "Profondeurs de Rochenoire", map = 230 }
+  UI.SetView("dungeon")
+  for _ = 1, 4 do go(LBRS); wait(480); go(nil); fire("CHAT_MSG_SYSTEM", "Pic Rochenoire a été réinitialisé."); wait(6) end
+  eq(D.ResetsLeft(), 1)
+  go(LBRS); wait(480); go(nil) -- 5e LBRS, pas de reset
+  go(BRD); eq(D.ResetsLeft(), 1, "BRD accepté : entrer ne coûte rien"); wait(660); go(nil)
+  fire("CHAT_MSG_SYSTEM", "Profondeurs de Rochenoire a été réinitialisé."); eq(D.ResetsLeft(), 0, "BRD refusé ensuite")
+  UI.SetView("dungeon"); UI.onTick(); eq(plain(UI.resetBar.label.text), "Resets 0 / 5")
+  -- 30 min dehors : le jeu réinitialise seul le 5e LBRS, ça ne prend pas de place
+  wait(1800); local before = #D.ResetList(); go(LBRS); eq(#D.ResetList(), before, "réinitialisé seul : pas compté"); go(nil)
+  wait(3600); eq(D.ResetsLeft(), 5)
+  -- une entrée commencée et jamais quittée (déconnexion dedans) ne bloque rien
+  ns.char.entries[#ns.char.entries + 1] = { map = 2974, name = "Repaire des Noiregueules", t = W.t - 20 * 3600 }
+  eq(D.ResetsLeft(), 5)
 end)
 
 --------------------------------------------------------------------------------

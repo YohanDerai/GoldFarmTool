@@ -1,3 +1,10 @@
+# 1.4.1
+
+- Resets: the game allows 5 resets per hour for all dungeons together, not 5 per dungeon. One resets bar for every dungeon again, and the "other dungeons" line is gone.
+- Only resets take a slot, given back 1 hour later. Entering a fresh dungeon costs nothing, and neither does a dungeon the game resets by itself after 30 minutes outside.
+- Hover the resets bar to see which dungeon took each slot and when it comes back.
+- A dungeon you never left (logged out inside) no longer blocks a slot forever.
+
 # 1.4.0
 
 - Net auction prices: every auction value now has the 5% auction house cut taken off. "AH value" becomes "Net AH". In Auto mode, an item goes to the vendor when the vendor pays more than the net auction price.

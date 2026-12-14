@@ -20,7 +20,7 @@ Le dossier des addons de WoW Forever est
 2. L'ouvrir : il contient un dossier `GoldFarmTool-main`.
 3. Copier le dossier `GoldFarmTool` qui est **dedans** vers le dossier `AddOns` (le reste ne sert pas au jeu).
 
-**Option 2 : avec le zip de l'addon** (par exemple `GoldFarmTool-1.4.0.zip` reçu d'un ami)
+**Option 2 : avec le zip de l'addon** (par exemple `GoldFarmTool-1.4.1.zip` reçu d'un ami)
 
 1. Clic droit sur le zip, « Extraire tout… », et choisir le dossier `AddOns` comme destination.
 2. C'est tout : le zip contient directement le dossier `GoldFarmTool`.
@@ -96,11 +96,11 @@ Ailes (Monastère, Stratholme, Pic Rochenoire, Hache-tripes) : reconnues par la 
   est réinitialisé, quand tu entres dans un autre, ou après 30 min dehors. Son temps s'affiche dans le chat,
   dans « Temps moyen » et en haut de l'onglet Historique. Moins de 5 min sans aucun boss : pas compté comme un run.
 - **Un seul chrono à la fois** : démarrer Farming met Donjon en pause, et inversement.
-- **Resets** (barre du bas) : Blizzard autorise 5 resets et entrées par heure, pour chaque donjon. Case pleine :
-  disponible ; sinon elle se remplit et affiche le temps restant. Survol : prochain reset et retour des 5.
-  Le chat rappelle combien il en reste après chaque reset, et prévient quand un reset revient après un blocage.
-  Blizzard ne dit pas d'où part l'heure : Gold Farm Tool compte 60 min depuis chaque entrée dans un donjon neuf (règle Classic),
-  et passe à « depuis la sortie » si un refus du jeu le montre. Compté par personnage, raids exclus.
+- **Resets** (barre du bas) : le jeu autorise 5 resets par heure, tous donjons confondus (constaté en jeu le 14/12/2026).
+  Chaque reset prend une place, rendue 1 h plus tard ; entrer dans un donjon neuf ne coûte rien, et un donjon que le jeu
+  réinitialise seul (30 min dehors) non plus. Case pleine : disponible ; sinon elle se remplit et affiche le temps restant.
+  Survol : quel donjon a pris chaque place et quand elle revient. Le chat rappelle combien il en reste après chaque reset,
+  et prévient quand un reset revient après un blocage. Compté par personnage, raids exclus.
 - Après un **Reset**, un **Annuler** ou une réinitialisation du donjon, tous les boss s'affichent de nouveau vivants.
 - **Reset** (onglet Donjon) réinitialise aussi le donjon dans le jeu, comme le menu clic droit sur ton portrait :
   dehors seulement, et chef du groupe si tu es en groupe. **Reset GFT**, à côté de l'engrenage, ne touche pas au donjon du jeu.
