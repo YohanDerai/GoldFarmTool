@@ -1,3 +1,8 @@
+# 1.2.1
+
+- Loot feed: each row now shows the quantity looted, the auction total and the vendor total. The price used in your gold total is in gold.
+- With the loot feed on, the game's own loot toasts are hidden, so only the Gold Farm Tool feed shows. Option "Hide the game's loot", or /gft feed game.
+
 # 1.2.0
 
 - Price rules by quality: white materials, white equipment, green, blue and epic items can each use auction, vendor or the default source.
