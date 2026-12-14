@@ -369,6 +369,7 @@ function UI.CreateOptions()
   local H = ns.Hud
   local rows = {
     { "feed", K"Fil de butin", K"Chaque objet ou pièce ramassé s'affiche puis s'efface.", function(on) ns.db.feed = on end },
+    { "hideToasts", K"Masquer le butin du jeu", K"Avec le fil de butin : plus d'annonces d'objets obtenus du jeu, seulement le fil de GFT.", function(on) ns.db.hideToasts = on end },
     { "combatTimer", K"Chrono de combat", K"Temps passé en combat, au millième.", function(on) ns.db.combatTimer = on end },
     { "gatherTimer", K"Chrono de récolte", K"Durée de chaque dépeçage, minage ou cueillette.", function(on) ns.db.gatherTimer = on end },
     { "minimap", K"Bouton de la minicarte", K"Clic : fenêtre, clic droit : options. Glisser pour le déplacer.", function(on) H.SetMinimap(on) end },
@@ -385,21 +386,21 @@ function UI.CreateOptions()
     UI.hudBtns[r[1]] = b
   end
   local life = T.Text(p, "Small", T.muted)
-  life:SetPoint("TOPLEFT", 14, -330)
+  life:SetPoint("TOPLEFT", 14, -354)
   T.Say(life, K"Durée du fil")
   UI.feedTimeBtn = T.Button(p, "5 s", 50, 20)
-  UI.feedTimeBtn:SetPoint("TOPRIGHT", -14, -326)
+  UI.feedTimeBtn:SetPoint("TOPRIGHT", -14, -350)
   UI.feedTimeBtn:SetScript("OnClick", function()
     ns.db.feedTime = ({ [3] = 5, [5] = 8, [8] = 12 })[ns.db.feedTime or 5] or 3
     UI.MarkChoices()
   end)
   UI.Tooltip(UI.feedTimeBtn, K"Clic : 3, 5, 8 ou 12 secondes")
   UI.placeBtn = T.Button(p, K"Placer les affichages", 202, 22)
-  UI.placeBtn:SetPoint("TOPLEFT", 14, -360)
+  UI.placeBtn:SetPoint("TOPLEFT", 14, -382)
   UI.placeBtn:SetScript("OnClick", function() H.SetEditing(not H.editing); UI.MarkChoices() end)
   UI.Tooltip(UI.placeBtn, K"Montre le fil et les chronos : glisse-les où tu veux, puis re-clique.")
   local reset = T.Button(p, K"Position par défaut", 202, 20)
-  reset:SetPoint("TOPLEFT", 14, -388)
+  reset:SetPoint("TOPLEFT", 14, -410)
   reset:SetScript("OnClick", function() H.ResetPositions() end)
 
   UI.tutoBtn = T.Button(o, K"Revoir le tutoriel", 202, 22)

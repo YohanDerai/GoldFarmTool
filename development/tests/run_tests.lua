@@ -1701,14 +1701,25 @@ end)
 test("à l'écran : fil de butin, chronos de combat et de récolte, minicarte, options", function()
   _G.Minimap = _G.Minimap or (function() local m = _G.CreateFrame("Frame"); m:SetSize(140, 140); return m end)()
   local clock = 1000
+  -- annonce de butin du jeu (cadre « objet obtenu »)
+  local toast = _G.CreateFrame("Frame")
+  _G.LootAlertSystem = { alertFramePool = { EnumerateActive = function() local done; return function() if not done then done = true; return toast end end end } }
+  _G.LootAlertSystem.ShowAlert = function() toast:Show() end
   local ns = boot()
   _G.GetTime = function() return clock end
   local H, UI, S = ns.Hud, ns.UI, ns.Session
   local function tick(dt) clock = clock + dt; H.clock.scripts.OnUpdate(H.clock) end
   W.items[30] = { name = "Cuir léger", sell = 50 }
   W.items[31] = { name = "Lin", sell = 10 }
+  W.ah[30] = 300
   S.Start()
   fire("CHAT_MSG_LOOT", lootMsg(30, 2)); eq(#H.feed, 1); eq(H.feedFrame.rows[1].shown, true)
+  -- colonnes HV et PNJ : prix totaux de ce qui est ramassé, la retenue en doré
+  local r1 = H.feedFrame.rows[1]
+  eq(plain(r1.hv.text), "6pa"); eq(plain(r1.pnj.text), "1pa"); eq(r1.hv.textColor[1], ns.Theme.gold[1]); eq(H.feedFrame.head.shown, true)
+  -- l'annonce du jeu est masquée tant que le fil est actif
+  _G.LootAlertSystem:ShowAlert(); eq(toast.shown, false, "annonce du jeu masquée")
+  ns.Commands.Handle("fil jeu"); eq(ns.db.hideToasts, false); _G.LootAlertSystem:ShowAlert(); eq(toast.shown, true); ns.Commands.Handle("fil jeu")
   assert(H.feedFrame.rows[1].text.text:find("2× ", 1, true) and H.feedFrame.rows[1].text.text:find("Cuir léger", 1, true), H.feedFrame.rows[1].text.text)
   fire("CHAT_MSG_LOOT", lootMsg(31, 1)); fire("CHAT_MSG_LOOT", lootMsg(30, 1))
   eq(#H.feed, 2, "même objet : une seule ligne"); assert(H.feed[1].text:find("3× ", 1, true), H.feed[1].text)
@@ -1736,7 +1747,7 @@ test("à l'écran : fil de butin, chronos de combat et de récolte, minicarte, o
   -- options : second volet
   eq(UI.hudBtns.feed.text, "On"); UI.hudBtns.feed.scripts.OnClick(); eq(ns.db.feed, false); eq(UI.hudBtns.feed.text, "Off")
   UI.feedTimeBtn.scripts.OnClick(); eq(ns.db.feedTime, 8); UI.placeBtn.scripts.OnClick(); eq(H.editing, true); UI.placeBtn.scripts.OnClick()
-  assert(H.settingsPanel); _G.GetTime = function() return W.t end
+  assert(H.settingsPanel); _G.GetTime = function() return W.t end; _G.LootAlertSystem = nil
 end)
 
 test("HV avec Auctionator : le prix le plus récent gagne, mis à jour au scan, vieux prix en gris", function()

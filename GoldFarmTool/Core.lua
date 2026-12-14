@@ -20,6 +20,7 @@ ns.DEFAULTS = {
   feed = true,           -- fil de butin à l'écran
   feedTime = 5,          -- secondes d'affichage d'une ligne du fil
   feedAlpha = 0.6,       -- opacité du fond des lignes du fil
+  hideToasts = true,     -- avec le fil : masque les annonces de butin du jeu
   combatTimer = false,   -- chrono de combat à l'écran
   gatherTimer = false,   -- chrono de récolte à l'écran
   minimap = true,        -- bouton de la minicarte

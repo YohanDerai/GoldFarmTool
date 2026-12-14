@@ -25,7 +25,7 @@ local HELP = {
   "/gft butin  - affiche / cache la liste des objets ramassés",
   "/gft auto  - démarrage auto du chrono au 1er kill (on/off)",
   "/gft son  - son des alertes (on/off)",
-  "/gft fil  - fil de butin à l'écran (on/off)   /gft placer  - déplacer le fil et les chronos",
+  "/gft fil  - fil de butin à l'écran (on/off)   /gft fil jeu  - masquer le butin du jeu (on/off)   /gft placer  - déplacer le fil et les chronos",
   "/gft chrono combat | recolte  - chrono de combat / de récolte à l'écran (on/off)",
   "/gft minicarte  - bouton de la minicarte (on/off)",
   "/gft lock  - verrouille la fenêtre   /gft echelle <0.5-2>",
@@ -167,8 +167,13 @@ function C.Handle(input)
     db.sound = not db.sound
     ns.Print(L"son des alertes : " .. onOff(db.sound))
   elseif cmd == "fil" or cmd == "feed" then
-    db.feed = not db.feed
-    ns.Print(L"fil de butin : " .. onOff(db.feed))
+    if arg == "jeu" or arg == "game" then
+      db.hideToasts = db.hideToasts == false
+      ns.Print(L"butin du jeu masqué : " .. onOff(db.hideToasts))
+    else
+      db.feed = not db.feed
+      ns.Print(L"fil de butin : " .. onOff(db.feed))
+    end
   elseif cmd == "placer" or cmd == "move" then
     ns.Hud.SetEditing(not ns.Hud.editing)
   elseif cmd == "chrono" or cmd == "timer" then

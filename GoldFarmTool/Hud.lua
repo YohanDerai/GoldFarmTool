@@ -11,6 +11,8 @@ local T
 local COIN = "Interface\\Icons\\INV_Misc_Coin_01"
 local ROWS = 6         -- lignes visibles du fil
 local ROW_H = 22
+local FEED_W = 330     -- largeur du fil : icône, nom, colonne HV, colonne PNJ
+local COL = 70         -- largeur d'une colonne de prix
 local FADE = 0.8       -- secondes de fondu
 local STAGGER = 0.25   -- les lignes s'effacent l'une après l'autre
 
@@ -104,11 +106,24 @@ local function newRow(parent)
   r.icon:SetPoint("LEFT", 2, 0)
   r.text = T.Text(r, "Small")
   r.text:SetPoint("LEFT", ROW_H + 2, 0)
-  r.value = T.Text(r, "Small", T.gold)
-  r.value:SetPoint("RIGHT", -6, 0)
-  r.value:SetJustifyH("RIGHT")
+  r.text:SetWidth(FEED_W - ROW_H - 2 - 2 * COL - 10) -- nom trop long : coupé
+  r.hv = T.Text(r, "Small")
+  r.hv:SetPoint("RIGHT", -(COL + 6), 0)
+  r.hv:SetJustifyH("RIGHT")
+  r.pnj = T.Text(r, "Small")
+  r.pnj:SetPoint("RIGHT", -6, 0)
+  r.pnj:SetJustifyH("RIGHT")
   r:Hide()
   return r
+end
+
+-- Valeurs d'une ligne d'objet : total HV, total PNJ (« - » si aucun) et la colonne retenue (en doré).
+local function prices(entry, n)
+  local ah = ns.Prices.AHUnit(entry)
+  local vendor = entry.vendor or 0
+  local _, src = ns.Prices.UnitValue(entry)
+  return ah and ns.FormatMoney(ah * n, true) or "-", vendor > 0 and ns.FormatMoney(vendor * n, true) or "-",
+    src == L"HV" and "ah" or src and "vendor" or nil
 end
 
 -- Échéance de chaque ligne : sa durée, et jamais avant la ligne plus récente au-dessus + un petit décalage
@@ -125,14 +140,14 @@ local function schedule()
 end
 
 -- Une ligne de plus en haut. Même clé encore affichée : elle est remplacée (cumul) et remonte.
-function H.Push(key, icon, text, value)
+function H.Push(key, icon, text, hv, pnj, pick)
   if not ns.db.feed then return nil end
   if H.demo then H.feed, H.demo = {}, nil end
   local t = now()
   for i, e in ipairs(H.feed) do
     if e.key == key then table.remove(H.feed, i); break end
   end
-  local e = { key = key, icon = icon, text = text, value = value, born = t }
+  local e = { key = key, icon = icon, text = text, hv = hv, pnj = pnj, pick = pick, born = t }
   table.insert(H.feed, 1, e)
   while #H.feed > ROWS do table.remove(H.feed) end
   schedule()
@@ -150,16 +165,15 @@ function H.OnItem(entry, qty)
   local key = "item:" .. id
   local old = shown(key)
   local n = (old and old.n or 0) + (qty or 1)
-  local unit = ns.Prices.UnitValue(entry)
   local text = ("%s|cff%s%s|r"):format(n > 1 and (n .. "× ") or "", q, entry.name or ("#" .. id))
-  local e = H.Push(key, itemIcon(id), text, unit > 0 and ns.FormatMoney(unit * n, true) or "")
+  local e = H.Push(key, itemIcon(id), text, prices(entry, n))
   if e then e.n = n end
 end
 
 function H.OnMoney(copper)
   local old = shown("money")
   local total = (old and old.copper or 0) + copper
-  local e = H.Push("money", COIN, ns.FormatMoney(total, true), "")
+  local e = H.Push("money", COIN, ns.FormatMoney(total, true))
   if e then e.copper = total end
 end
 
@@ -170,12 +184,16 @@ function H.DrawFeed()
   for i = #H.feed, 1, -1 do
     if t >= H.feed[i].ends + FADE then table.remove(H.feed, i) end
   end
+  if #H.feed > 0 then f.head:Show() else f.head:Hide() end
   for i = 1, ROWS do
     local r, e = f.rows[i], H.feed[i]
     if e then
       r.icon:SetTexture(e.icon)
       r.text:SetText(e.text)
-      r.value:SetText(e.value or "")
+      r.hv:SetText(e.hv or "")
+      r.pnj:SetText(e.pnj or "")
+      T.Color(r.hv, e.pick == "ah" and T.gold or T.muted)
+      T.Color(r.pnj, e.pick == "vendor" and T.gold or T.muted)
       local fade = t > e.ends and math.max(0, 1 - (t - e.ends) / FADE) or 1
       local born = math.min(1, (t - e.born) / 0.2) -- arrivée en douceur
       r:SetAlpha(fade * born)
@@ -185,6 +203,36 @@ function H.DrawFeed()
       r:Show()
     else
       r:Hide()
+    end
+  end
+end
+
+--------------------------------------------------------------------------------
+-- Annonces de butin du jeu (cadres « objet obtenu ») : masquées quand notre fil les remplace.
+--------------------------------------------------------------------------------
+H.TOAST_SYSTEMS = { "LootAlertSystem", "LootUpgradeAlertSystem", "MoneyWonAlertSystem" }
+
+function H.ToastsHidden() return ns.db.feed and ns.db.hideToasts ~= false end
+
+function H.HideToasts(system)
+  if H.hidingToasts or not H.ToastsHidden() then return end
+  local pool = type(system) == "table" and system.alertFramePool
+  if type(pool) ~= "table" or type(pool.EnumerateActive) ~= "function" then return end
+  H.hidingToasts = true
+  local list = {}
+  for frame in pool:EnumerateActive() do list[#list + 1] = frame end
+  for _, frame in ipairs(list) do if frame:IsShown() then pcall(frame.Hide, frame) end end
+  H.hidingToasts = nil
+end
+
+function H.HookToasts()
+  local hook = _G.hooksecurefunc
+  if type(hook) ~= "function" then return end
+  H.hookedToasts = H.hookedToasts or {}
+  for _, name in ipairs(H.TOAST_SYSTEMS) do
+    local system = _G[name]
+    if type(system) == "table" and type(system.ShowAlert) == "function" and not H.hookedToasts[name] then
+      H.hookedToasts[name] = pcall(hook, system, "ShowAlert", function(self) H.HideToasts(self) end)
     end
   end
 end
@@ -276,8 +324,9 @@ function H.SetEditing(on)
     if #H.feed == 0 then
       local t = now() + 3600
       H.feed = {
-        { key = "demo1", icon = COIN, text = ns.FormatMoney(12345, true), value = "", born = t - 3600, ends = t },
-        { key = "demo2", icon = "Interface\\Icons\\INV_Misc_LeatherScrap_03", text = "3× |cffffffff" .. L"Cuir léger" .. "|r", value = ns.FormatMoney(900, true), born = t - 3600, ends = t },
+        { key = "demo1", icon = COIN, text = ns.FormatMoney(12345, true), born = t - 3600, ends = t },
+        { key = "demo2", icon = "Interface\\Icons\\INV_Misc_LeatherScrap_03", text = "3× |cffffffff" .. L"Cuir léger" .. "|r",
+          hv = ns.FormatMoney(900, true), pnj = ns.FormatMoney(150, true), pick = "ah", born = t - 3600, ends = t },
       }
       H.demo = true
     end
@@ -421,7 +470,18 @@ end
 function H.Create()
   if H.feedFrame then return end
   T = ns.Theme
-  local f = holder("feed", 230, ROWS * (ROW_H + 2), K"Fil de butin")
+  local f = holder("feed", FEED_W, ROWS * (ROW_H + 2), K"Fil de butin")
+  -- En-tête des colonnes, au-dessus de la première ligne, visible tant qu'il y a des lignes.
+  f.head = _G.CreateFrame("Frame", nil, f)
+  f.head:SetSize(FEED_W, 14)
+  f.head:SetPoint("BOTTOMLEFT", f, "TOPLEFT", 0, 1)
+  f.head.hv = T.Text(f.head, "Tiny", T.muted)
+  f.head.hv:SetPoint("RIGHT", -(COL + 6), 0)
+  T.Say(f.head.hv, K"HV")
+  f.head.pnj = T.Text(f.head, "Tiny", T.muted)
+  f.head.pnj:SetPoint("RIGHT", -6, 0)
+  T.Say(f.head.pnj, K"PNJ")
+  f.head:Hide()
   f.rows = {}
   for i = 1, ROWS do f.rows[i] = newRow(f) end
   H.feedFrame = f
@@ -438,6 +498,7 @@ function H.Create()
   H.clock = clock
   H.CreateMinimapButton()
   H.RegisterSettings()
+  H.HookToasts()
 end
 
 function H.Init()
