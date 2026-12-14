@@ -602,7 +602,8 @@ function UI.RunRows()
   if #runs == 0 then return out end
   out[1] = { left = L"Session en cours", right = clock(ns.Session.Elapsed()), fill = true, font = "GPHFontBold", h = 23 }
   for i, r in ipairs(runs) do
-    out[#out + 1] = { left = ("%sRun %d|r  %s"):format(MUTED, i, ns.ZoneText(r.zone)), right = clock(r.time) .. SEP .. r.bosses .. L" boss", indent = 10, h = 18 }
+    out[#out + 1] = { left = ("%sRun %d|r  %s"):format(MUTED, i, ns.ZoneText(r.zone)), right = clock(r.time) .. SEP .. r.bosses .. L" boss", indent = 10, h = 18,
+      click = function() UI.ShowRun(i, r) end }
   end
   return out
 end
@@ -736,6 +737,8 @@ local function sidePanel(name, w, onClose)
   return f
 end
 
+UI.SidePanel = sidePanel
+
 local function createLoot()
   UI.lootFrame = sidePanel("GPHBossLoot", LOOT_W, UI.HideBossLoot)
   UI.ApplyStyle()
@@ -750,6 +753,7 @@ local function addLoot(rows, boss, indent)
     ns.Prices.Refresh(entry)
     local ah = ns.Prices.AHUnit(entry)
     rows[#rows + 1] = { icon = T.ItemIcon(id), h = 24, id = id, link = entry.link, indent = indent,
+      click = function() UI.ItemClick({ id = id, link = entry.link, q = entry.quality, n = 1, ah = ah, v = entry.vendor }) end,
       left = (got[id] and GREEN .. L"reçu|r " or "") .. T.ItemName(entry, L"Objet " .. id),
       right = ah and MUTED .. L"HV" .. "|r " .. M(ah) or (entry.vendor or 0) > 0 and MUTED .. L"PNJ" .. "|r " .. M(entry.vendor) or MUTED .. "-|r" }
   end
@@ -773,7 +777,8 @@ function UI.ToggleBossLoot(e)
   if UI.lootEntry == e and f:IsShown() then UI.HideBossLoot(); return end
   UI.lootEntry = e
   UI.HideDungeons()
-  UI.PlaceBeside(f, LOOT_W)
+  if UI.HideDetail then UI.HideDetail() end
+  f.side = UI.PlaceBeside(f, LOOT_W)
   f:Show()
   hideTooltip()
   UI.DrawBossLoot()
@@ -891,7 +896,8 @@ function UI.ToggleDungeons()
   UI.HideBossLoot()
   if UI.options then UI.options:Hide() end
   T.HideTip()
-  UI.PlaceBeside(f, LIST_W)
+  if UI.HideDetail then UI.HideDetail() end
+  f.side = UI.PlaceBeside(f, LIST_W)
   f:Show()
   turnArrow(true)
   UI.DrawDungeons()

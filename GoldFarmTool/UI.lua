@@ -158,7 +158,7 @@ function UI.ApplyStyle()
   local a = UI.BgAlpha()
   T.ApplyFonts(a < 0.4) -- peu de fond : contour noir autour des lettres
   if UI.frame then T.Decorate(UI.frame, a) end
-  for _, f in ipairs({ UI.lootFrame or false, UI.dungeons or false }) do if f then T.Decorate(f, a) end end
+  for _, f in ipairs({ UI.lootFrame or false, UI.dungeons or false, UI.detail or false, UI.trend or false }) do if f then T.Decorate(f, a) end end
   for _, f in ipairs({ UI.options or false, UI.options2 or false, UI.welcome or false }) do if f then T.Decorate(f, 0.96, nil, true) end end
   for _, c in ipairs(UI.cards or {}) do c.bg:SetColorTexture(T.line[1], T.line[2], T.line[3], math.min(0.07, a * 0.1)) end
 end
@@ -185,7 +185,7 @@ function UI.SetScale(n)
   local old, left, top = f:GetScale() or 1, f:GetLeft(), f:GetTop()
   if old == n then return end
   f:SetScale(n)
-  for _, p in ipairs({ UI.lootFrame or false, UI.dungeons or false }) do if p then p:SetScale(n) end end
+  for _, p in ipairs({ UI.lootFrame or false, UI.dungeons or false, UI.detail or false, UI.trend or false }) do if p then p:SetScale(n) end end
   if left and top then
     f:ClearAllPoints()
     f:SetPoint("TOPLEFT", _G.UIParent, "BOTTOMLEFT", left * old / n, top * old / n)
@@ -1074,7 +1074,8 @@ function UI.LootRows(titles)
       if titles and #out == 0 then out[1] = { left = L"Objet", middle = L"HV", right = L"PNJ", font = "GPHFontTiny", muted = true, h = 16 } end
       out[#out + 1] = { icon = T.ItemIcon(e.id), left = MUTED .. kept .. "×|r " .. T.ItemName(e),
         middle = ahUnit and ((e.ahAge or 0) >= ns.Prices.OLD and grey(M(ahUnit * kept)) or M(ahUnit * kept)) or MUTED .. "-|r",
-        right = (e.vendor or 0) > 0 and M(e.vendor * kept) or MUTED .. "-|r", id = e.id, link = e.link }
+        right = (e.vendor or 0) > 0 and M(e.vendor * kept) or MUTED .. "-|r", id = e.id, link = e.link,
+        click = function() UI.ItemClick({ id = e.id, link = e.link, q = e.quality, n = kept, ah = ahUnit, v = e.vendor }) end }
     end
   end
   return out
@@ -1139,6 +1140,7 @@ local function sessionTip(G, e)
     if n > 0 and c.key ~= "mobs" and c.key ~= "other" then pair(G, L(c.title), tostring(n)) end
   end
   if e.topItem then pair(G, L"Meilleur objet", e.topItem) end
+  G:AddLine(L"Clic : le détail du butin", 0.45, 1, 0.55)
 end
 
 -- Croix rouge : supprime une zone entière ou une seule session, après confirmation.
@@ -1180,7 +1182,7 @@ function UI.HistoryRows()
     for _, e in ipairs(isOpen and z.sessions or {}) do
       local s = { kind = "session", session = e, left = MUTED .. dateText(e.date) .. "|r", middle = durationText(e.duration),
         right = (e.gph and M(e.gph) or "-") .. " / h", indent = 14, h = 18, delTip = L"Supprimer la session",
-        tip = function(G) sessionTip(G, e) end }
+        tip = function(G) sessionTip(G, e) end, click = function() UI.ShowSession(e) end }
       s.del = function() UI.ConfirmDelete(s) end
       rows[#rows + 1] = s
     end
@@ -1285,6 +1287,8 @@ end
 function UI.Hide()
   if UI.frame then UI.frame:Hide() end
   UI.HideDungeons()
+  UI.HideBossLoot()
+  UI.HideDetail()
   ns.db.shown = false
   UI.PlaceTargets()
 end

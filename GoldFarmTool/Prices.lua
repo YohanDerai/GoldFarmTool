@@ -44,10 +44,104 @@ local function keep(best, id, price)
   if type(id) == "number" and type(price) == "number" and price > 0 and (not best[id] or price < best[id]) then best[id] = price end
 end
 
+--------------------------------------------------------------------------------
+-- Historique des prix : le plus bas vu chaque jour, gardé quelques jours, pour suivre la tendance.
+--------------------------------------------------------------------------------
+Pr.TREND_DAYS = 7 -- jours montrés dans le graphique
+Pr.KEEP_DAYS = 8  -- jours gardés par GFT (Auctionator garde les siens)
+
+local function dayOf(t) return math.floor(t / 86400) end
+Pr.Day = dayOf
+
+local function hist()
+  local key = tostring(ns.Call("GetRealmName") or "?") .. "-" .. tostring(ns.Call("UnitFactionGroup", "player") or "?")
+  ns.db.ahHist = ns.db.ahHist or {}
+  ns.db.ahHist[key] = ns.db.ahHist[key] or {}
+  return ns.db.ahHist[key]
+end
+
+local function prune(days, today)
+  for d in pairs(days) do if d <= today - Pr.KEEP_DAYS then days[d] = nil end end
+end
+
+-- Jours trop vieux retirés de tout l'historique (une fois par connexion).
+function Pr.PruneHistory()
+  local h, today = hist(), dayOf(ns.now())
+  for id, days in pairs(h) do
+    prune(days, today)
+    if next(days) == nil then h[id] = nil end
+  end
+end
+
 local function save(best)
-  local p, t, n, now = book(), seen(), 0, ns.now()
-  for id, price in pairs(best) do p[id], t[id], n = price, now, n + 1 end
+  local p, t, h, n, now = book(), seen(), hist(), 0, ns.now()
+  local today = dayOf(now)
+  for id, price in pairs(best) do
+    p[id], t[id], n = price, now, n + 1
+    local days = h[id]
+    if not days then days = {}; h[id] = days end
+    if not days[today] or price < days[today] then days[today] = price end
+    prune(days, today)
+  end
   return n
+end
+
+-- Historique d'Auctionator (facultatif) : un prix bas et un prix haut par jour.
+function Pr.AuctionatorHistory(id)
+  local A = _G.Auctionator
+  local db = type(A) == "table" and A.Database
+  local zero = type(A) == "table" and type(A.Constants) == "table" and A.Constants.SCAN_DAY_0
+  if not id or type(db) ~= "table" or type(db.GetPriceHistory) ~= "function" or type(zero) ~= "number" then return {} end
+  local ok, rows = pcall(db.GetPriceHistory, db, tostring(id))
+  local out = {}
+  for _, r in ipairs(ok and type(rows) == "table" and rows or {}) do
+    if type(r) == "table" and type(r.rawDay) == "number" then
+      out[#out + 1] = { day = dayOf(r.rawDay * 86400 + zero), lo = r.minSeen, hi = r.maxSeen }
+    end
+  end
+  return out
+end
+
+-- Prix HV des derniers jours, du plus ancien au plus récent : { day, lo, hi }.
+-- lo : le moins cher vu ce jour-là ; hi : le plus haut de ces prix bas (le pic du jour).
+function Pr.History(id, days)
+  local today = dayOf(ns.now())
+  local from, byDay, list = today - (days or Pr.TREND_DAYS) + 1, {}, {}
+  local function add(d, lo, hi)
+    if type(d) ~= "number" or d < from or d > today or type(lo) ~= "number" or lo <= 0 then return end
+    hi = type(hi) == "number" and hi > lo and hi or lo
+    local p = byDay[d]
+    if not p then
+      p = { day = d, lo = lo, hi = hi }
+      byDay[d] = p
+      list[#list + 1] = p
+    else
+      p.lo, p.hi = math.min(p.lo, lo), math.max(p.hi, hi)
+    end
+  end
+  for d, price in pairs(id and hist()[id] or {}) do add(d, price) end
+  for _, r in ipairs(Pr.AuctionatorHistory(id)) do add(r.day, r.lo, r.hi) end
+  table.sort(list, function(a, b) return a.day < b.day end)
+  return list
+end
+
+Pr.TREND_SPAN = 3 -- jours : « il y a 3 jours il valait... »
+
+-- Tendance : prix du dernier jour connu comparé à celui d'il y a 3 jours (ou au plus ancien connu).
+function Pr.Trend(points)
+  local last = points[#points]
+  if not last then return nil end
+  local t = { now = last.lo, nowDay = last.day, peak = last.hi, peakDay = last.day, low = last.lo, lowDay = last.day, days = #points }
+  for i = #points - 1, 1, -1 do
+    if points[i].day <= last.day - Pr.TREND_SPAN then t.ref = points[i]; break end
+  end
+  t.ref = t.ref or (#points > 1 and points[1] or nil)
+  for _, p in ipairs(points) do
+    if p.hi > t.peak then t.peak, t.peakDay = p.hi, p.day end
+    if p.lo < t.low then t.low, t.lowDay = p.lo, p.day end
+  end
+  if t.ref then t.pct = (last.lo - t.ref.lo) * 100 / t.ref.lo end
+  return t
 end
 
 -- Toute recherche faite à l'HV par le joueur met les prix à jour.
@@ -121,6 +215,7 @@ end
 function Pr.HasPrices() return Pr.HasAuctionator() or next(book()) ~= nil end
 
 function Pr.Init()
+  Pr.PruneHistory()
   ns.On("AUCTION_HOUSE_SHOW", function()
     Pr.atAH = true
     if ns.UI.MarkChoices then ns.UI.MarkChoices() end

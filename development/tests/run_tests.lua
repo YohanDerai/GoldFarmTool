@@ -1979,7 +1979,7 @@ test("langue : tout est traduit, anglais hors client français, choix dans les o
     if not a:find("%%H") then eq(spec(b), spec(a), a) end
     eq(b:match("%s*$"), a:match("%s*$"), a); assert(not b:find("[\128-\255]"), b)
   end
-  for _, f in ipairs({ "Core", "Prices", "Pools", "Dungeon", "Alerts", "Junk", "Theme", "UI", "DungeonUI", "Hud", "Commands" }) do
+  for _, f in ipairs({ "Core", "Prices", "Pools", "Dungeon", "Alerts", "Junk", "Theme", "UI", "DungeonUI", "Hud", "Detail", "Commands" }) do
     local h = assert(io.open(ADDON_DIR .. f .. ".lua")); local text = h:read("a"); h:close()
     for k in text:gmatch('[^%w_][LK]"(.-[^\\])"') do
       local v = assert(load('return "' .. k .. '"'))(); assert(ns.EN[v], f .. " : " .. k)
@@ -2266,6 +2266,106 @@ test("bienvenue : une seule fois, langue, thème, puis un bouton par page ; l'on
   for _, v in pairs(UI.WELCOME_TEXT.en) do assert(not v:find("[\128-\255]"), v) end
   ns = boot({ db = ns.db, t = W.t }); fire("PLAYER_ENTERING_WORLD"); flushAfters(); eq(ns.UI.welcome, nil)
   _G.UISpecialFrames = nil
+end)
+
+local function shownRows(list) local out = {}; for _, r in ipairs(list.rows) do if r.shown then out[#out + 1] = r end end return out end
+
+test("historique : clic sur une session = son butin ; clic sur un objet = tendance HV sur 7 jours", function()
+  local ns = boot({ noAuctionator = true })
+  local UI, Pr, DAY = ns.UI, ns.Prices, 86400
+  W.items[30] = { name = "Soie", sell = 150 }
+  W.items[31] = { name = "Bottes", sell = 500, quality = 2, class = 4 }
+  local now = W.t
+  local function seenAt(daysAgo, price) W.t = now - daysAgo * DAY; Pr.OnBrowse({ { itemKey = { itemID = 30 }, minPrice = price } }) end
+  seenAt(10, 900); seenAt(4, 250); seenAt(3, 260); seenAt(3, 200); seenAt(1, 280); seenAt(0, 240)
+  W.t = now
+  local today, h = Pr.Day(now), ns.db.ahHist["?-?"][30]
+  eq(h[today - 10], nil, "plus de 8 jours : oublié"); eq(h[today - 3], 200, "le moins cher du jour")
+  local pts = Pr.History(30)
+  eq(#pts, 4); eq(pts[1].day, today - 4); eq(pts[4].lo, 240)
+  local t = Pr.Trend(pts)
+  eq(t.now, 240); eq(t.ref.lo, 200); eq(math.floor(t.pct + 0.5), 20); eq(t.peak, 280); eq(t.peakDay, today - 1); eq(t.low, 200); eq(t.days, 4)
+  -- une session : le butin part dans l'historique avec ses prix
+  ns.Session.Start(); fire("CHAT_MSG_LOOT", lootMsg(30, 3)); fire("CHAT_MSG_LOOT", lootMsg(31)); fire("CHAT_MSG_MONEY", "Vous ramassez 2 Or"); wait(1800)
+  ns.Session.Reset()
+  local e = ns.char.history[1]
+  eq(#e.loot, 2); eq(e.loot[1].id, 30, "le plus précieux d'abord"); eq(e.loot[2].s, "vendor"); eq(e.loot[1].n, 3); eq(e.loot[1].ah, 240); eq(e.loot[1].s, "ah")
+  -- clic sur la session dans l'Historique
+  UI.tabs.history.scripts.OnClick()
+  local row
+  for _, r in ipairs(UI.histRows) do if r.shown and r.data.kind == "session" then row = r end end
+  row.scripts.OnEnter(row); row.scripts.OnClick(row)
+  local d = UI.detail
+  eq(d.shown, true); eq(d.title.text, "Les Maleterres"); assert(plain(d.sub.text):find("30 min", 1, true), d.sub.text)
+  local rows = shownRows(d.scroll)
+  eq(#rows, 4, "or, en-tête, 2 objets"); eq(plain(rows[1].right.text), "2po"); eq(rows[2].middle.text, "HV")
+  assert(plain(rows[3].left.text):find("3× Soie", 1, true)); eq(plain(rows[3].middle.text), "7pa 20pc"); eq(plain(rows[3].right.text), "4pa 50pc")
+  assert(rows[3].right.text:find("^" .. ns.Theme.MUTED), "prix non compté : en gris")
+  rows[4], rows[3] = rows[3], rows[4] -- 4 : Soie, 3 : Bottes
+  -- clic sur un objet : la tendance
+  rows[4].scripts.OnClick(rows[4])
+  local f = UI.trend
+  eq(f.shown, true); eq(plain(f.title.text), "Soie"); eq(plain(f.price.text), "2pa 40pc"); eq(plain(f.change.text), "+20 %")
+  assert(plain(f.since.text):find("Il y a 3 jours", 1, true), f.since.text)
+  eq(f.stats[1][1].text, "Pic"); assert(plain(f.stats[1][2].text):find("2pa 80pc", 1, true)); eq(f.stats[4][2].text, "4 / 7")
+  local dots = 0; for _, x in ipairs(f.graph.tex) do if x.shown then dots = dots + 1 end end
+  assert(dots >= 4 + 3, "points et lignes de prix"); eq(f.empty.shown, false)
+  rows[4].scripts.OnClick(rows[4]); eq(f.shown, false, "recliquer : fermé")
+  rows[3].scripts.OnClick(rows[3]); eq(f.shown, true); eq(f.empty.shown, true); assert(f.empty.text:find("Aucun prix HV", 1, true))
+  -- Maj + clic : lien dans le chat, comme avant
+  _G.IsModifiedClick = function() return true end; _G.HandleModifiedItemClick = function(l) W.linked = l end
+  rows[4].scripts.OnClick(rows[4]); assert(W.linked:find("Soie", 1, true)); eq(plain(f.title.text), "Bottes", "tendance inchangée")
+  _G.IsModifiedClick = nil
+  -- l'onglet du butin en cours ouvre aussi la tendance
+  ns.Session.Start(); fire("CHAT_MSG_LOOT", lootMsg(30)); UI.tabs.mobs.scripts.OnClick(); UI.Refresh()
+  UI.HideTrend(); local clicked
+  for _, r in ipairs(UI.lootScroll.rows) do if r.shown and r.data.id == 30 then r.scripts.OnClick(r); clicked = true end end
+  assert(clicked); eq(f.shown, true); eq(plain(f.title.text), "Soie")
+  -- ancienne session : pas de détail
+  table.insert(ns.char.history, { zone = "Azshara", date = now - DAY, duration = 3600, total = 50000, gph = 50000 })
+  UI.ShowSession(ns.char.history[#ns.char.history]); eq(d.shown, true); assert(d.scroll.text.text:find("1.3.0", 1, true)); eq(f.shown, false)
+  UI.Hide(); eq(d.shown, false)
+end)
+
+test("tendance : l'historique d'Auctionator (pic du jour) se mélange à celui de GFT", function()
+  local ns = boot()
+  local Pr, DAY = ns.Prices, 86400
+  local zero = W.t - 100 * DAY
+  _G.Auctionator.Constants = { SCAN_DAY_0 = zero }
+  _G.Auctionator.Database = { GetPriceHistory = function(self, key)
+    assert(key == "30")
+    return { { rawDay = 100, minSeen = 300, maxSeen = 450 }, { rawDay = 98, minSeen = 200, maxSeen = 200 }, { rawDay = 80, minSeen = 1 } }
+  end }
+  Pr.OnBrowse({ { itemKey = { itemID = 30 }, minPrice = 280 } })
+  local pts = Pr.History(30)
+  eq(#pts, 2, "le jour 80 est trop vieux"); eq(pts[2].lo, 280, "GFT moins cher aujourd'hui"); eq(pts[2].hi, 450)
+  local t = Pr.Trend(pts); eq(t.peak, 450); eq(t.ref.lo, 200); eq(math.floor(t.pct + 0.5), 40)
+  _G.Auctionator.Database = { GetPriceHistory = function() error("boom") end }
+  eq(#Pr.History(30), 1, "Auctionator en panne : GFT seul")
+end)
+
+test("donjon : chaque run garde son butin, le détail de la session les sépare", function()
+  local ns = dungeonSetup()
+  local S, UI = ns.Session, ns.UI
+  W.items[40] = { name = "Cuir", sell = 20 }
+  go(ZF); fire("PLAYER_REGEN_DISABLED"); wait(60)
+  fire("CHAT_MSG_LOOT", lootMsg(10660)); fire("CHAT_MSG_MONEY", "Vous ramassez 1 Or"); bossKill(596, "Theka"); wait(300)
+  go(nil); fire("CHAT_MSG_SYSTEM", "Zul’Farrak a été réinitialisé.")
+  local r1 = S.In("dungeon", S.Get).runs[1]
+  eq(#r1.loot, 1); eq(r1.loot[1].id, 10660); eq(r1.money, 10000); eq(r1.value, 10100)
+  UI.SetView("dungeon"); UI.Refresh()
+  local runRow = UI.RunRows()[2]; runRow.click()
+  eq(UI.detail.shown, true); assert(UI.detail.title.text:find("Run 1", 1, true)); eq(#shownRows(UI.detail.scroll), 3)
+  wait(30); go(ZF); fire("CHAT_MSG_LOOT", lootMsg(40, 5)); wait(400); go(nil); wait(10)
+  UI.resetBtn.scripts.OnClick()
+  local h = ns.char.history[1]
+  eq(#h.runs, 2); eq(#h.runs[2].loot, 1); eq(h.runs[2].loot[1].n, 5); eq(#h.loot, 2)
+  UI.ShowSession(h)
+  local texts = {}
+  for _, r in ipairs(shownRows(UI.detail.scroll)) do texts[#texts + 1] = plain(r.left.text) end
+  local all = table.concat(texts, "|")
+  assert(all:find("Run 1", 1, true) and all:find("Run 2", 1, true) and all:find("5× Cuir", 1, true), all)
+  eq(S.In("dungeon", S.Get).runLoot, nil, "nouvelle session : rien")
 end)
 
 test("autonome : aucun autre addon nommé dans le code, sauf Auctionator en option", function()

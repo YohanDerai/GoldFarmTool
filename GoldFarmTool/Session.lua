@@ -62,10 +62,10 @@ end
 function S.In(mode, fn, ...)
   local before = S.forced
   S.forced = mode
-  local ok, a, b = pcall(fn, ...)
+  local ok, a, b, c = pcall(fn, ...)
   S.forced = before
   if not ok then error(a, 0) end
-  return a, b
+  return a, b, c
 end
 
 local function slot() return S.Mode() == "dungeon" and "run" or "session" end
@@ -237,6 +237,7 @@ function S.AddMoney(copper, attr)
   if not copper or copper <= 0 or not S.Accepting() then return false end
   local s = S.Get()
   s.money = s.money + copper
+  if S.Mode() == "dungeon" then s.runMoney = (s.runMoney or 0) + copper end
   attribute(attr, function(b) b.money = b.money + copper end)
   ns.Fire("GPH_LOOT_MONEY", copper)
   ns.Fire("GPH_UPDATE")
@@ -256,6 +257,10 @@ function S.AddItem(link, qty, attr)
   end
   e.qty = e.qty + qty
   e.times = e.times + 1
+  if S.Mode() == "dungeon" then
+    s.runLoot = s.runLoot or {}
+    s.runLoot[id] = (s.runLoot[id] or 0) + qty
+  end
   ns.Prices.Refresh(e)
   attribute(attr, function(b) b.loot[id] = (b.loot[id] or 0) + qty end)
   ns.Fire("GPH_LOOT_ITEM", e, qty)
@@ -432,6 +437,41 @@ end
 --------------------------------------------------------------------------------
 -- Historique
 --------------------------------------------------------------------------------
+S.LOOT_MAX = 60 -- objets gardés par session dans l'historique (les plus précieux)
+
+-- Butin figé pour l'historique : quantités (id -> nombre) avec les prix du moment, le plus précieux en premier.
+-- Champs courts : l'historique garde jusqu'à 200 sessions.
+function S.LootSnapshot(counts)
+  local items, list, value = S.Get().items, {}, 0
+  for id, n in pairs(counts) do
+    local e = items[id]
+    if e and n > 0 then
+      local unit, src = ns.Prices.UnitValue(e)
+      list[#list + 1] = { id = id, link = e.link, q = e.quality, n = n, ah = ns.Prices.AHUnit(e), v = e.vendor, u = unit,
+        s = src == ns.L"HV" and "ah" or src and "vendor" or nil }
+      value = value + unit * n
+    end
+  end
+  table.sort(list, function(a, b)
+    if a.u * a.n ~= b.u * b.n then return a.u * a.n > b.u * b.n end
+    return a.id < b.id
+  end)
+  for i = #list, S.LOOT_MAX + 1, -1 do list[i] = nil end
+  return list, value
+end
+
+-- Butin du run de donjon en cours (remis à zéro à la fin du run).
+function S.RunLoot()
+  local s = S.Get()
+  local list, value = S.LootSnapshot(s.runLoot or {})
+  return list, value + (s.runMoney or 0), s.runMoney or 0
+end
+
+function S.ClearRunLoot()
+  local s = S.Get()
+  s.runLoot, s.runMoney = nil, nil
+end
+
 function S.Archive()
   local s = S.Get()
   local st = S.Stats()
@@ -446,6 +486,9 @@ function S.Archive()
     topMob = mobs[1] and mobs[1].name, topItem = items[1] and items[1].entry.link,
     activity = cats[1] and cats[1].def.label, counts = counts,
   }
+  local kept = {}
+  for id, e in pairs(s.items) do kept[id] = S.Kept(e) end
+  entry.loot = S.LootSnapshot(kept)
   if S.Mode() == "dungeon" then
     local D = ns.Dungeon
     local runs = s.runs or {}

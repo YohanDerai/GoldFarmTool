@@ -395,7 +395,9 @@ function D.CurrentRun()
   local s, time, bosses = S.In("dungeon", S.Get), D.RunTime(), D.RunBosses()
   if time < TRIVIAL and bosses == 0 then return nil end
   local n, m = D.Progress(s.created)
-  return { zone = D.Name(), time = time, bosses = bosses, main = n, total = m, clear = s.clear }
+  local loot, value, money = S.In("dungeon", S.RunLoot)
+  return { zone = D.Name(), time = time, bosses = bosses, main = n, total = m, clear = s.clear,
+           loot = loot, value = value, money = money }
 end
 
 -- L'instance est finie : note le temps du run. Le chrono n'est pas touché.
@@ -404,6 +406,7 @@ function D.CloseRun()
   if run then
     s.runs = s.runs or {}
     s.runs[#s.runs + 1] = run
+    ns.Session.In("dungeon", ns.Session.ClearRunLoot)
     ns.Print((L"run %d terminé : %s, %d boss en %s."):format(#s.runs, ns.ZoneText(run.zone), run.bosses, ns.FormatTime(run.time)))
   end
   s.clear, s.lapStart, s.lapEnd = nil, nil, nil
