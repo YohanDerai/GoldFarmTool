@@ -1,3 +1,10 @@
+# 1.4.0
+
+- Net auction prices: every auction value now has the 5% auction house cut taken off. "AH value" becomes "Net AH". In Auto mode, an item goes to the vendor when the vendor pays more than the net auction price.
+- Selling advice: hover an item in Gold Farm Tool, or open its price trend, to get one line of advice. Good time to sell, better wait, sell it to a vendor, or usual price. It compares today's price with its usual price over the last days.
+- Resets of other dungeons: after leaving a dungeon for another, a small line above the resets bar shows the dungeon you left, with its resets left and when the next one comes back. Hover it for every dungeon.
+- "A reset is available again" now warns for every dungeon, not only the one you are in.
+
 # 1.3.0
 
 - History: click a session to see everything you looted, with auction and vendor totals. In dungeons, the loot is split run by run. Runs of the current session are clickable too.
