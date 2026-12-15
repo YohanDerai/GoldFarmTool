@@ -51,12 +51,15 @@ function S.New()
 end
 
 -- Deux sessions : « farm » (extérieur) et « dungeon » (run de donjon). Sans précision, celle qui
--- enregistre : dungeon en donjon, et dehors tant que son chrono tourne (entre deux runs).
+-- enregistre : dungeon en donjon, et dehors tant que son chrono tourne ou qu'il s'est arrêté en sortant (entre
+-- deux runs, rien ne compte), sauf si le farm a été relancé à la main.
 -- S.In(mode, fn) travaille sur l'autre (affichage, boutons).
 function S.Mode()
   if S.forced then return S.forced end
-  local run = ns.char.run
-  return (ns.char.inDungeon or type(run) == "table" and run.running) and "dungeon" or "farm"
+  local run, farm = ns.char.run, ns.char.session
+  if type(run) ~= "table" then return ns.char.inDungeon and "dungeon" or "farm" end
+  local away = run.away and not (type(farm) == "table" and farm.running)
+  return (ns.char.inDungeon or run.running or away) and "dungeon" or "farm"
 end
 
 function S.In(mode, fn, ...)
@@ -99,7 +102,7 @@ function S.Start()
   if S.State() == "stopped" then -- vrai début : pas l'heure ni l'or du dernier Reset / Annuler
     s.created, s.walletStart, s.hold = ns.now(), ns.Call("GetMoney"), nil
   end
-  s.running, s.autoPaused = true, nil
+  s.running, s.autoPaused, s.away = true, nil, nil
   s.runStart = ns.now()
   s.zone = s.zone or zoneName()
   if not s.walletStart then s.walletStart = ns.Call("GetMoney") end
@@ -125,7 +128,14 @@ function S.Accepting()
   if s.running then return true end
   -- Annuler bloque le démarrage auto dehors (monstres au passage), jamais en donjon.
   local dungeon = S.Mode() == "dungeon" and ns.char.inDungeon
-  if S.State() == "stopped" and ns.db.autoStart and (not s.hold or dungeon) then
+  local auto = ns.db.autoStart
+  if dungeon then auto = ns.Dungeon.AutoStart() end
+  if S.State() == "stopped" and auto and (not s.hold or dungeon) then
+    S.Start()
+    return true
+  end
+  -- De retour dans le donjon après une sortie : le premier butin relance le chrono, comme un combat.
+  if dungeon and s.away and auto then
     S.Start()
     return true
   end

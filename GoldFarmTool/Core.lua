@@ -11,6 +11,7 @@ ns.DEFAULTS = {
   priceMode = "auto",    -- auto = prix HV si connu, sinon vendeur | ah | vendor
   autoScan = true,       -- relève les prix en ouvrant l'HV (sauf si Auctionator le fait déjà)
   autoStart = true,      -- le chrono démarre tout seul au premier kill / butin
+  dungeonStart = "combat", -- chrono Donjon : "combat" = au premier combat | "enter" = dès l'entrée | "manual" = à la main
   goalMinutes = 60,      -- durée d'un run : alerte quand elle est atteinte
   goldGoal = 0,          -- objectif d'or d'une session (Farming ou Donjon), en pièces d'or (0 = off)
   sellJunk = true,       -- vend les objets gris chez le marchand (sauf si un autre addon s'en charge)

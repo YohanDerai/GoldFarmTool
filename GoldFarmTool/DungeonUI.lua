@@ -612,11 +612,14 @@ function UI.DrawResets()
   local bar, max = UI.resetBar, ns.Dungeon.MAX_RESETS
   local _, waits, refused = ns.Dungeon.Resets()
   local left = ns.Dungeon.ResetsLeft()
+  -- Instance en cours : en vert, la place qu'elle prendra au reset (la dernière libre, à côté des prises).
+  local current = ns.Dungeon.CurrentEntry() and left > 0 and max - #waits or nil
+  local green = T.key == "goblin" and T.gold or T.green -- Gobelin : le violet y est déjà vert
   bar.label:SetText("Resets " .. (left == 0 and T.RED or GREEN) .. left .. " / " .. max .. "|r")
   for i, c in ipairs(bar.slots) do
     local wait = waits[i - (max - #waits)] -- disponibles à gauche, puis la plus proche
     local part = wait and 1 - wait / 3600 or 1
-    local color = refused and not wait and T.red or T.violet
+    local color = refused and not wait and T.red or i == current and green or T.violet
     c.fill:SetColorTexture(color[1], color[2], color[3], wait and 0.35 or 0.9)
     c.fill:SetWidth(math.max(0.1, (bar.slotW or 40) * part))
     c.text:SetText(wait and clock(wait) or "")
@@ -645,7 +648,11 @@ function UI.ResetTooltip(self)
     end
     G:AddLine(" ")
   end
-  G:AddLine(L"Clic : réinitialiser le donjon dans le jeu. Le chrono continue.", 0.45, 1, 0.55, true)
+  local cur = ns.Dungeon.CurrentEntry()
+  if cur and ns.Dungeon.ResetsLeft() > 0 then
+    G:AddLine((L"En vert : %s, le donjon en cours. Sa place sera prise au reset."):format(ns.ZoneText(cur.name)), 0.45, 1, 0.55, true)
+  end
+  G:AddLine(L"Clic : réinitialiser le donjon dans le jeu.", 0.45, 1, 0.55, true)
   G:AddLine(L"5 resets par heure, tous donjons confondus. Chaque reset prend une place, rendue 1 h plus tard. Entrer dans un donjon neuf ne coûte rien.", 0.76, 0.79, 0.85, true)
   G:Show()
 end

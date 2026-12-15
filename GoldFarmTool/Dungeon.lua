@@ -315,6 +315,9 @@ local function toReset()
   end
 end
 
+-- Instance en cours (dedans, ou sortie depuis moins de 30 min sans reset) : elle prendra une place au reset.
+function D.CurrentEntry() return toReset() end
+
 -- Peut-on réinitialiser les donjons dans le jeu ? Sinon, pourquoi (mêmes règles que le menu du portrait).
 function D.CanResetGame()
   if type(_G.ResetInstances) ~= "function" then return false, L"impossible sur ce jeu." end
@@ -388,7 +391,7 @@ local function newInstance(map, name, from)
 end
 
 --------------------------------------------------------------------------------
--- Le chrono de l'onglet Donjon ne s'arrête que si le joueur le demande : il continue dehors et d'un run à l'autre.
+-- Le chrono de l'onglet Donjon démarre au premier combat ou dès l'entrée (option), et s'arrête en sortant.
 -- La session retient le temps de chaque run : runs = runs finis, lapStart / lapEnd = début et sortie du run en cours
 -- (en secondes de chrono).
 --------------------------------------------------------------------------------
@@ -469,6 +472,7 @@ function D.Enter(map, name, raid)
       s.hold = nil -- nouveau donjon : un ancien Annuler ne bloque plus le chrono
     end
     if s.autoPaused then S.Start() end -- mis en pause par une ancienne version
+    if ns.db.dungeonStart == "enter" and D.AutoStart() and not s.running then s.hold = nil; S.Start() end
   end)
   ns.UI.SetView("dungeon")
 end
@@ -485,6 +489,8 @@ function D.Leave()
   end
   local s = S.In("dungeon", S.Get)
   s.lapEnd = S.In("dungeon", S.Elapsed)
+  S.In("dungeon", S.Pause) -- dehors, le chrono s'arrête ; il repart au retour (combat ou entrée)
+  s.away = true
   ns.Fire("GPH_UPDATE")
 end
 
@@ -533,11 +539,14 @@ function D.OnSystemMessage(msg)
   ns.Fire("GPH_UPDATE")
 end
 
--- Le chrono part au premier combat (l'attente du groupe à l'entrée ne compte pas), et repart s'il était en pause
+-- Le chrono part au premier combat (l'attente du groupe à l'entrée ne compte pas, sauf option), et repart s'il était en pause
 -- ou annulé : en donjon, un combat lance toujours le chrono.
+-- Le chrono Donjon démarre-t-il seul ? (option « Manuel » : seulement avec Démarrer)
+function D.AutoStart() return ns.db.autoStart and ns.db.dungeonStart ~= "manual" end
+
 function D.OnCombat()
   if not ns.char.inDungeon then D.Check() end -- entrée pas encore vue
-  if not ns.char.inDungeon or not ns.db.autoStart then return end
+  if not ns.char.inDungeon or not D.AutoStart() then return end
   local S = ns.Session
   S.In("dungeon", function()
     local s = S.Get()
@@ -557,7 +566,7 @@ end
 
 -- Chaque seconde : le groupe se bat et le chrono ne tourne pas.
 function D.CheckCombat()
-  if not ns.char.inDungeon or not ns.db.autoStart then return end
+  if not ns.char.inDungeon or not D.AutoStart() then return end
   if not ns.Session.In("dungeon", ns.Session.Get).running and groupFighting() then D.OnCombat() end
 end
 

@@ -34,7 +34,10 @@ function UI.ToggleTimer()
       return
     elseif view == "dungeon" and not ns.char.inDungeon and S.In(view, S.State) == "stopped" then
       S.In(view, S.Get).hold = nil -- après un Annuler : le premier combat relance bien le chrono
-      ns.Print(L"entre dans un donjon : le chrono démarrera au premier combat.")
+      local how = ns.db.dungeonStart
+      ns.Print(how == "enter" and L"entre dans un donjon : le chrono démarrera dès l'entrée."
+        or how == "manual" and L"entre dans un donjon, puis clique sur Démarrer."
+        or L"entre dans un donjon : le chrono démarrera au premier combat.")
       return
     end
     S.In(view == "farm" and "dungeon" or "farm", S.Pause)
@@ -204,7 +207,7 @@ function UI.CreateOptions()
   if UI.options then return UI.options end
   local o = _G.CreateFrame("Frame", "GPHOptions", _G.UIParent)
   UI.options = o
-  o:SetSize(230, 516)
+  o:SetSize(230, 544)
   o:SetFrameStrata("DIALOG")
   o:SetClampedToScreen(true)
   o:EnableMouse(true)
@@ -333,12 +336,22 @@ function UI.CreateOptions()
   UI.rareSkullBtn = T.Button(o, "On", 50, 20)
   UI.rareSkullBtn:SetPoint("TOPRIGHT", -14, -444)
   UI.rareSkullBtn:SetScript("OnClick", function() ns.Rares.SetSkull(ns.db.rareSkull == false); UI.MarkChoices() end)
+  local ds = T.Text(o, "Small", T.muted)
+  ds:SetPoint("TOPLEFT", 14, -476)
+  T.Say(ds, K"Chrono de donjon")
+  UI.dungeonStartBtn = T.Button(o, "", 88, 20)
+  UI.dungeonStartBtn:SetPoint("TOPRIGHT", -14, -472)
+  UI.dungeonStartBtn:SetScript("OnClick", function()
+    ns.db.dungeonStart = ({ combat = "enter", enter = "manual" })[ns.db.dungeonStart or "combat"] or "combat"
+    UI.MarkChoices()
+  end)
+  UI.Tooltip(UI.dungeonStartBtn, K"Quand le chrono Donjon démarre : au premier combat (l'attente du groupe ne compte pas), dès l'entrée, ou à la main avec Démarrer. Il s'arrête en sortant du donjon.")
   UI.Tooltip(UI.rareSkullBtn, K"Une tête de mort au-dessus du rare, sans le cibler. Visible par toi seul : la vraie marque du jeu demande un clic.")
 
   -- Second volet, collé au premier : prix, affichages à l'écran, minicarte.
   local p = _G.CreateFrame("Frame", "GPHOptions2", o)
   UI.options2 = p
-  p:SetSize(230, 516)
+  p:SetSize(230, 544)
   p:EnableMouse(true)
   p.bg = p:CreateTexture(nil, "BACKGROUND")
   p.bg:SetAllPoints(p)
@@ -421,7 +434,7 @@ function UI.CreateOptions()
   reset:SetScript("OnClick", function() H.ResetPositions() end)
 
   UI.tutoBtn = T.Button(o, K"Revoir le tutoriel", 202, 22)
-  UI.tutoBtn:SetPoint("TOPLEFT", 14, -480)
+  UI.tutoBtn:SetPoint("TOPLEFT", 14, -508)
   UI.tutoBtn:SetScript("OnClick", function() o:Hide(); UI.StartTour() end)
 
   o:Hide()
@@ -462,6 +475,11 @@ function UI.MarkChoices()
     local snd = ns.Rares.Current()
     T.Say(UI.rareSoundBtn, snd and snd.name or "Aucun")
     UI.rareSoundBtn:SetTint(ns.Rares.Current() and T.gold or nil)
+  end
+  if UI.dungeonStartBtn then
+    local how = ns.db.dungeonStart
+    T.Say(UI.dungeonStartBtn, how == "enter" and "À l'entrée" or how == "manual" and "Manuel" or "Au 1er combat")
+    UI.dungeonStartBtn:SetTint(T.gold)
   end
   if UI.rareSkullBtn then
     local on = ns.db.rareSkull ~= false

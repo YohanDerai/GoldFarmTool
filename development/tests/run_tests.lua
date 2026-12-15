@@ -1222,7 +1222,7 @@ test("donjon en anglais sur un client français : nom, portraits, loots, liste e
   eq(ns.ZoneText(ns.char.history[1].zone), "Deadmines")
 end)
 
-test("donjon : entrée = onglet Donjon et farm en pause, chrono au premier combat, dehors il continue", function()
+test("donjon : entrée = onglet Donjon et farm en pause, chrono au premier combat, arrêté dehors", function()
   local ns = dungeonSetup()
   local S, D, UI = ns.Session, ns.Dungeon, ns.UI
   fire("CHAT_MSG_MONEY", "Vous ramassez 1 Or"); wait(100)
@@ -1235,16 +1235,65 @@ test("donjon : entrée = onglet Donjon et farm en pause, chrono au premier comba
   eq(D.Killed("Theka the Martyr").at, 60)
   fire("ENCOUNTER_END", 595, "Antu’sul", 1, 5, 0); eq(D.Progress(), 1, "échec")
   go(nil)
-  eq(UI.View(), "dungeon", "reste sur Donjon"); eq(S.State(), "running"); eq(S.In("farm", S.State), "paused")
-  wait(500); eq(S.Elapsed(), 560, "le chrono continue dehors"); eq(D.RunTime(), 60, "pas le temps du run")
-  fire("CHAT_MSG_MONEY", "Vous ramassez 1 Or"); eq(S.In("dungeon", S.Get).money, 30000)
-  go(ZF); eq(S.Elapsed(), 560); eq(D.Progress(), 1); wait(40); eq(D.RunTime(), 600, "retour dans le même run")
+  eq(UI.View(), "dungeon", "reste sur Donjon"); eq(S.State(), "paused", "arrêté en sortant"); eq(S.In("farm", S.State), "paused")
+  wait(500); eq(S.Elapsed(), 60, "dehors ne compte pas"); eq(D.RunTime(), 60)
+  fire("CHAT_MSG_MONEY", "Vous ramassez 1 Or"); eq(S.In("dungeon", S.Get).money, 20000, "rien dehors"); eq(S.In("farm", S.Get).money, 10000)
+  go(ZF); eq(S.State(), "paused", "attend le combat"); eq(D.Progress(), 1)
+  fire("PLAYER_REGEN_DISABLED"); eq(S.State(), "running"); wait(40); eq(D.RunTime(), 100, "retour dans le même run")
   eq(#ns.char.history, 0)
-  -- dehors : Pause et Démarrer à la main, un seul chrono à la fois
-  go(nil); UI.startBtn.scripts.OnClick(); eq(S.In("dungeon", S.State), "paused"); wait(100)
-  UI.startBtn.scripts.OnClick(); eq(S.In("dungeon", S.State), "running"); eq(S.In("dungeon", S.Elapsed), 600)
+  -- dehors : Démarrer à la main, un seul chrono à la fois
+  go(nil); eq(S.In("dungeon", S.State), "paused"); wait(100)
+  UI.startBtn.scripts.OnClick(); eq(S.In("dungeon", S.State), "running"); eq(S.In("dungeon", S.Elapsed), 100)
   UI.SetView("farm"); UI.startBtn.scripts.OnClick(); eq(S.In("farm", S.State), "running"); eq(S.In("dungeon", S.State), "paused"); eq(S.Mode(), "farm")
   UI.SetView("dungeon"); UI.startBtn.scripts.OnClick(); eq(S.In("farm", S.State), "paused"); eq(S.Mode(), "dungeon")
+end)
+
+test("donjon : option chrono dès l'entrée, arrêté en sortant, farm relancé à la main entre deux runs", function()
+  local ns = dungeonSetup()
+  local S, D, UI = ns.Session, ns.Dungeon, ns.UI
+  eq(ns.db.dungeonStart, "combat")
+  UI.CreateOptions(); local b = UI.dungeonStartBtn
+  eq(b.text, "Au 1er combat"); b.scripts.OnClick(b); eq(ns.db.dungeonStart, "enter"); eq(b.text, "À l'entrée")
+  go(ZF); eq(S.State(), "running", "dès l'entrée"); wait(100); bossKill(596, "Theka")
+  go(nil); eq(S.State(), "paused"); eq(S.Elapsed(), 100); wait(300)
+  go(ZF); eq(S.State(), "running", "repart au retour"); eq(S.Elapsed(), 100); wait(50); eq(D.RunTime(), 150); eq(D.Progress(), 1)
+  -- démarrage auto coupé : rien ne démarre seul
+  go(nil); ns.db.autoStart = false; go(ZF); eq(S.State(), "paused"); ns.db.autoStart = true
+  -- entre deux runs, Démarrer sur l'onglet Farming : le farm reprend la main dehors
+  go(nil); UI.SetView("farm"); UI.startBtn.scripts.OnClick()
+  eq(S.Mode(), "farm"); eq(S.In("farm", S.State), "running"); eq(S.In("dungeon", S.State), "paused")
+  fire("CHAT_MSG_MONEY", "Vous ramassez 1 Or"); eq(S.In("farm", S.Get).money, 10000); eq(S.In("dungeon", S.Get).money, 0)
+  go(ZF); eq(S.Mode(), "dungeon"); eq(S.In("farm", S.State), "paused"); eq(S.State(), "running")
+  -- Manuel : rien ne démarre seul, ni l'entrée, ni le combat, ni le butin
+  b.scripts.OnClick(b); eq(ns.db.dungeonStart, "manual"); eq(b.text, "Manuel")
+  go(nil); UI.SetView("dungeon"); UI.resetOnlyBtn.scripts.OnClick(); eq(S.In("dungeon", S.State), "stopped")
+  go({ name = "Stratholme", map = 329 }); eq(S.State(), "stopped", "pas à l'entrée")
+  fire("PLAYER_REGEN_DISABLED"); W.units.party2 = { combat = true }; UI.onTick(); W.units.party2 = nil
+  fire("CHAT_MSG_MONEY", "Votre part du butin : 2 Argent"); eq(S.State(), "stopped", "ni au combat ni au butin")
+  UI.startBtn.scripts.OnClick(); eq(S.State(), "running", "Démarrer à la main"); wait(30)
+  go(nil); eq(S.State(), "paused", "arrêté en sortant"); go({ name = "Stratholme", map = 329 })
+  fire("PLAYER_REGEN_DISABLED"); eq(S.State(), "paused"); UI.startBtn.scripts.OnClick(); eq(S.State(), "running")
+  go(nil); UI.resetOnlyBtn.scripts.OnClick(); W.chat = {}; UI.startBtn.scripts.OnClick(); assert(chatHas("entre dans un donjon, puis clique sur Démarrer."))
+  -- en anglais
+  UI.SetLang("en"); eq(b.text, "Manual"); b.scripts.OnClick(b); eq(b.text, "1st fight"); eq(ns.db.dungeonStart, "combat")
+  b.scripts.OnClick(b); eq(b.text, "On entry")
+end)
+
+test("resets : la pastille du donjon en cours est verte, jusqu'à son reset", function()
+  local ns = dungeonSetup()
+  local UI, D, T = ns.UI, ns.Dungeon, ns.Theme
+  _G.ResetInstances = function() fire("CHAT_MSG_SYSTEM", "Zul'Farrak a été réinitialisé.") end
+  UI.SetView("dungeon")
+  local function colors() UI.DrawResets(); local out = {}
+    for i, c in ipairs(UI.resetBar.slots) do out[i] = c.fill.color[2] == T.green[2] and c.fill.color[1] == T.green[1] and "g" or "v" end
+    return table.concat(out) end
+  eq(colors(), "vvvvv", "aucun donjon")
+  go(ZF); eq(colors(), "vvvvg", "en cours : la place qu'il prendra"); eq(D.CurrentEntry().name, "Zul'Farrak")
+  go(nil); eq(colors(), "vvvvg", "dehors, pas encore réinitialisé")
+  UI.resetBar.scripts.OnEnter(UI.resetBar)
+  UI.resetBar.scripts.OnMouseUp(UI.resetBar, "LeftButton"); eq(colors(), "vvvvv", "réinitialisé : place prise, plus en cours")
+  go(ZF); eq(colors(), "vvvgv", "nouvelle instance : à côté de la place prise")
+  _G.ResetInstances = nil
 end)
 
 test("donjon : mort et fantôme = même run, dernier boss = temps, réinitialisation = historique", function()
@@ -1257,17 +1306,17 @@ test("donjon : mort et fantôme = même run, dernier boss = temps, réinitialisa
   wait(100); go(nil)
   fire("CHAT_MSG_SYSTEM", "Scholomance a été réinitialisé."); eq(#ns.char.history, 0, "autre donjon")
   fire("CHAT_MSG_SYSTEM", SECRET)
-  fire("CHAT_MSG_SYSTEM", "Zul’Farrak a été réinitialisé."); eq(#ns.char.history, 0, "la session continue"); eq(S.State(), "running")
+  fire("CHAT_MSG_SYSTEM", "Zul’Farrak a été réinitialisé."); eq(#ns.char.history, 0, "la session continue"); eq(S.State(), "paused")
   local r = S.Get().runs[1]
   eq(#S.Get().runs, 1); eq(r.zone, "Zul'Farrak"); eq(r.bosses, 3); eq(r.total, 7); eq(r.clear, 600); eq(r.time, 700)
   assert(chatHas("run 1 terminé : Zul'Farrak, 3 boss en 00:11:40"))
-  wait(50); go(ZF); eq(D.Progress(), 0); eq(S.Elapsed(), 750); eq(D.RunTime(), 0)
-  wait(400); bossKill(600, "Ukorz"); eq(S.Get().clear, 400, "temps de ce run"); eq(D.Killed("Chief Ukorz Sandscalp").at, 400)
+  wait(50); go(ZF); eq(D.Progress(), 0); eq(S.Elapsed(), 700, "dehors ne compte pas"); eq(D.RunTime(), 0)
+  fire("PLAYER_REGEN_DISABLED"); wait(400); bossKill(600, "Ukorz"); eq(S.Get().clear, 400, "temps de ce run"); eq(D.Killed("Chief Ukorz Sandscalp").at, 400)
   UI.Refresh(); eq(plain(UI.stats.count.text), "Run 2 · 6:40 · 1 / 7 boss"); assert(plain(UI.RunRows()[2].right) == "11:40 · 3 boss")
   -- 2e run fini, Reset à la main dehors avant la réinitialisation : les deux runs sont enregistrés
   wait(100); go(nil); wait(30); UI.resetBtn.scripts.OnClick()
   local h = ns.char.history[1]
-  eq(#ns.char.history, 1); eq(h.dungeon, true); eq(h.zone, "Zul'Farrak"); eq(#h.runs, 2); eq(h.runs[2].time, 500); eq(h.bosses, 4); eq(h.clear, 400); eq(h.duration, 1280)
+  eq(#ns.char.history, 1); eq(h.dungeon, true); eq(h.zone, "Zul'Farrak"); eq(#h.runs, 2); eq(h.runs[2].time, 500); eq(h.bosses, 4); eq(h.clear, 400); eq(h.duration, 1200)
   eq(S.In("dungeon", S.State), "stopped"); local n, t = S.Runs(h); eq(n, 2); eq(t, 1200)
   fire("CHAT_MSG_SYSTEM", "Zul’Farrak a été réinitialisé."); eq(S.In("dungeon", S.Get).runs, nil); eq(#ns.char.history, 1)
   eq(#S.In("farm", S.ZoneList), 0, "pas dans l'historique Farming"); eq(#S.In("dungeon", S.ZoneList), 1)
@@ -1282,10 +1331,10 @@ test("donjon : nouvelle instance sans message, découverte quand un boss meurt u
   local ns = dungeonSetup()
   local S, D = ns.Session, ns.Dungeon
   go(ZF); fire("PLAYER_REGEN_DISABLED"); wait(600); bossKill(596, "Theka"); wait(100); go(nil); wait(300)
-  go(ZF); wait(150); bossKill(595, "Antu"); wait(50); bossKill(596, "Theka")
-  eq(#S.Get().runs, 1); eq(S.Get().runs[1].time, 700); eq(S.Get().runs[1].bosses, 1); eq(D.RunTime(), 200); eq(S.Elapsed(), 1200); eq(D.Progress(), 2, "Antu'sul était déjà du nouveau run")
+  go(ZF); fire("PLAYER_REGEN_DISABLED"); wait(150); bossKill(595, "Antu"); wait(50); bossKill(596, "Theka")
+  eq(#S.Get().runs, 1); eq(S.Get().runs[1].time, 700); eq(S.Get().runs[1].bosses, 1); eq(D.RunTime(), 200); eq(S.Elapsed(), 900); eq(D.Progress(), 2, "Antu'sul était déjà du nouveau run")
   eq(D.Killed("Antu'sul").at, 150)
-  wait(50); go(nil); wait(1900); tick(); eq(#S.Get().runs, 2, "30 min dehors : run fini"); eq(S.Get().runs[2].time, 250); eq(ns.char.instance, nil); eq(S.State(), "running", "chrono intact")
+  wait(50); go(nil); wait(1900); tick(); eq(#S.Get().runs, 2, "30 min dehors : run fini"); eq(S.Get().runs[2].time, 250); eq(ns.char.instance, nil); eq(S.State(), "paused", "chrono arrêté, session gardée")
   go(ZF); wait(60); go(nil); wait(1900); tick(); eq(#S.Get().runs, 2, "aller-retour sans boss : pas un run")
   -- rien en cours : la sortie revient au farm
   ns.UI.resetBtn.scripts.OnClick(); go(ZF); go(nil); eq(ns.UI.View(), "farm")
@@ -1409,7 +1458,7 @@ test("donjon : Reset réinitialise aussi le jeu, Reset GPH non, la barre des res
   UI.SetView("dungeon"); click(); eq(n, 0, "rien à réinitialiser")
   run(); click(); eq(n, 0); assert(chatHas("sors d'abord")); go(nil)
   W.group = true; click(); eq(n, 0); assert(chatHas("chef du groupe")); W.leader = true
-  click(); eq(n, 1); eq(S.State(), "running", "chrono intact"); eq(#S.Get().runs, 1); eq(D.Progress(), 0)
+  click(); eq(n, 1); eq(S.State(), "paused", "arrêté dehors, session gardée"); eq(#S.Get().runs, 1); eq(D.Progress(), 0)
   click(); eq(n, 1, "déjà réinitialisé")
   run(); go(nil); UI.resetOnlyBtn.scripts.OnClick(); eq(n, 1, "GPH seul"); eq(#ns.char.history, 1); eq(#ns.char.history[1].runs, 2)
   UI.resetBtn.scripts.OnClick(); eq(n, 2); eq(ns.char.instance, nil)

@@ -92,8 +92,8 @@ Ailes (Monastère, Stratholme, Pic Rochenoire, Hache-tripes) : reconnues par la 
 - Cercle orange : un rare a été aperçu, par toi ou par la cible d'un membre du groupe. Le jeu cache son nom : Gold Farm Tool se fie au portrait argenté,
   au niveau et à la barre de mana ou de rage, donc parfois plusieurs candidats.
 - Groinfendu, Pyromancien Loregrain et Tsu'zee n'ont pas de portrait argenté : ils ne s'allument qu'au début du combat, ou avec **Chercher les rares**.
-- **Chrono** : part au premier combat, puis ne s'arrête que si tu cliques sur **Pause**, **Reset** ou **Annuler**.
-  Il continue dehors et d'un run à l'autre : le butin ramassé entre deux runs compte aussi dans Donjon.
+- **Chrono** : part au premier combat, ou dès l'entrée, ou à la main avec **Démarrer** (options : **Chrono de donjon**), et s'arrête en sortant du donjon.
+  Il repart au retour : une session peut contenir plusieurs runs, sans le temps passé dehors entre deux.
 - **Run 3 · 8:12** (en haut à droite) : le run en cours, de l'entrée à la dernière sortie. Un run se termine quand le donjon
   est réinitialisé, quand tu entres dans un autre, ou après 30 min dehors. Son temps s'affiche dans le chat,
   dans « Temps moyen » et en haut de l'onglet Historique. Moins de 5 min sans aucun boss : pas compté comme un run.
