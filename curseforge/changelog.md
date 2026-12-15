@@ -1,3 +1,10 @@
+# 1.5.0
+
+- Rare alerts: as soon as a rare's health bar shows up, a sound plays and its name appears in the middle of the screen and in chat. In dungeons and while farming, no need to target it.
+- Pick the sound in the options: 14 alert sounds (raid warning, ready check, alarm clock, boss whisper, war horn, epic loot...) or none. Click to hear the next one, right-click for the previous one.
+- A skull appears above the rare, without targeting it. Only you see it (the game's real mark needs a click). On/Off in the options.
+- The same rare alerts once every 5 minutes, even if it leaves your view and comes back.
+
 # 1.4.1
 
 - Resets: the game allows 5 resets per hour for all dungeons together, not 5 per dungeon. One resets bar for every dungeon again, and the "other dungeons" line is gone.

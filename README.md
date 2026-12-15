@@ -20,7 +20,7 @@ Le dossier des addons de WoW Forever est
 2. L'ouvrir : il contient un dossier `GoldFarmTool-main`.
 3. Copier le dossier `GoldFarmTool` qui est **dedans** vers le dossier `AddOns` (le reste ne sert pas au jeu).
 
-**Option 2 : avec le zip de l'addon** (par exemple `GoldFarmTool-1.4.1.zip` reçu d'un ami)
+**Option 2 : avec le zip de l'addon** (par exemple `GoldFarmTool-1.5.0.zip` reçu d'un ami)
 
 1. Clic droit sur le zip, « Extraire tout… », et choisir le dossier `AddOns` comme destination.
 2. C'est tout : le zip contient directement le dossier `GoldFarmTool`.
@@ -84,6 +84,8 @@ Ailes (Monastère, Stratholme, Pic Rochenoire, Hache-tripes) : reconnues par la 
 - **Clic molette** : marque un boss mort ou vivant à la main.
 - **Rare mort** : reconnu par le cadavre que tu fouilles, par son butin (ramassé ou tiré aux dés par n'importe qui du groupe),
   ou par son niveau. Deux rares du même niveau et aucun butin vu : Gold Farm Tool te demande de cliquer sur son portrait près du corps.
+- **Alerte des rares** : dès que la barre de vie d'un rare apparaît (touche V), un son au choix (options : **Son des rares**, 14 sons ou aucun),
+  son nom au milieu de l'écran et une tête de mort au-dessus de lui, visible par toi seul. En donjon comme en farm.
 - **Portrait qui scintille** : rare trouvé (cercle vert) ou aperçu (cercle orange), jusqu'à sa mort.
 - **Même place** : Seigneur magus / Seigneur de guerre Pierre-du-pic, et les trois rares du Cimetière, ne sont jamais là ensemble.
   Quand l'un est trouvé ou meurt, la lueur des autres s'arrête (liste dans `Bosses.lua`).
