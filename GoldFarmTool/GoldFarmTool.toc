@@ -21,6 +21,7 @@ Pools.lua
 Dungeon.lua
 Loot.lua
 Alerts.lua
+Rares.lua
 Junk.lua
 Theme.lua
 UI.lua

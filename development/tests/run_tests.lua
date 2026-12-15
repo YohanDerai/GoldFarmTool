@@ -2012,7 +2012,7 @@ test("langue : tout est traduit, anglais hors client français, choix dans les o
     if not a:find("%%H") then eq(spec(b), spec(a), a) end
     eq(b:match("%s*$"), a:match("%s*$"), a); assert(not b:find("[\128-\255]"), b)
   end
-  for _, f in ipairs({ "Core", "Prices", "Pools", "Dungeon", "Alerts", "Junk", "Theme", "UI", "DungeonUI", "Hud", "Detail", "Commands" }) do
+  for _, f in ipairs({ "Core", "Prices", "Pools", "Dungeon", "Alerts", "Junk", "Theme", "UI", "DungeonUI", "Hud", "Detail", "Rares", "Commands" }) do
     local h = assert(io.open(ADDON_DIR .. f .. ".lua")); local text = h:read("a"); h:close()
     for k in text:gmatch('[^%w_][LK]"(.-[^\\])"') do
       local v = assert(load('return "' .. k .. '"'))(); assert(ns.EN[v], f .. " : " .. k)
@@ -2449,6 +2449,59 @@ test("donjon : chaque run garde son butin, le détail de la session les sépare"
   local all = table.concat(texts, "|")
   assert(all:find("Run 1", 1, true) and all:find("Run 2", 1, true) and all:find("5× Cuir", 1, true), all)
   eq(S.In("dungeon", S.Get).runLoot, nil, "nouvelle session : rien")
+end)
+
+test("rares : son au choix, nom à l'écran et tête de mort au-dessus, sans cibler", function()
+  local ns = boot()
+  local R, UI = ns.Rares, ns.UI
+  local played = {}
+  _G.SOUNDKIT = { RAID_WARNING = 8959, READY_CHECK = 8960 }
+  _G.PlaySound = function(id) played[#played + 1] = id end
+  _G.UnitClassification = function(u) return W.units[u] and W.units[u].class end
+  _G.UnitCanAttack = function(_, u) return W.units[u] ~= nil and not W.units[u].friend end
+  _G.GetRaidTargetIndex = function(u) return W.units[u] and W.units[u].mark end
+  local plates = {}
+  _G.C_NamePlate = { GetNamePlateForUnit = function(u) plates[u] = plates[u] or newFrame("Frame"); return plates[u] end,
+    GetNamePlates = function() local out = {}; for u, p in pairs(plates) do p.namePlateUnitToken = u; out[#out + 1] = p end return out end }
+  eq(ns.db.rareSound, "RAID_WARNING"); eq(ns.db.rareSkull, true)
+  assert(#R.SOUNDS >= 10, "au moins 10 sons")
+  W.units.nameplate1 = { guid = "Creature-0-1-0-1-9736-01", name = "Quartermaster Zigris", class = "rareelite" }
+  fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+  eq(played[1], 8959); assert(chatHas("Rare repéré : Quartermaster Zigris"))
+  local skull = R.skulls[plates.nameplate1]
+  assert(skull and skull.shown, "tête de mort au-dessus"); eq(skull.tex.texture, R.SKULL)
+  -- il sort du champ de vision puis revient : pas de deuxième son
+  fire("NAME_PLATE_UNIT_REMOVED", "nameplate1"); eq(skull.shown, false)
+  fire("NAME_PLATE_UNIT_ADDED", "nameplate1"); eq(#played, 1); eq(skull.shown, true)
+  -- une vraie marque du jeu : pas de deuxième icône
+  W.units.nameplate1.mark = 8; fire("RAID_TARGET_UPDATE"); eq(skull.shown, false)
+  W.units.nameplate1.mark = nil; fire("RAID_TARGET_UPDATE"); eq(skull.shown, true)
+  -- mort : la tête de mort s'en va
+  W.units.nameplate1.dead = true; fire("UNIT_HEALTH", "nameplate1"); eq(skull.shown, false)
+  -- monstres normaux et rares amicaux : rien
+  W.units.nameplate2 = { guid = "Creature-0-1-0-1-100-02", name = "Orc", class = "normal" }
+  W.units.nameplate3 = { guid = "Creature-0-1-0-1-101-03", name = "Ami", class = "rare", friend = true }
+  fire("NAME_PLATE_UNIT_ADDED", "nameplate2"); fire("NAME_PLATE_UNIT_ADDED", "nameplate3"); eq(#played, 1)
+  -- options : clic = son suivant (joué), clic droit = précédent, « Aucun » coupe le son
+  UI.CreateOptions()
+  local b = UI.rareSoundBtn
+  eq(b.text, "Alerte de raid")
+  b.scripts.OnClick(b, "LeftButton"); eq(ns.db.rareSound, "READY_CHECK"); eq(played[#played], 8960); eq(b.text, "Appel « Prêt ? »")
+  b.scripts.OnClick(b, "RightButton"); eq(ns.db.rareSound, "RAID_WARNING")
+  b.scripts.OnClick(b, "RightButton"); eq(ns.db.rareSound, "none"); eq(b.text, "Aucun")
+  b.scripts.OnClick(b, "RightButton"); eq(ns.db.rareSound, R.SOUNDS[#R.SOUNDS].key, "fait le tour")
+  eq(played[#played], R.SOUNDS[#R.SOUNDS].id, "pas dans SOUNDKIT : son par son numéro")
+  ns.db.rareSound = "none"; local n = #played
+  W.units.nameplate4 = { guid = "Creature-0-1-0-1-102-04", name = "Gizrul", class = "rareelite" }
+  fire("NAME_PLATE_UNIT_ADDED", "nameplate4"); eq(#played, n, "aucun son"); assert(chatHas("Rare repéré : Gizrul"))
+  assert(R.skulls[plates.nameplate4].shown)
+  -- tête de mort coupée dans les options
+  UI.rareSkullBtn.scripts.OnClick(UI.rareSkullBtn); eq(ns.db.rareSkull, false); eq(R.skulls[plates.nameplate4].shown, false)
+  eq(UI.rareSkullBtn.text, "Off")
+  UI.rareSkullBtn.scripts.OnClick(UI.rareSkullBtn); eq(R.skulls[plates.nameplate4].shown, true, "remise sur les rares visibles")
+  -- en anglais
+  UI.SetLang("en"); ns.db.rareSound = "RAID_WARNING"; UI.MarkChoices(); eq(b.text, "Raid warning")
+  _G.SOUNDKIT, _G.C_NamePlate, _G.UnitCanAttack, _G.GetRaidTargetIndex = nil, nil, nil, nil
 end)
 
 test("autonome : aucun autre addon nommé dans le code, sauf Auctionator en option", function()

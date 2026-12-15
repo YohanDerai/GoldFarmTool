@@ -204,7 +204,7 @@ function UI.CreateOptions()
   if UI.options then return UI.options end
   local o = _G.CreateFrame("Frame", "GPHOptions", _G.UIParent)
   UI.options = o
-  o:SetSize(230, 460)
+  o:SetSize(230, 516)
   o:SetFrameStrata("DIALOG")
   o:SetClampedToScreen(true)
   o:EnableMouse(true)
@@ -318,10 +318,27 @@ function UI.CreateOptions()
   UI.autoScanBtn:SetScript("OnClick", function() ns.db.autoScan = not ns.db.autoScan; UI.MarkChoices() end)
   UI.Tooltip(UI.autoScanBtn, K"Scanne tout l'HV à chaque ouverture (au plus toutes les 15 min). Coupé si Auctionator le fait déjà.")
 
+  -- Rares : le son qui prévient (clic : suivant, joué pour l'essayer) et la tête de mort au-dessus d'eux.
+  local rs = T.Text(o, "Small", T.muted)
+  rs:SetPoint("TOPLEFT", 14, -420)
+  T.Say(rs, K"Son des rares")
+  UI.rareSoundBtn = T.Button(o, "", 120, 20)
+  UI.rareSoundBtn:SetPoint("TOPRIGHT", -14, -416)
+  UI.rareSoundBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  UI.rareSoundBtn:SetScript("OnClick", function(_, btn) ns.Rares.Cycle(btn == "RightButton" and -1 or 1); UI.MarkChoices() end)
+  UI.Tooltip(UI.rareSoundBtn, K"Joué quand un rare apparaît. Clic : son suivant (il est joué pour l'essayer). Clic droit : précédent.")
+  local sk = T.Text(o, "Small", T.muted)
+  sk:SetPoint("TOPLEFT", 14, -448)
+  T.Say(sk, K"Tête de mort sur les rares")
+  UI.rareSkullBtn = T.Button(o, "On", 50, 20)
+  UI.rareSkullBtn:SetPoint("TOPRIGHT", -14, -444)
+  UI.rareSkullBtn:SetScript("OnClick", function() ns.Rares.SetSkull(ns.db.rareSkull == false); UI.MarkChoices() end)
+  UI.Tooltip(UI.rareSkullBtn, K"Une tête de mort au-dessus du rare, sans le cibler. Visible par toi seul : la vraie marque du jeu demande un clic.")
+
   -- Second volet, collé au premier : prix, affichages à l'écran, minicarte.
   local p = _G.CreateFrame("Frame", "GPHOptions2", o)
   UI.options2 = p
-  p:SetSize(230, 460)
+  p:SetSize(230, 516)
   p:EnableMouse(true)
   p.bg = p:CreateTexture(nil, "BACKGROUND")
   p.bg:SetAllPoints(p)
@@ -404,7 +421,7 @@ function UI.CreateOptions()
   reset:SetScript("OnClick", function() H.ResetPositions() end)
 
   UI.tutoBtn = T.Button(o, K"Revoir le tutoriel", 202, 22)
-  UI.tutoBtn:SetPoint("TOPLEFT", 14, -424)
+  UI.tutoBtn:SetPoint("TOPLEFT", 14, -480)
   UI.tutoBtn:SetScript("OnClick", function() o:Hide(); UI.StartTour() end)
 
   o:Hide()
@@ -441,6 +458,16 @@ function UI.MarkChoices()
     b:SetTint(on and T.gold or nil)
   end
   if UI.feedTimeBtn then UI.feedTimeBtn:SetText((ns.db.feedTime or 5) .. " s") end
+  if UI.rareSoundBtn then
+    local snd = ns.Rares.Current()
+    T.Say(UI.rareSoundBtn, snd and snd.name or "Aucun")
+    UI.rareSoundBtn:SetTint(ns.Rares.Current() and T.gold or nil)
+  end
+  if UI.rareSkullBtn then
+    local on = ns.db.rareSkull ~= false
+    T.Say(UI.rareSkullBtn, on and "On" or "Off")
+    UI.rareSkullBtn:SetTint(on and T.gold or nil)
+  end
   if UI.placeBtn then UI.placeBtn:SetTint(ns.Hud.editing and T.gold or nil) end
   if UI.scanBtn then UI.scanBtn:SetTint(ns.Prices.atAH and not ns.Prices.scan and T.gold or nil) end
   if UI.MarkWelcome then UI.MarkWelcome() end

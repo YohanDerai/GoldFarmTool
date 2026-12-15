@@ -17,6 +17,8 @@ ns.DEFAULTS = {
   bagAlert = 2,          -- alerte quand il reste ce nombre de places libres (0 = off)
   poolMinutes = 70,      -- minuteur des remous élémentaires (0 = off)
   sound = true,
+  rareSound = "RAID_WARNING", -- son quand un rare apparaît (nom dans Rares.SOUNDS, "none" = aucun)
+  rareSkull = true,      -- tête de mort au-dessus des rares (visible par le joueur seul)
   feed = true,           -- fil de butin à l'écran
   feedTime = 5,          -- secondes d'affichage d'une ligne du fil
   feedAlpha = 0.6,       -- opacité du fond des lignes du fil

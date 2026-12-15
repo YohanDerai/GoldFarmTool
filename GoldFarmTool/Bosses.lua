@@ -197,7 +197,10 @@ function B.OnUnit(unit, died)
   for _, e in ipairs(found) do
     if e.rare and not D.Killed(e.kill) and not mateFound(e) and not D.spotted[e.id] then D.spotted[e.id], new = true, true end
   end
-  if new then ns.Fire("GPH_UPDATE") end
+  if new then
+    ns.Fire("GPH_UPDATE")
+    if ns.Rares then ns.Rares.Alert(unit) end -- repéré au survol ou en cible, sans barre de vie
+  end
   return true
 end
 
