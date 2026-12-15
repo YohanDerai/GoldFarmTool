@@ -1,3 +1,9 @@
+# 1.6.0
+
+- Dungeon timer option: start it at the first fight, as soon as you enter, or by hand with Start (Manual). Click the option to switch.
+- The Dungeon timer now stops when you leave the dungeon, and starts again when you come back. Time spent outside between runs no longer counts in your gold per hour.
+- Resets bar: the current dungeon shows as a green slot, the one it will take when you reset it. Hover the bar to see its name.
+
 # 1.5.0
 
 - Rare alerts: as soon as a rare's health bar shows up, a sound plays and its name appears in the middle of the screen and in chat. In dungeons and while farming, no need to target it.
