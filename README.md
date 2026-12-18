@@ -117,6 +117,7 @@ Gold Farm Tool relève les prix tout seul quand tu ouvres l'hôtel des ventes (t
 Garde la fenêtre ouverte jusqu'au message « prix de l'HV enregistrés ». Tes recherches les mettent aussi à jour.
 `/gft scan` lance une lecture, `/gft scan auto` coupe ou remet la lecture automatique.
 Si Auctionator est installé, Gold Farm Tool utilise ses prix d'abord et ne lance pas de lecture automatique.
+Armes et armures : s'il ne reste que des annonces bien trop chères, Gold Farm Tool compte l'objet à son prix bas habituel des derniers jours.
 
 ## Métiers de récolte
 

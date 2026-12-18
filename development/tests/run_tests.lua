@@ -2476,6 +2476,50 @@ test("tendance : l'historique d'Auctionator (pic du jour) se mélange à celui d
   eq(#Pr.History(30), 1, "Auctionator en panne : GFT seul")
 end)
 
+test("prix : un vert dont il ne reste que l'annonce à 50 po est compté à son prix habituel", function()
+  local ns = boot()
+  local Pr, DAY, CAPE, OIL = ns.Prices, 86400, 10267, 31
+  W.items[CAPE] = { name = "Cape ouvragée", sell = 13300, quality = 2, class = 4 }
+  W.items[OIL] = { name = "Huile", sell = 10 }
+  local link = "|cff1eff00|Hitem:10267::::::::60|h[Cape ouvragée de protection]|h|r"
+  -- Relevés réels (Auctionator, 18/12/2026), en pièces d'argent, du plus récent au plus ancien
+  local db
+  local function set(suffix, base)
+    db = { ["gr:10267:44"] = suffix, ["10267"] = base, ["31"] = { 5000, 100, 100, 100, 100 } }
+    W.ah[CAPE], W.ah[OIL] = suffix[1] * 100, 500000
+  end
+  _G.Auctionator.Constants = { SCAN_DAY_0 = W.t - 100 * DAY }
+  _G.Auctionator.Utilities = { DBKeyFromLink = function(l, fn) fn(l == link and { "gr:10267:44", "10267" } or { l:match("item:(%d+)") }) end }
+  _G.Auctionator.Database = { GetPriceHistory = function(_, key)
+    local out = {}
+    for i, x in ipairs(db[key] or {}) do out[i] = { rawDay = 101 - i, minSeen = x * 100, maxSeen = x * 100 } end
+    return out
+  end }
+  set({ 5068, 5068, 5068, 1080, 310, 570 }, { 1960, 5070, 250, 3570, 500, 300 })
+  local e = { id = CAPE, link = link }; Pr.Refresh(e)
+  eq(e.ah, 57000, "pas 50 po"); local _, _, ask = Pr.AuctionPrice(CAPE, link); eq(ask, 506800)
+  eq(Pr.Advice(e).kind, "dear"); assert(ns.UI.AdviceText(Pr.Advice(e)):find("trop chères", 1, true))
+  -- suffixe vraiment recherché, au même prix tous les jours : gardé
+  set({ 900, 910, 890, 900, 905 }, { 250, 250, 250, 250, 250 }); eq(Pr.AuctionPrice(CAPE, link), 90000)
+  -- bradé aujourd'hui : le prix du jour
+  set({ 200, 910, 890, 900, 905 }, { 200, 250, 250, 250, 250 }); eq(Pr.AuctionPrice(CAPE, link), 20000)
+  -- suffixe vu un seul jour : le prix bas de l'objet, tous suffixes confondus
+  set({ 5000 }, { 5000, 260, 250, 300, 280 }); eq(Pr.AuctionPrice(CAPE, link), 26000)
+  -- tombé sous le prix PNJ : compté au PNJ
+  set({ 5000 }, { 5000, 120, 110, 100, 130 }); Pr.Refresh(e); local unit, src = Pr.UnitValue(e); eq(unit, 13300); eq(src, "vendeur")
+  -- les matériaux et autres objets ne changent pas
+  eq(Pr.AuctionPrice(OIL), 500000)
+  -- Auctionator en panne : pas d'erreur, dernier prix connu
+  _G.Auctionator.Utilities.DBKeyFromLink = function() error("boom") end
+  _G.Auctionator.Database.GetPriceHistory = function() error("boom") end
+  eq(Pr.AuctionPrice(CAPE, link), 500000)
+  -- sans Auctionator : les prix relevés par GFT, jour après jour
+  ns = boot({ noAuctionator = true }); Pr = ns.Prices
+  W.items[CAPE] = { name = "Cape ouvragée", sell = 13300, quality = 2, class = 4 }
+  for _, price in ipairs({ 30000, 26000, 28000, 506800 }) do Pr.OnBrowse({ { itemKey = { itemID = CAPE }, minPrice = price } }); wait(DAY) end
+  eq(Pr.AuctionPrice(CAPE, link), 26000)
+end)
+
 test("donjon : chaque run garde son butin, le détail de la session les sépare", function()
   local ns = dungeonSetup()
   local S, UI = ns.Session, ns.UI

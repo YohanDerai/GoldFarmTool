@@ -86,7 +86,7 @@ local function save(best)
   return n
 end
 
--- Historique d'Auctionator (facultatif) : un prix bas et un prix haut par jour.
+-- Historique d'Auctionator (facultatif) : un prix bas et un prix haut par jour. id : objet, ou clé d'Auctionator.
 function Pr.AuctionatorHistory(id)
   local A = _G.Auctionator
   local db = type(A) == "table" and A.Database
@@ -146,9 +146,10 @@ end
 
 -- Conseil de vente, d'après les prix des derniers jours :
 -- sell : bien au-dessus de son prix habituel ; hold : bien en dessous ; vendor : le PNJ paie plus que l'HV net ;
--- ok : prix normal. nil : invendable à l'HV ou pas assez de jours relevés.
+-- dear : il ne reste que des annonces bien trop chères (équipement) ; ok : prix normal. nil : invendable à l'HV ou pas assez de jours relevés.
 Pr.ADVICE_GAP = 0.15 -- écart avec le prix habituel (médiane des derniers jours) pour conseiller d'agir
 Pr.ADVICE_DAYS = 3   -- jours relevés nécessaires
+Pr.DEAR = 1.5        -- annonce la moins chère / prix retenu : au-delà, trop cher pour y croire
 
 local function median(points)
   local v = {}
@@ -165,8 +166,11 @@ function Pr.Advice(entry, points)
   points = points or Pr.History(entry.id)
   local t = Pr.Trend(points)
   if not t then return nil end
-  local net = Pr.Net(t.now)
+  local price, _, ask = Pr.AuctionPrice(entry.id, entry.link)
+  local dear = price and ask > price * Pr.DEAR
+  local net = Pr.Net(dear and price or t.now)
   if (entry.vendor or 0) >= net then return { kind = "vendor", net = net } end
+  if dear then return { kind = "dear", net = net } end
   if #points < Pr.ADVICE_DAYS then return nil end
   local usual = median(points)
   local gap = usual > 0 and (t.now - usual) / usual or 0
@@ -279,8 +283,60 @@ function Pr.WatchAuctionator()
   end)
 end
 
--- Prix HV et son âge en jours (nil : inconnu). Le plus récent des deux sources ; le même jour, Auctionator.
+--------------------------------------------------------------------------------
+-- Équipement : une annonce n'est pas une vente
+-- Un vert « de l'épervier », « de protection... » n'a souvent que 1 à 3 annonces à l'HV. Les moins chères parties,
+-- il reste celle à 50 po d'un objet qui se vend 3 po. GFT compte donc au plus le prix bas habituel des derniers jours.
+--------------------------------------------------------------------------------
+Pr.GEAR_DAYS = 3 -- jours relevés pour se fier aux prix d'un suffixe précis ; en dessous, ceux de l'objet en général
+
+-- Clé d'Auctionator pour ce suffixe précis (« de l'épervier »), nil si l'objet n'en a pas.
+local function suffixKey(id, link)
+  local U = type(_G.Auctionator) == "table" and _G.Auctionator.Utilities
+  if not link or type(U) ~= "table" or type(U.DBKeyFromLink) ~= "function" then return nil end
+  local key
+  pcall(U.DBKeyFromLink, link, function(keys) key = type(keys) == "table" and keys[1] or nil end)
+  return type(key) == "string" and key ~= tostring(id) and key or nil
+end
+
+-- Prix bas habituel : le quart le moins cher des jours relevés. Renvoie aussi le nombre de jours.
+local function usualLow(byDay)
+  local v = {}
+  for _, price in pairs(byDay) do v[#v + 1] = price end
+  table.sort(v)
+  return v[math.max(1, math.ceil(#v / 4))], #v
+end
+
+local function addDays(byDay, rows)
+  for _, r in ipairs(rows) do
+    if type(r.lo) == "number" and r.lo > 0 then byDay[r.day] = math.min(byDay[r.day] or r.lo, r.lo) end
+  end
+  return byDay
+end
+
+function Pr.GearPrice(id, link, price)
+  if not price or not ns.Session.IsGear(id) then return price end
+  local key = suffixKey(id, link)
+  local low, days = nil, 0
+  if key then low, days = usualLow(addDays({}, Pr.AuctionatorHistory(key))) end
+  if days < Pr.GEAR_DAYS then
+    local all = {}
+    for d, p in pairs(hist()[id] or {}) do all[d] = p end
+    local base = usualLow(addDays(all, Pr.AuctionatorHistory(id)))
+    low = low and base and math.min(low, base) or low or base
+  end
+  return low and math.min(price, low) or price
+end
+
+-- Prix HV retenu et son âge en jours (nil : inconnu), puis le prix de l'annonce la moins chère en ce moment.
 function Pr.AuctionPrice(itemId, link)
+  local price, age = Pr.LastPrice(itemId, link)
+  if not price then return nil end
+  return Pr.GearPrice(itemId, link, price), age, price
+end
+
+-- Dernier prix vu. Le plus récent des deux sources ; le même jour, Auctionator.
+function Pr.LastPrice(itemId, link)
   local a, aAge = Pr.AuctionatorPrice(itemId, link)
   local g = itemId and book()[itemId]
   local t = itemId and seen()[itemId]

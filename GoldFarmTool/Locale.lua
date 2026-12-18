@@ -332,6 +332,7 @@ local EN = {
   ["Bon moment pour vendre : %d %% au-dessus de son prix habituel."] = "Good time to sell: %d%% above its usual price.",
   ["Mieux vaut attendre : %d %% sous son prix habituel."] = "Better wait: %d%% below its usual price.",
   ["Vends-le au PNJ : il paie plus que l'HV, taxe déduite."] = "Sell it to a vendor: it pays more than the AH after the cut.",
+  ["Annonces du moment trop chères : compté à son prix habituel."] = "Current listings are overpriced: counted at its usual price.",
   ["Prix habituel : vends quand tu veux."] = "Usual price: sell whenever you like.",
   ["Clic : tendance du prix HV sur %d jours"] = "Click: auction price trend over %d days",
   ["Conseil de vente à partir de %d jours relevés."] = "Selling advice from %d days of prices.",

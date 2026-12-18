@@ -37,6 +37,7 @@ function UI.AdviceText(a)
   if a.kind == "sell" then return GREEN .. (L"Bon moment pour vendre : %d %% au-dessus de son prix habituel."):format(a.pct) .. "|r" end
   if a.kind == "hold" then return T.RED .. (L"Mieux vaut attendre : %d %% sous son prix habituel."):format(a.pct) .. "|r" end
   if a.kind == "vendor" then return T.GOLD .. L"Vends-le au PNJ : il paie plus que l'HV, taxe déduite." .. "|r" end
+  if a.kind == "dear" then return T.GOLD .. L"Annonces du moment trop chères : compté à son prix habituel." .. "|r" end
   return MUTED .. L"Prix habituel : vends quand tu veux." .. "|r"
 end
 
