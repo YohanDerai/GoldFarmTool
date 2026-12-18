@@ -1,3 +1,8 @@
+# 1.6.1
+
+- Fixed weapons and armor counted far too high (a green worth 2g shown at 50g) when only overpriced listings were left on the auction house. They now count at their usual low price over the last days.
+- Hover such an item in Gold Farm Tool: a line tells you when current listings are overpriced.
+
 # 1.6.0
 
 - Dungeon timer option: start it at the first fight, as soon as you enter, or by hand with Start (Manual). Click the option to switch.
