@@ -1,3 +1,8 @@
+# 1.6.3
+
+- Fixed Reset leaving the dungeon's green slot unchanged when the game gives no answer, for example after your group has split up. After 3 seconds without an answer, the slot now counts as used and comes back 1 hour later.
+- When the game refuses the reset because someone is still inside, the slot stays green and the chat tells you why.
+
 # 1.6.2
 
 - Much lighter on your game: the window, the loot feed and kill detection now only redraw what actually changed (about 95 % fewer calls to the game every second, nothing redrawn every frame by the loot feed).

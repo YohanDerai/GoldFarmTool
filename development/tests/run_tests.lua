@@ -1296,6 +1296,25 @@ test("resets : la pastille du donjon en cours est verte, jusqu'à son reset", fu
   _G.ResetInstances = nil
 end)
 
+test("resets : groupe dissous, le jeu ne répond rien : la place du donjon compte quand même", function()
+  local ns = dungeonSetup()
+  local S, D, UI = ns.Session, ns.Dungeon, ns.UI
+  local n = 0
+  _G.ResetInstances = function() n = n + 1 end -- aucun message
+  go(ZF); fire("PLAYER_REGEN_DISABLED"); wait(700); bossKill(600, "Ukorz"); wait(10); go(nil)
+  UI.SetView("dungeon"); wait(600); UI.resetBtn.scripts.OnClick()
+  eq(n, 1); eq(#ns.char.history, 1, "session enregistrée"); eq(D.ResetsLeft(), 5, "on attend la réponse du jeu")
+  wait(3); flushAfters(); eq(D.ResetsLeft(), 4, "place prise"); eq(D.CurrentEntry(), nil, "plus de pastille verte")
+  local _, waits = D.Resets(); eq(waits[1], 3597, "1 h à partir du clic")
+  assert(chatHas("4 resets restants sur 5")); eq(ns.char.instance, nil)
+  UI.resetBtn.scripts.OnClick(); flushAfters(); eq(n, 1, "rien d'autre à réinitialiser"); eq(D.ResetsLeft(), 4)
+  -- retourné dedans avant la fin de l'attente : rien n'est compté
+  go(ZF); wait(400); go(nil); UI.resetBar.scripts.OnMouseUp(UI.resetBar, "LeftButton")
+  if n == 1 then _G.StaticPopupDialogs.GPH_RESETGAME.OnAccept() end
+  eq(n, 2); go(ZF); flushAfters(); eq(D.ResetsLeft(), 4); assert(D.CurrentEntry())
+  _G.ResetInstances = nil
+end)
+
 test("donjon : mort et fantôme = même run, dernier boss = temps, réinitialisation = historique", function()
   local ns = dungeonSetup()
   local S, D, UI = ns.Session, ns.Dungeon, ns.UI
@@ -1385,7 +1404,7 @@ test("donjon : chrono au premier combat même après un Annuler, une pause ou un
   -- /gft etat : tout sur quelques lignes
   W.chat = {}; UI.cancelBtn.scripts.OnClick(); go(nil); ns.Commands.Handle("etat")
   local out = table.concat(W.chat, "\n")
-  assert(out:find("version 1.6.2", 1, true) and out:find("dehors", 1, true) and out:find("chrono Donjon : arrêté (bloqué par Annuler)", 1, true)
+  assert(out:find("version 1.6.3", 1, true) and out:find("dehors", 1, true) and out:find("chrono Donjon : arrêté (bloqué par Annuler)", 1, true)
     and out:find("démarrage auto", 1, true), out)
 end)
 
@@ -1464,7 +1483,11 @@ test("donjon : Reset réinitialise aussi le jeu, Reset GPH non, la barre des res
   UI.resetBtn.scripts.OnClick(); eq(n, 2); eq(ns.char.instance, nil)
   run(); go(nil); UI.resetBtn.scripts.OnClick(); eq(n, 3); eq(#ns.char.history, 2); eq(S.In("dungeon", S.State), "stopped")
   flushAfters(); assert(not chatHas("n'a pas été réinitialisé"))
-  silent = true; run(); go(nil); click(); eq(n, 4); flushAfters(); assert(chatHas("n'a pas été réinitialisé"), "le jeu n'a rien répondu")
+  -- quelqu'un est encore dedans : le jeu refuse, la place n'est pas prise
+  silent = true; _G.INSTANCE_RESET_FAILED = "Impossible de réinitialiser %s. Des joueurs sont encore dans l'instance."
+  run(); go(nil); click(); fire("CHAT_MSG_SYSTEM", "Impossible de réinitialiser Zul'Farrak. Des joueurs sont encore dans l'instance.")
+  eq(n, 4); flushAfters(); assert(chatHas("n'a pas été réinitialisé"), "refus du jeu"); assert(D.CurrentEntry(), "toujours en cours")
+  _G.INSTANCE_RESET_FAILED = nil
   UI.resetBtn.scripts.OnEnter(UI.resetBtn); bar.scripts.OnEnter(bar)
   UI.SetView("farm"); UI.Refresh(); eq(UI.resetOnlyBtn.shown, false); UI.resetBtn.scripts.OnClick(); eq(n, 4, "onglet Farming : jamais")
   _G.ResetInstances, _G.IsInGroup = nil, nil

@@ -327,18 +327,43 @@ function D.CanResetGame()
   return true
 end
 
+local function minutes(sec) return math.max(1, math.ceil(sec / 60)) .. " min" end
+
+local function announce(e)
+  local _, waits = D.Resets()
+  local n = D.MAX_RESETS - #waits
+  ns.Print((L"%s réinitialisé : %s%s"):format(e.name, n == 0 and L"plus aucun reset, prochain dans " .. minutes(waits[1])
+    or (n > 1 and L"%d resets restants sur %d" or L"%d reset restant sur %d"):format(n, D.MAX_RESETS),
+    #waits > 0 and L", tous de retour dans " .. minutes(waits[#waits]) .. "." or "."))
+end
+
+-- La place est prise, rendue 1 h après t.
+local function markReset(e, t)
+  if e.reset then return end
+  e.reset, e.resetAt = true, t
+  announce(e)
+end
+
 -- Comme « Réinitialiser les instances » du menu du portrait. À appeler depuis un clic. Le chrono n'est pas touché.
+-- Groupe dissous : le jeu a déjà abandonné l'instance et ne répond rien, ni réussite ni échec (constaté le 21/12/2026).
+-- L'instance a servi : sa place compte comme prise.
 function D.ResetGame()
   local ok, why = D.CanResetGame()
   if not ok then
     if why then ns.Print(L"donjon pas réinitialisé dans le jeu : " .. why) end
     return false
   end
-  local e = toReset()
+  local e, t = toReset(), ns.now()
+  D.resetFailed = nil
   pcall(_G.ResetInstances)
   if _G.C_Timer then
     _G.C_Timer.After(3, function()
-      if not e.reset then ns.Print(e.name .. L" n'a pas été réinitialisé par le jeu. Essaie avec un clic droit sur ton portrait.") end
+      if e.reset or not e.left then return end -- fait, ou retourné dedans entre-temps
+      if D.resetFailed then ns.Print(e.name .. L" n'a pas été réinitialisé par le jeu : quelqu'un est sûrement encore dedans."); return end
+      local inst = D.Instance()
+      if inst and inst.map == e.map then D.CloseRun() end
+      markReset(e, t)
+      ns.Fire("GPH_UPDATE")
     end)
   end
   return true
@@ -349,16 +374,6 @@ function D.RunDone()
   local inst = D.Instance()
   local d = inst and B.byKey[inst.key or ""]
   return not inst or d ~= nil and inst.killed[d.final] ~= nil
-end
-
-local function minutes(sec) return math.max(1, math.ceil(sec / 60)) .. " min" end
-
-local function announce(e)
-  local _, waits = D.Resets()
-  local n = D.MAX_RESETS - #waits
-  ns.Print((L"%s réinitialisé : %s%s"):format(e.name, n == 0 and L"plus aucun reset, prochain dans " .. minutes(waits[1])
-    or (n > 1 and L"%d resets restants sur %d" or L"%d reset restant sur %d"):format(n, D.MAX_RESETS),
-    #waits > 0 and L", tous de retour dans " .. minutes(waits[#waits]) .. "." or "."))
 end
 
 -- « Vous êtes entré dans trop d'instances récemment. » alors qu'on croyait avoir une place :
@@ -517,14 +532,25 @@ function D.CheckTimeout()
   end
 end
 
--- « Zul'Farrak a été réinitialisé. »
+-- Le message du jeu « text » est-il « fmt » avec ce nom de donjon ?
+local function says(text, fmt, name)
+  fmt = lower(fmt)
+  local a, b = (fmt or ""):find("%%%d?%$?s")
+  return a ~= nil and text == fmt:sub(1, a - 1) .. (lower(name) or "") .. fmt:sub(b + 1)
+end
+
+-- « Zul'Farrak a été réinitialisé. », ou le refus : joueurs encore dedans, hors ligne, en train d'entrer.
+local FAILED = { "INSTANCE_RESET_FAILED", "INSTANCE_RESET_FAILED_OFFLINE", "INSTANCE_RESET_FAILED_ZONING" }
 function D.OnSystemMessage(msg)
   local inst, text = D.Instance(), lower(msg)
-  local fmt = lower(_G.INSTANCE_RESET_SUCCESS or "%s has been reset.")
-  if not text or not fmt or D.inside then return end
-  local a, b = fmt:find("%%%d?%$?s")
-  if not a then return end
-  local function is(name) return text == fmt:sub(1, a - 1) .. (lower(name) or "") .. fmt:sub(b + 1) end
+  if not text or D.inside then return end
+  local function is(name) return says(text, _G.INSTANCE_RESET_SUCCESS or "%s has been reset.", name) end
+  local current = toReset()
+  if current then
+    for _, key in ipairs(FAILED) do
+      if says(text, _G[key], current.name) then D.resetFailed = true; return end
+    end
+  end
   if inst and is(inst.name) then
     D.CloseRun()
   end
@@ -532,7 +558,7 @@ function D.OnSystemMessage(msg)
   for i = #list, 1, -1 do
     local e = list[i]
     if is(e.name) then
-      if not e.reset then e.reset, e.resetAt = true, ns.now(); announce(e) end
+      markReset(e, ns.now())
       break
     end
   end
