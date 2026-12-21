@@ -9,16 +9,11 @@ local MUTED, GREEN, SEP
 T.OnTheme(function() MUTED, GREEN, SEP = T.MUTED, T.GREEN, T.SEP end)
 
 local function M(c) return ns.FormatMoney(c, true) end
-local function grey(text) return MUTED .. text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") .. "|r" end
-local function clock(sec) return ("%d:%02d"):format(math.floor((sec or 0) / 60), math.floor(sec or 0) % 60) end
+local grey, clock, dateText = UI.Grey, UI.Clock, UI.DateText
 local function minutes(sec)
   local min = math.floor((sec or 0) / 60)
   if min < 60 then return min .. " min" end
   return ("%d h %02d"):format(math.floor(min / 60), min % 60)
-end
-local function dateText(t, fmt)
-  local ok, s = pcall(_G.date or os.date, fmt or L"%d/%m %H:%M", t)
-  return ok and s or "?"
 end
 -- Jour de l'historique des prix -> « 12/12 » (midi : le même jour partout en Europe).
 local function dayText(d) return dateText(d * 86400 + 43200, L"%d/%m") end

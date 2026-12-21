@@ -586,7 +586,7 @@ function UI.DungeonTiles(st)
   return out
 end
 
-local function clock(sec) return ("%d:%02d"):format(math.floor(sec / 60), math.floor(sec) % 60) end
+local function clock(sec) return ("%d:%02d"):format(math.floor((sec or 0) / 60), math.floor(sec or 0) % 60) end
 UI.Clock = clock
 
 -- « Run 3 · 08:12 » (ou « Run 3 · en pause », « arrêté ») : le run en cours ; le grand chrono compte toute la session.

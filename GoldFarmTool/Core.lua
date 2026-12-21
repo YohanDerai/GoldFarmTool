@@ -3,7 +3,7 @@ local ADDON_NAME, ns = ...
 ns = ns or {}
 _G.GoldFarmTool = ns
 
-ns.VERSION = "1.6.1"
+ns.VERSION = "1.6.2"
 ns.NAME = ADDON_NAME or "GoldFarmTool"
 
 -- Réglages communs à tous les personnages (GPHDB).
@@ -82,8 +82,22 @@ end
 local unpack = table.unpack or _G.unpack
 
 -- Appelle une fonction globale sans jamais planter ; renvoie nil pour les valeurs secrètes.
+-- Appelé des centaines de fois par seconde en combat : sans valeur secrète (le cas courant), rien n'est créé.
+local function anySecret(f, ...)
+  for i = 1, select("#", ...) do
+    local v = select(i, ...)
+    if v ~= nil then
+      local ok, r = pcall(f, v)
+      if ok and r == true then return true end
+    end
+  end
+  return false
+end
+
 local function clean(ok, ...)
   if not ok then return end
+  local f = _G.issecretvalue
+  if type(f) ~= "function" or not anySecret(f, ...) then return ... end
   local n = select("#", ...)
   local out = {}
   for i = 1, n do

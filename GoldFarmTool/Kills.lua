@@ -100,6 +100,7 @@ function K.ScanUnit(unit)
   local dead = ns.Call("UnitIsDead", unit)
   if not dead then
     K.seenAlive[guid] = now
+    if K.engaged[guid] then K.engaged[guid] = now; return end -- déjà engagé : la menace ne change plus rien
     local threat = ns.Call("UnitThreatSituation", "player", unit)
     if threat == nil then threat = ns.Call("UnitThreatSituation", "pet", unit) end
     if threat ~= nil or (ns.Call("UnitAffectingCombat", unit) and targetsUs(unit)) then
@@ -114,18 +115,22 @@ function K.ScanUnit(unit)
   if ours then K.Register(guid, name, "unit") end
 end
 
+-- Noms d'unités préparés une fois : ScanAll tourne deux fois par seconde en combat.
+local MAIN_UNITS = { "target", "focus", "mouseover", "pettarget", "targettarget", "party1target", "party2target", "party3target", "party4target" }
+local PLATES = {}
+for i = 1, 40 do PLATES[i] = "nameplate" .. i end
+
 function K.ScanAll()
   local now = ns.now()
   if not inCombatRecently(now) then
     K.ScanUnit("target") -- hors combat : seulement la cible (cadavre encore ciblé)
     return
   end
-  for _, u in ipairs({ "target", "focus", "mouseover", "pettarget", "targettarget" }) do K.ScanUnit(u) end
-  for i = 1, 40 do
-    local u = "nameplate" .. i
+  for i = 1, 5 do K.ScanUnit(MAIN_UNITS[i]) end
+  for _, u in ipairs(PLATES) do
     if ns.Call("UnitExists", u) then K.ScanUnit(u) end
   end
-  for i = 1, 4 do K.ScanUnit("party" .. i .. "target") end
+  for i = 6, 9 do K.ScanUnit(MAIN_UNITS[i]) end
 end
 
 --------------------------------------------------------------------------------

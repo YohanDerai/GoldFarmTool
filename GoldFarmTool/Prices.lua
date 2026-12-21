@@ -25,20 +25,24 @@ end
 local SCAN_WAIT = 15 * 60 -- le jeu n'autorise une lecture complète que toutes les 15 min
 local BATCH = 500         -- enchères lues d'un coup, pour ne pas figer le jeu
 
-local function book()
-  local key = tostring(ns.Call("GetRealmName") or "?") .. "-" .. tostring(ns.Call("UnitFactionGroup", "player") or "?")
-  ns.db.ahPrices = ns.db.ahPrices or {}
-  ns.db.ahPrices[key] = ns.db.ahPrices[key] or {}
-  return ns.db.ahPrices[key]
+-- Les prix sont rangés par « royaume-faction ». La clé est gardée dès que le jeu donne les deux.
+local realmKey
+local function realm(field)
+  local key = realmKey
+  if not key then
+    local name, faction = ns.Call("GetRealmName"), ns.Call("UnitFactionGroup", "player")
+    key = tostring(name or "?") .. "-" .. tostring(faction or "?")
+    if name and faction then realmKey = key end
+  end
+  local all = ns.db[field] or {}
+  ns.db[field] = all
+  all[key] = all[key] or {}
+  return all[key]
 end
 
+local function book() return realm("ahPrices") end
 -- Quand chaque prix a été vu (epoch), pour garder le plus récent face à Auctionator.
-local function seen()
-  local key = tostring(ns.Call("GetRealmName") or "?") .. "-" .. tostring(ns.Call("UnitFactionGroup", "player") or "?")
-  ns.db.ahSeen = ns.db.ahSeen or {}
-  ns.db.ahSeen[key] = ns.db.ahSeen[key] or {}
-  return ns.db.ahSeen[key]
-end
+local function seen() return realm("ahSeen") end
 
 local function keep(best, id, price)
   if type(id) == "number" and type(price) == "number" and price > 0 and (not best[id] or price < best[id]) then best[id] = price end
@@ -53,12 +57,7 @@ Pr.KEEP_DAYS = 8  -- jours gardés par GFT (Auctionator garde les siens)
 local function dayOf(t) return math.floor(t / 86400) end
 Pr.Day = dayOf
 
-local function hist()
-  local key = tostring(ns.Call("GetRealmName") or "?") .. "-" .. tostring(ns.Call("UnitFactionGroup", "player") or "?")
-  ns.db.ahHist = ns.db.ahHist or {}
-  ns.db.ahHist[key] = ns.db.ahHist[key] or {}
-  return ns.db.ahHist[key]
-end
+local function hist() return realm("ahHist") end
 
 local function prune(days, today)
   for d in pairs(days) do if d <= today - Pr.KEEP_DAYS then days[d] = nil end end
@@ -405,10 +404,11 @@ Pr.GROUPS = {
 }
 
 -- Groupe d'un objet (nil : gris ou qualité inconnue, toujours au prix vendeur).
+local GROUP_OF = { [2] = "green", [3] = "blue", [4] = "epic", [5] = "epic" }
 function Pr.Group(entry)
   local q = entry.quality
   if q == 1 then return ns.Session.IsGear(entry.id) and "white" or "mats" end
-  return ({ [2] = "green", [3] = "blue", [4] = "epic", [5] = "epic" })[q]
+  return GROUP_OF[q]
 end
 
 -- Source retenue pour cet objet : auto | ah | vendor.

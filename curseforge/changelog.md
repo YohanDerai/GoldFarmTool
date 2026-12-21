@@ -1,3 +1,8 @@
+# 1.6.2
+
+- Much lighter on your game: the window, the loot feed and kill detection now only redraw what actually changed (about 95 % fewer calls to the game every second, nothing redrawn every frame by the loot feed).
+- No change to what you see or how it counts.
+
 # 1.6.1
 
 - Fixed weapons and armor counted far too high (a green worth 2g shown at 50g) when only overpriced listings were left on the auction house. They now count at their usual low price over the last days.

@@ -4,8 +4,9 @@ local S = ns.Module("Session")
 
 local upgrade
 
+local ZONE_FNS = { "GetRealZoneText", "GetZoneText" }
 local function zoneName()
-  for _, fn in ipairs({ "GetRealZoneText", "GetZoneText" }) do
+  for _, fn in ipairs(ZONE_FNS) do
     local z = ns.Call(fn)
     if type(z) == "string" and z ~= "" then return z end
   end
@@ -166,12 +167,19 @@ local function bucket(tbl, key)
 end
 
 -- Arme ou armure : ça ne s'ouvre pas. Une « malle » de ce genre a été désenchantée.
+-- La classe d'un objet ne change jamais : demandée au jeu une fois (prix recalculés chaque seconde).
+local gear = {}
 function S.IsGear(id)
+  if not id then return false end
+  local known = gear[id]
+  if known ~= nil then return known end
   local G = _G.C_Item
   local fn = G and G.GetItemInfoInstant or _G.GetItemInfoInstant
-  if not id or type(fn) ~= "function" then return false end
+  if type(fn) ~= "function" then return false end
   local classID = select(6, ns.Call(fn, id))
-  return classID == 2 or classID == 4
+  if classID == nil then return false end -- pas encore connu : redemandé la prochaine fois
+  gear[id] = classID == 2 or classID == 4
+  return gear[id]
 end
 
 -- Avant la 1.1.1, un objet désenchanté était rangé dans les malles ouvertes : on le range au bon endroit.

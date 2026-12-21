@@ -168,8 +168,10 @@ function R.Init()
   ns.On("NAME_PLATE_UNIT_ADDED", function(_, unit) if not ns.IsSecret(unit) then R.OnPlate(unit) end end)
   ns.On("NAME_PLATE_UNIT_REMOVED", function(_, unit) if not ns.IsSecret(unit) then R.HideSkull(unit) end end)
   ns.On("RAID_TARGET_UPDATE", function() R.Refresh() end)
+  -- UNIT_HEALTH arrive des dizaines de fois par seconde en groupe : rien à faire sans tête de mort affichée.
+  local function anyShown() for _, s in pairs(R.skulls) do if s.unit then return true end end return false end
   ns.On("UNIT_HEALTH", function(_, unit)
-    if type(unit) == "string" and not ns.IsSecret(unit) and unit:match("^nameplate") then
+    if anyShown() and type(unit) == "string" and not ns.IsSecret(unit) and unit:match("^nameplate") then
       for _, s in pairs(R.skulls) do if s.unit == unit and not isRare(unit) then s:Hide(); s.unit = nil end end
     end
   end)

@@ -16,11 +16,15 @@ local TABS = { { key = "mobs", label = "Monstres" }, { key = "sources", label = 
 local MUTED, GREEN, SEP
 T.OnTheme(function() MUTED, GREEN, SEP = T.MUTED, T.GREEN, T.SEP end)
 
-local function dateText(t)
-  local f = _G.date or os.date
-  local ok, s = pcall(f, L"%d/%m %H:%M", t)
+-- Date du jeu (« 12/12 18:40 » par défaut) ; « ? » si illisible.
+local function dateText(t, fmt)
+  local ok, s = pcall(_G.date or os.date, fmt or L"%d/%m %H:%M", t)
   return ok and s or "?"
 end
+UI.DateText = dateText
+
+-- Prix en gris, sans les couleurs des pièces (prix HV vieux de plusieurs jours, prix non compté).
+function UI.Grey(text) return MUTED .. text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") .. "|r" end
 
 -- Onglet du haut affiché : « farm » ou « dungeon ».
 function UI.View() return ns.char.view == "dungeon" and "dungeon" or "farm" end
@@ -949,22 +953,22 @@ function UI.SetShowLoot(show)
   UI.Refresh()
 end
 
+-- Question oui / non du jeu.
+local function confirm(name, text, onAccept, arg)
+  _G.StaticPopupDialogs[name] = { text = text, button1 = _G.YES or "Oui", button2 = _G.NO or "Non", OnAccept = onAccept,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3 }
+  _G.StaticPopup_Show(name, arg)
+end
+
 -- game : réinitialise aussi le donjon dans le jeu.
 function UI.ConfirmReset(view, game)
   UI.popupView = view or ns.Session.Mode() -- fixé au clic : l'onglet peut changer avant la réponse
   UI.popupGame = game
-  local dialogs = _G.StaticPopupDialogs
-  if type(dialogs) == "table" and type(_G.StaticPopup_Show) == "function" then
-    dialogs.GPH_RESET = {
-      text = L"Gold Farm Tool : terminer cette session ?\nElle sera enregistrée dans l'historique.%s",
-      button1 = _G.YES or "Oui", button2 = _G.NO or "Non",
-      OnAccept = function()
-        UI.DoReset(UI.popupView)
-        if UI.popupGame then ns.Dungeon.ResetGame() end
-      end,
-      timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
-    }
-    _G.StaticPopup_Show("GPH_RESET", game and ns.Dungeon.CanResetGame() and L"\nLe donjon sera réinitialisé dans le jeu." or "")
+  if type(_G.StaticPopupDialogs) == "table" and type(_G.StaticPopup_Show) == "function" then
+    confirm("GPH_RESET", L"Gold Farm Tool : terminer cette session ?\nElle sera enregistrée dans l'historique.%s", function()
+      UI.DoReset(UI.popupView)
+      if UI.popupGame then ns.Dungeon.ResetGame() end
+    end, game and ns.Dungeon.CanResetGame() and L"\nLe donjon sera réinitialisé dans le jeu." or "")
   else
     UI.DoReset(UI.popupView)
     if game then ns.Dungeon.ResetGame() end
@@ -974,13 +978,8 @@ end
 -- Clic sur la barre des resets : réinitialise le donjon dans le jeu, le chrono continue (runs à la chaîne).
 function UI.ResetGame()
   if ns.Dungeon.RunDone() or not ns.Dungeon.CanResetGame() then ns.Dungeon.ResetGame(); return end
-  _G.StaticPopupDialogs.GPH_RESETGAME = {
-    text = L"Gold Farm Tool : le dernier boss n'est pas mort.\nRéinitialiser quand même le donjon ?",
-    button1 = _G.YES or "Oui", button2 = _G.NO or "Non",
-    OnAccept = function() ns.Dungeon.ResetGame() end,
-    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
-  }
-  _G.StaticPopup_Show("GPH_RESETGAME")
+  confirm("GPH_RESETGAME", L"Gold Farm Tool : le dernier boss n'est pas mort.\nRéinitialiser quand même le donjon ?",
+    function() ns.Dungeon.ResetGame() end)
 end
 
 -- Immédiat sur une session courte ; confirmation à partir de 10 min (un vrai farm serait perdu).
@@ -988,13 +987,8 @@ function UI.ConfirmCancel(view)
   local S = ns.Session
   UI.popupView = view or S.Mode()
   if S.In(UI.popupView, S.Elapsed) < S.RELIABLE then S.In(UI.popupView, S.Cancel); return end
-  _G.StaticPopupDialogs.GPH_CANCEL = {
-    text = L"Gold Farm Tool : annuler cette session ?\nElle sera perdue, rien dans l'historique.",
-    button1 = _G.YES or "Oui", button2 = _G.NO or "Non",
-    OnAccept = function() ns.Session.In(UI.popupView, ns.Session.Cancel) end,
-    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
-  }
-  _G.StaticPopup_Show("GPH_CANCEL")
+  confirm("GPH_CANCEL", L"Gold Farm Tool : annuler cette session ?\nElle sera perdue, rien dans l'historique.",
+    function() ns.Session.In(UI.popupView, ns.Session.Cancel) end)
 end
 
 function UI.DoReset(view)
@@ -1105,8 +1099,6 @@ function UI.DisenchantRows(out)
   return out
 end
 
--- Prix HV vieux de plusieurs jours : en gris, sans les couleurs des pièces.
-local function grey(text) return MUTED .. text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") .. "|r" end
 
 -- titles : ligne « HV  PNJ » en haut de la liste (en Farming, elle est à côté de « Objets ramassés »)
 function UI.LootRows(titles)
@@ -1118,7 +1110,7 @@ function UI.LootRows(titles)
       local ahUnit = ns.Prices.AHUnit(e)
       if titles and #out == 0 then out[1] = { left = L"Objet", middle = L"HV", right = L"PNJ", font = "GPHFontTiny", muted = true, h = 16 } end
       out[#out + 1] = { icon = T.ItemIcon(e.id), left = MUTED .. kept .. "×|r " .. T.ItemName(e),
-        middle = ahUnit and ((e.ahAge or 0) >= ns.Prices.OLD and grey(M(ahUnit * kept)) or M(ahUnit * kept)) or MUTED .. "-|r",
+        middle = ahUnit and ((e.ahAge or 0) >= ns.Prices.OLD and UI.Grey(M(ahUnit * kept)) or M(ahUnit * kept)) or MUTED .. "-|r",
         right = (e.vendor or 0) > 0 and M(e.vendor * kept) or MUTED .. "-|r", id = e.id, link = e.link, trend = true,
         click = function() UI.ItemClick({ id = e.id, link = e.link, q = e.quality, n = kept, ah = ahUnit, v = e.vendor }) end }
     end
@@ -1195,17 +1187,11 @@ function UI.ConfirmDelete(d)
   local label = zone and ("%s (%d session%s)"):format(ns.ZoneText(d.zone.name), #sessions, #sessions > 1 and "s" or "")
     or ("%s, %s"):format(ns.ZoneText(d.session.zone or "?"), dateText(d.session.date))
   UI.toDelete = sessions -- fixé au clic : la liste peut changer pendant que la question est affichée
-  _G.StaticPopupDialogs.GPH_DELETE = {
-    text = L"Gold Farm Tool : supprimer de l'historique ?\n%s",
-    button1 = _G.YES or "Oui", button2 = _G.NO or "Non",
-    OnAccept = function()
-      ns.Session.DeleteHistory(UI.toDelete or {})
-      UI.toDelete = nil
-      UI.Refresh()
-    end,
-    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
-  }
-  _G.StaticPopup_Show("GPH_DELETE", label)
+  confirm("GPH_DELETE", L"Gold Farm Tool : supprimer de l'historique ?\n%s", function()
+    ns.Session.DeleteHistory(UI.toDelete or {})
+    UI.toDelete = nil
+    UI.Refresh()
+  end, label)
 end
 
 -- Lignes à afficher, de haut en bas.

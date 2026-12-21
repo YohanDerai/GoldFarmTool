@@ -177,6 +177,8 @@ function H.OnMoney(copper)
   if e then e.copper = total end
 end
 
+-- Appelé à chaque image tant que le fil est affiché : une ligne n'est écrite qu'à son arrivée,
+-- ensuite seule sa transparence change.
 function H.DrawFeed()
   local f = H.feedFrame
   if not f then return end
@@ -184,24 +186,32 @@ function H.DrawFeed()
   for i = #H.feed, 1, -1 do
     if t >= H.feed[i].ends + FADE then table.remove(H.feed, i) end
   end
-  if #H.feed > 0 then f.head:Show() else f.head:Hide() end
+  local any = #H.feed > 0
+  if f.head.gs ~= any then f.head.gs = any; if any then f.head:Show() else f.head:Hide() end end
   for i = 1, ROWS do
     local r, e = f.rows[i], H.feed[i]
     if e then
-      r.icon:SetTexture(e.icon)
-      r.text:SetText(e.text)
-      r.hv:SetText(e.hv or "")
-      r.pnj:SetText(e.pnj or "")
-      T.Color(r.hv, e.pick == "ah" and T.gold or T.muted)
-      T.Color(r.pnj, e.pick == "vendor" and T.gold or T.muted)
+      if r.entry ~= e then
+        r.entry = e
+        r.icon:SetTexture(e.icon)
+        r.text:SetText(e.text)
+        r.hv:SetText(e.hv or "")
+        r.pnj:SetText(e.pnj or "")
+        T.Color(r.hv, e.pick == "ah" and T.gold or T.muted)
+        T.Color(r.pnj, e.pick == "vendor" and T.gold or T.muted)
+      end
       local fade = t > e.ends and math.max(0, 1 - (t - e.ends) / FADE) or 1
-      local born = math.min(1, (t - e.born) / 0.2) -- arrivée en douceur
-      r:SetAlpha(fade * born)
-      r.bg:SetAlpha(alpha)
-      r:ClearAllPoints()
-      r:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -(i - 1) * (ROW_H + 2))
-      r:Show()
-    else
+      local a = fade * math.min(1, (t - e.born) / 0.2) -- arrivée en douceur
+      if r.ga ~= a then r.ga = a; r:SetAlpha(a) end
+      if r.gb ~= alpha then r.gb = alpha; r.bg:SetAlpha(alpha) end
+      if not r.placed then
+        r.placed = true
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -(i - 1) * (ROW_H + 2))
+      end
+      if not r.gs then r.gs = true; r:Show() end
+    elseif r.gs ~= false then
+      r.gs, r.entry = false, nil
       r:Hide()
     end
   end
@@ -280,12 +290,10 @@ function H.DrawTimer(f)
   if not st then f:Hide(); return end
   local t = now()
   f.text:SetText(stopwatch((st.stop or t) - st.start))
-  if not st.stop then
-    T.Color(f.text, T.label)
-    return
-  end
-  local since = t - st.stop
-  T.Color(f.text, math.floor(since * 4) % 2 == 0 and T.gold or T.label)
+  local since = st.stop and t - st.stop
+  local c = since and math.floor(since * 4) % 2 == 0 and T.gold or T.label
+  if f.text.gc ~= c then f.text.gc = c; T.Color(f.text, c) end
+  if not since then return end
   if since > HOLD then
     local a = 1 - (since - HOLD) / FADE
     if a <= 0 then f.state = nil; f:Hide(); return end

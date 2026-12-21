@@ -1,0 +1,97 @@
+ok   butin : message simple et multiple (français)
+ok   argent : seul, en groupe, avec point final, valeurs secrètes
+ok   expérience : nom du monstre (avec bonus de repos, format positionnel)
+ok   formatage de l'argent et du temps
+ok   le chrono démarre au premier butin, la pause ignore kills et butin
+ok   sans démarrage auto, rien n'est compté avant « Démarrer »
+ok   or par heure, kills par heure, projection, valeur par kill
+ok   kill vu par les barres de vie : compté une seule fois, fusionné avec l'XP
+ok   monstre tué par un autre joueur ou jamais engagé : pas compté
+ok   deux monstres de même nom tués ensemble : deux kills
+ok   valeurs secrètes (restrictions Blizzard) : aucune erreur, aucun faux kill
+ok   cadavre fouillé : compte le kill (une fois), même si on le dépèce ensuite
+ok   XP puis fouille du cadavre au nom inconnu : un seul kill, nom retrouvé
+ok   butin de zone : plusieurs cadavres, attribution par objet
+ok   journal de combat : bloqué sur Forever (aucun enregistrement)
+ok   journal de combat hors Forever : PARTY_KILL compte, refus d'enregistrement toléré
+ok   prix : HV si plus cher que le vendeur, sinon vendeur ; gris et liés = vendeur
+ok   sans Auctionator : prix vendeur
+ok   prix inconnu au ramassage (objet pas en cache) : récupéré plus tard
+ok   reset : la session part dans l'historique, record sur les runs de 10 min et plus
+ok   SavedVariables : réglages par défaut, session et historique survivent au /reload
+ok   alerte sacs presque pleins : une fois, réarmée après avoir vidé
+ok   alerte fin de run (objectif 60 min) une seule fois
+ok   fenêtre : tous les onglets s'affichent, boutons et commandes sans erreur
+ok   « objets ramassés » : cache / affiche la liste, la fenêtre change de taille, sauvegardé
+ok   lignes Net HDV et Vente PNJ, détail HV / PNJ par objet
+ok   pêche : prises comptées (une par fenêtre), aucun kill, poissons attribués à la pêche
+ok   malle cerclée de mithril pêchée puis ouverte : contenu compté, malle pas comptée deux fois
+ok   désenchantement : l'objet détruit sort du butin, ses éclats le remplacent (pas de double comptage)
+ok   désenchantement pas reconnu par le sort : arme ou armure « ouverte » = désenchantée, anciennes sessions corrigées
+ok   herboristerie et minage (sort reconnu par numéro ou par nom), objets au sol
+ok   dépeçage : pas de kill en plus (même sur un monstre tué par un autre)
+ok   ancienne session sauvegardée (sans activités) : relue sans erreur
+ok   fenêtre : redimensionnée en tirant ses bords, compacte si très basse, taille sauvegardée
+ok   fenêtre réduite à n'importe quelle hauteur : rien ne dépasse, les blocs disparaissent dans l'ordre
+ok   fond : noir sans bordure, opacité réglable (curseur, boutons, commande), sauvegardée
+ok   onglets plats : partagent la largeur, ne dépassent jamais, l'actif est souligné
+ok   historique par zone : regroupé, trié par or / heure, zones trop courtes à la fin
+ok   historique : cliquer une zone déplie ses sessions, recliquer replie, choix sauvegardé
+ok   historique : la croix supprime une zone ou une session, seulement après confirmation
+ok   historique : ne dépasse jamais de la fenêtre
+ok   session rangée dans la zone farmée, pas dans la ville où le chrono a démarré
+ok   remous : reconnu par l'objet ou par le butin, jamais en pleine eau ni sur un autre remous
+ok   remous : chaque prise relance le minuteur, 70 min puis OK, effacé après 3 h
+ok   remous : délai réel mesuré, sauf après un changement de layer (icône grisée)
+ok   remous : position sur la minicarte, bord, rotation, instance, clic droit
+ok   remous : affichés sur la carte (M) de la zone, clic droit = effacé partout
+ok   annuler : à zéro, rien dans l'historique, ne redémarre qu'avec Démarrer
+ok   donjon en anglais sur un client français : nom, portraits, loots, liste et historique en anglais
+ok   donjon : entrée = onglet Donjon et farm en pause, chrono au premier combat, arrêté dehors
+ok   donjon : option chrono dès l'entrée, arrêté en sortant, farm relancé à la main entre deux runs
+ok   resets : la pastille du donjon en cours est verte, jusqu'à son reset
+ok   donjon : mort et fantôme = même run, dernier boss = temps, réinitialisation = historique
+ok   donjon : nouvelle instance sans message, découverte quand un boss meurt une 2e fois
+ok   donjon : /reload en plein run, Reset et Annuler remettent les boss vivants
+ok   donjon : chrono au premier combat même après un Annuler, une pause ou une entrée ratée
+ok   donjon : rares par butin, portrait argenté et niveau ; kills par PARTY_KILL sans doublon
+ok   donjon : rares du même niveau (Pierre-du-pic) : butin du groupe, dés, XP, clic sur le portrait, molette
+ok   donjon : Reset réinitialise aussi le jeu, Reset GPH non, la barre des resets garde le chrono
+ok   donjon : ailes reconnues par la salle ou le premier boss, arène comptée une fois, combats à plusieurs
+ok   donjon : données complètes et cohérentes
+ok   donjon : portrait absent des données demandé au jeu, puis gardé ; raid d'Onyxia
+ok   donjon : noms dans les autres langues demandés au jeu, une seule fois
+ok   donjon : portraits, clic gauche = cibler, clic droit = loots, rien de sécurisé touché en combat
+ok   donjon : boss mort en noir et blanc avec croix, taille des portraits, fond des loots
+ok   donjon : beaucoup de boss = taille des portraits fixe, molette, jamais hors de la fenêtre ; onglets et mode compact
+ok   donjon : 5 resets par heure tous donjons confondus ; entrer ne coûte rien ; refus du jeu
+ok   donjon : la journée du 14/12 (4 resets de LBRS, BRD accepté, reset de BRD, BRD refusé)
+ok   HV sans Auctionator : prix relevés à l'ouverture, pendant les recherches, gardés après /reload
+ok   HV : bouton Scanner dans les options, sans autre addon
+ok   prix : règles par qualité dans les options, en-têtes HV / PNJ cliquables
+ok   à l'écran : fil de butin, chronos de combat et de récolte, minicarte, options
+ok   HV avec Auctionator : le prix le plus récent gagne, mis à jour au scan, vieux prix en gris
+ok   donjon : un rare trouvé scintille jusqu'à sa mort, même aperçu parmi plusieurs candidats
+ok   donjon : tous les rares scintillent quand on les croise, et passent morts
+ok   donjon : rares qui partagent un spawn, la lueur s'arrête pour les deux
+ok   donjon : Chercher les rares essaie tout, marque, garde la cible, jamais en combat
+ok   donjon : propre dehors, la flèche ouvre tous les donjons sans toucher au suivi
+ok   langue : tout est traduit, anglais hors client français, choix dans les options
+ok   langue : donjons, ailes et boss suivent la langue de l'addon, le ciblage garde le nom du jeu
+ok   thèmes : huit thèmes, changés en direct, gardés après un /reload
+ok   thème couleur de classe : suit la classe du personnage joué, lisible même en bleu chaman
+ok   thème murloc : bulles, petit murloc qui danse au clic, rien sur les autres fenêtres
+ok   thème faction : Horde rouge, Alliance bleu et or, blason ; scènes gobelin et fléau
+ok   objectif d'or : barre, temps estimé, annoncé une fois, réglé par /gft cible ou les options
+ok   gris : vendus par vagues chez le marchand, total dans le chat, jamais en même temps qu'un autre addon
+ok   butin rapide : fenêtre vidée et fermée avant LOOT_OPENED, une seule lecture
+ok   bienvenue : une seule fois, langue, thème, puis un bouton par page ; l'onglet d'avant revient
+ok   historique : clic sur une session = son butin ; clic sur un objet = tendance HV sur 7 jours
+ok   prix HV net (taxe de 5 %) et conseil de vente : fenêtre de tendance et survol des objets
+ok   tendance : l'historique d'Auctionator (pic du jour) se mélange à celui de GFT
+ok   prix : un vert dont il ne reste que l'annonce à 50 po est compté à son prix habituel
+ok   donjon : chaque run garde son butin, le détail de la session les sépare
+ok   rares : son au choix, nom à l'écran et tête de mort au-dessus, sans cibler
+ok   autonome : aucun autre addon nommé dans le code, sauf Auctionator en option
+
+95 ok, 0 échec(s)

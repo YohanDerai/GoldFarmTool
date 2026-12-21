@@ -941,8 +941,10 @@ function T.PlaceList(s, x, y, w, h)
 end
 
 local function fit(s, h)
-  s.child:SetHeight(h)
   local visible = s:GetHeight() or 0
+  if s.fitH == h and s.fitV == visible then return end -- redessiné chaque seconde : rien à refaire
+  s.fitH, s.fitV = h, visible
+  s.child:SetHeight(h)
   local range = math.max(0, math.floor(h - visible + 0.5))
   if range ~= s.range then
     s.range = range
@@ -957,59 +959,91 @@ local function fit(s, h)
   end
 end
 
+-- Les listes sont redessinées chaque seconde : on ne rappelle le jeu que pour ce qui a changé.
+local SLOTS = { "left", "middle", "right" }
+local function show(w, on)
+  if w.gs ~= on then w.gs = on; if on then w:Show() else w:Hide() end end
+end
+local function setText(fs, text)
+  if fs.gt ~= text then fs.gt = text; fs:SetText(text) end
+end
+
 function T.SetRows(s, list, empty)
-  s.text:SetText(#list == 0 and empty or "")
-  local y = 0
+  setText(s.text, #list == 0 and empty or "")
+  local y, col = 0, s.col
   for i, d in ipairs(list) do
     local row = getRow(s, i)
     row.data = d
     local h = d.h or 20
-    row:ClearAllPoints()
-    row:SetPoint("TOPLEFT", 0, -y)
-    row:SetPoint("TOPRIGHT", 0, -y)
-    row:SetHeight(h)
-    if d.fill then row.fill:Show() else row.fill:Hide() end
-    row.sign:SetText(d.sign or "")
+    if row.ly ~= y or row.lh ~= h then
+      row.ly, row.lh = y, h
+      row:ClearAllPoints()
+      row:SetPoint("TOPLEFT", 0, -y)
+      row:SetPoint("TOPRIGHT", 0, -y)
+      row:SetHeight(h)
+    end
+    show(row.fill, d.fill and true or false)
+    setText(row.sign, d.sign or "")
     local x = (d.indent or 0) + (d.sign and 18 or 4)
     if row.disc then row.disc:Hide() end
     if d.disc then x = d.disc(row, x) end -- portrait rond : dessiné par DungeonUI
+    local icon = row.icon
     if d.icon then
-      local c = d.coord
-      row.icon:SetTexture(d.icon)
-      if c then row.icon:SetTexCoord(c[2], c[3], c[4], c[5]) else row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end -- sans le bord des icônes
-      row.icon:SetSize(h - 4, h - 4)
-      row.icon:ClearAllPoints()
-      row.icon:SetPoint("LEFT", x - 2, 0)
-      row.icon:Show()
+      local c = d.coord or false
+      if icon.gi ~= d.icon then icon.gi = d.icon; icon:SetTexture(d.icon) end
+      if icon.gc ~= c then
+        icon.gc = c
+        if c then icon:SetTexCoord(c[2], c[3], c[4], c[5]) else icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end -- sans le bord des icônes
+      end
+      if icon.gx ~= x or icon.gh ~= h then
+        icon.gx, icon.gh = x, h
+        icon:SetSize(h - 4, h - 4)
+        icon:ClearAllPoints()
+        icon:SetPoint("LEFT", x - 2, 0)
+      end
+      show(icon, true)
       x = x + h + 2
     else
-      row.icon:Hide()
+      show(icon, false)
     end
     local edge = d.del and 20 or 4
-    if d.del then row.del:Show() else row.del:Hide() end
+    show(row.del, d.del and true or false)
     local font = d.font or "GPHFontSmall"
-    for _, k in ipairs({ "left", "middle", "right" }) do
-      if row.font ~= font then row[k]:SetFontObject(font) end
-      T.Color(row[k], d.muted and T.muted or k == "left" and d.color or T.text)
-      row[k]:SetText(d[k] or "")
-      row[k]:ClearAllPoints()
-    end
+    local newFont = row.font ~= font
     row.font = font
-    row.right:SetPoint("RIGHT", -edge, 0)
-    row.middle:SetPoint("RIGHT", -(edge + s.col), 0)
-    row.left:SetPoint("LEFT", x, 0)
-    row.left:SetPoint("RIGHT", d.middle and row.middle or row.right, "LEFT", -6, 0) -- trop long : coupé
-    row:Show()
+    for _, k in ipairs(SLOTS) do
+      local fs, c = row[k], d.muted and T.muted or k == "left" and d.color or T.text
+      if newFont then fs:SetFontObject(font); fs.gc = nil end -- la police remet sa couleur
+      if fs.gc ~= c then fs.gc = c; T.Color(fs, c) end
+      setText(fs, d[k] or "")
+    end
+    local mid = d.middle and true or false
+    if row.lx ~= x or row.le ~= edge or row.lc ~= col or row.lm ~= mid then
+      row.lx, row.le, row.lc, row.lm = x, edge, col, mid
+      for _, k in ipairs(SLOTS) do row[k]:ClearAllPoints() end
+      row.right:SetPoint("RIGHT", -edge, 0)
+      row.middle:SetPoint("RIGHT", -(edge + col), 0)
+      row.left:SetPoint("LEFT", x, 0)
+      row.left:SetPoint("RIGHT", mid and row.middle or row.right, "LEFT", -6, 0) -- trop long : coupé
+    end
+    show(row, true)
     y = y + h
   end
-  for i = #list + 1, #s.rows do s.rows[i]:Hide() end
+  for i = #list + 1, #s.rows do show(s.rows[i], false) end
   fit(s, math.max(y, 20))
 end
 
 -- Objet : icône, couleur de qualité, nom sans crochets.
+-- L'icône d'un objet ne change jamais : demandée au jeu une fois (les listes sont redessinées chaque seconde).
+local icons = {}
 function T.ItemIcon(id)
+  local icon = id and icons[id]
+  if icon then return icon end
   local C = _G.C_Item
-  return C and ns.Call(C.GetItemIconByID, id) or "Interface\\Icons\\INV_Misc_QuestionMark"
+  icon = C and ns.Call(C.GetItemIconByID, id)
+  if not icon then return "Interface\\Icons\\INV_Misc_QuestionMark" end
+  if id then icons[id] = icon end
+  return icon
 end
 
 function T.ItemName(e, name)
