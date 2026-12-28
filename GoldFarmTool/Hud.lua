@@ -433,6 +433,7 @@ function H.CreateMinimapButton()
     local st = ns.Session.Stats()
     G:AddDoubleLine(L"Or / heure", ns.FormatMoney(st.gph or 0, true), 1, 1, 1, 1, 1, 1)
     G:AddDoubleLine("Total", ns.FormatMoney(st.total or 0, true), 1, 1, 1, 1, 1, 1)
+    if st.cost > 0 then G:AddDoubleLine(L"dont consommables", ns.FormatMoney(-st.cost, true), 1, 1, 1, 1, 1, 1) end
     G:AddLine(L"Clic : fenêtre   Clic droit : options   Glisser : déplacer", 0.6, 0.6, 0.6)
     G:Show()
   end)

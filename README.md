@@ -20,7 +20,7 @@ Le dossier des addons de WoW Forever est
 2. L'ouvrir : il contient un dossier `GoldFarmTool-main`.
 3. Copier le dossier `GoldFarmTool` qui est **dedans** vers le dossier `AddOns` (le reste ne sert pas au jeu).
 
-**Option 2 : avec le zip de l'addon** (par exemple `GoldFarmTool-1.6.3.zip` reçu d'un ami)
+**Option 2 : avec le zip de l'addon** (par exemple `GoldFarmTool-1.7.0.zip` reçu d'un ami)
 
 1. Clic droit sur le zip, « Extraire tout… », et choisir le dossier `AddOns` comme destination.
 2. C'est tout : le zip contient directement le dossier `GoldFarmTool`.
@@ -56,6 +56,17 @@ dans la liste des addons de l'écran des personnages. `/gft` ouvre la fenêtre.
 - Ligne **Objets ramassés** (clic pour replier, ou `/gft butin`) : liste des objets, survol = infobulle,
   avec quantité et valeur « HV » / « PNJ » (« - » = invendable).
 - Onglets **Monstres** (kills, valeur rapportée, valeur par kill), **Récolte** et **Historique** (sessions passées, record).
+
+## Consommables (onglet Conso)
+
+Élixirs, potions, parchemins, huiles, nourriture : chaque consommable utilisé est compté tout seul, et son prix à l'HV est retiré
+de l'or total et de l'or par heure. L'onglet **Conso** (Farming et Donjon) en donne la liste et le coût.
+
+- Prix : celui de l'annonce à l'HV, sans la taxe ; sinon le prix PNJ.
+- Bu dans les 10 minutes avant de démarrer ou d'entrer dans un donjon : compté pour ce run.
+- **Ajouter à la main** : clic sur un consommable des sacs. **Croix rouge** : en retirer un.
+- Une huile à plusieurs charges n'est comptée qu'à sa dernière charge.
+- Le coût est gardé dans l'historique, par run et par session.
 
 ## Historique par zone
 

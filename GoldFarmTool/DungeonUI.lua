@@ -9,7 +9,7 @@ local UI, T = ns.UI, ns.Theme
 
 local MUTED, GREEN, SEP
 T.OnTheme(function() MUTED, GREEN, SEP = T.MUTED, T.GREEN, T.SEP end)
-local TABS = { { key = "bosses", label = "Boss" }, { key = "loot", label = "Butin" }, { key = "history", label = "Historique" } }
+local TABS = { { key = "bosses", label = "Boss" }, { key = "loot", label = "Butin" }, { key = "used", label = "Conso" }, { key = "history", label = "Historique" } }
 UI.PORTRAIT_MIN, UI.PORTRAIT_MAX = 16, 50
 local RESET_H = 16 -- barre des resets, en bas
 local RING = { boss = { 0.85, 0.68, 0.30 }, rare = { 0.36, 0.68, 1 }, dead = { 0.3, 0.3, 0.33 },
@@ -25,7 +25,7 @@ function UI.Frozen() return UI.targetsShown and inCombat() or false end
 
 function UI.DungeonTab()
   local t = ns.db.dungeonTab
-  return (t == "loot" or t == "history") and t or "bosses"
+  return (t == "loot" or t == "history" or t == "used") and t or "bosses"
 end
 
 function UI.SetView(view)
@@ -644,7 +644,7 @@ function UI.ResetTooltip(self)
   if #list > 0 then
     G:AddLine(" ")
     for _, r in ipairs(list) do
-      G:AddDoubleLine(r.name, MUTED .. (L"libre dans %s"):format(clock(r.wait)) .. "|r", 1, 1, 1, 1, 1, 1)
+      G:AddDoubleLine(ns.ZoneText(r.name), MUTED .. (L"libre dans %s"):format(clock(r.wait)) .. "|r", 1, 1, 1, 1, 1, 1)
     end
     G:AddLine(" ")
   end
@@ -716,6 +716,7 @@ function UI.DrawDungeon()
   if UI.mode == "tabs" then
     if tab == "bosses" then UI.DrawBosses()
     elseif tab == "history" then UI.RenderHistory()
+    elseif tab == "used" then T.SetRows(UI.bottomScroll, UI.UsedRows())
     else T.SetRows(UI.bottomScroll, UI.DisenchantRows(UI.LootRows(true)), L"Aucun objet.") end
   end
 end

@@ -44,6 +44,7 @@ function S.New()
     cats = {},          -- [activité] = { n = actions, money =, loot = {} } (pêche, minage, monstres...)
     containers = {},    -- [nom de la malle] = { n = ouvertures, money =, loot = {} }
     destroyed = {},     -- [nom de l'objet désenchanté] = { n =, money =, loot = {} }
+    used = {},          -- consommables utilisés : [itemId] = { id, link, qty, quality, vendor, ah, bind }
     zone = nil,
     goalAlerted = false,
     targetAlerted = false, -- objectif d'or atteint (annoncé une fois)
@@ -107,6 +108,7 @@ function S.Start()
   s.runStart = ns.now()
   s.zone = s.zone or zoneName()
   if not s.walletStart then s.walletStart = ns.Call("GetMoney") end
+  ns.Supplies.TakePrep()
   ns.Fire("GPH_UPDATE")
 end
 
@@ -211,6 +213,7 @@ function upgrade(s)
   s.cats = s.cats or {}
   s.containers = s.containers or {}
   s.destroyed = s.destroyed or {}
+  s.used = s.used or {}
   if not s.fixedDE then fixDisenchants(s) end
   return s
 end
@@ -353,12 +356,13 @@ function S.Stats()
     elseif why == "pas de prix" then st.ahMissing = st.ahMissing + 1
     else st.ahBound = st.ahBound + 1 end
   end
-  st.total = st.money + st.items
+  st.cost = ns.Supplies.Cost() -- consommables utilisés : retirés du total, donc de l'or par heure
+  st.total = st.money + st.items - st.cost
   local hours = st.elapsed / 3600
   -- Pas de moyenne horaire avant 30 s : elle serait absurde.
   st.gph = st.elapsed >= 30 and st.total / hours or nil
   st.rawGph = st.elapsed >= 30 and st.money / hours or nil
-  st.vendorGph = st.elapsed >= 30 and (st.money + st.vendorSale) / hours or nil
+  st.vendorGph = st.elapsed >= 30 and (st.money + st.vendorSale - st.cost) / hours or nil
   st.kph = st.elapsed >= 30 and st.kills / hours or nil
   st.perKill = st.kills > 0 and st.total / st.kills or nil
   local goal = (ns.db.goalMinutes or 60) * 60
@@ -368,7 +372,7 @@ function S.Stats()
   local target = (ns.db.goldGoal or 0) * 10000
   if target > 0 then
     st.target = target
-    st.targetDone = math.min(1, st.total / target)
+    st.targetDone = math.max(0, math.min(1, st.total / target))
     st.targetLeft = math.max(0, target - st.total)
     st.targetEta = st.targetLeft > 0 and st.gph and st.gph > 0 and st.targetLeft / st.gph * 3600 or nil
   end
@@ -450,6 +454,7 @@ end
 
 function S.RefreshPrices()
   for _, e in pairs(S.Get().items) do ns.Prices.Refresh(e) end
+  for _, e in pairs(S.Get().used) do ns.Prices.Refresh(e) end
 end
 
 --------------------------------------------------------------------------------
@@ -487,7 +492,7 @@ end
 
 function S.ClearRunLoot()
   local s = S.Get()
-  s.runLoot, s.runMoney = nil, nil
+  s.runLoot, s.runMoney, s.runUsed = nil, nil, nil
 end
 
 function S.Archive()
@@ -507,6 +512,7 @@ function S.Archive()
   local kept = {}
   for id, e in pairs(s.items) do kept[id] = S.Kept(e) end
   entry.loot = S.LootSnapshot(kept)
+  entry.used, entry.cost = ns.Supplies.Snapshot() -- total et or par heure ci-dessus : coût déjà retiré
   if S.Mode() == "dungeon" then
     local D = ns.Dungeon
     local runs = s.runs or {}

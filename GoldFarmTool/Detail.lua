@@ -73,6 +73,19 @@ local function addItems(rows, loot, indent)
   for _, r in ipairs(loot or {}) do rows[#rows + 1] = itemRow(r, indent) end
 end
 
+-- Consommables utilisés, sous le butin.
+local function addUsed(rows, used, cost)
+  if not used then return end
+  rows[#rows + 1] = { left = L"Consommables", right = T.RED .. M(-(cost or 0)) .. "|r", fill = true, font = "GPHFontBold", h = 22 }
+  for _, r in ipairs(used) do
+    rows[#rows + 1] = { icon = T.ItemIcon(r.id), h = 22, id = r.id, link = r.link, right = r.u > 0 and M(r.u * r.n) or MUTED .. L"sans prix|r",
+      left = MUTED .. r.n .. "×|r " .. T.ItemName({ id = r.id, link = r.link, quality = r.q }) }
+  end
+end
+
+-- Ce qu'un run a rapporté, consommables déduits.
+local function runNet(r) return (r.value or 0) - (r.cost or 0) end
+
 -- Lignes du détail d'une session archivée.
 function UI.SessionRows(e)
   local rows = {}
@@ -84,7 +97,7 @@ function UI.SessionRows(e)
   if byRun then
     for i, r in ipairs(runs) do
       rows[#rows + 1] = { left = ("Run %d  %s%s|r"):format(i, MUTED, ns.ZoneText(r.zone or "?")), font = "GPHFontBold", fill = true, h = 22,
-        right = clock(r.time) .. SEP .. M(r.value or 0) }
+        right = clock(r.time) .. SEP .. M(runNet(r)) }
       if #r.loot == 0 then rows[#rows + 1] = { left = L"Aucun objet.", muted = true, indent = 8, h = 18 } end
       addItems(rows, r.loot, 8)
     end
@@ -95,6 +108,7 @@ function UI.SessionRows(e)
   if #e.loot >= ns.Session.LOOT_MAX then
     rows[#rows + 1] = { left = (L"Les %d objets les plus précieux."):format(ns.Session.LOOT_MAX), muted = true, font = "GPHFontTiny", h = 16 }
   end
+  addUsed(rows, e.used, e.cost)
   return rows
 end
 
@@ -162,8 +176,9 @@ function UI.ShowRun(i, r)
   if (r.money or 0) > 0 then rows[1] = { icon = COIN, h = 22, left = L"Or ramassé", right = M(r.money) } end
   if r.loot and #r.loot > 0 then rows[#rows + 1] = header() end
   addItems(rows, r.loot)
+  addUsed(rows, r.used, r.cost)
   UI.ShowDetail({ key = r, title = ("Run %d  %s"):format(i, ns.ZoneText(r.zone or "?")), rows = rows,
-    sub = table.concat({ clock(r.time), r.bosses .. L" boss", M(r.value or 0) }, SEP),
+    sub = table.concat({ clock(r.time), r.bosses .. L" boss", M(runNet(r)) }, SEP),
     empty = r.loot and L"Aucun objet ramassé." or L"Détail non enregistré pour ce run." })
 end
 

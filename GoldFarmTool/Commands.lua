@@ -46,7 +46,7 @@ function C.PrintState()
     isIn and tostring(info[1] or "?") or L"dehors", tostring(kind), tostring(info[8]), tostring(room or "?")))
   local inst = D.Instance()
   ns.Print((L"addon : %s | donjon : %s | aile : %s"):format(ns.char.inDungeon and L"en donjon" or L"dehors",
-    inst and tostring(inst.name) or L"aucun", inst and tostring(inst.key or L"inconnue") or "-"))
+    inst and tostring(ns.ZoneText(inst.name)) or L"aucun", inst and tostring(inst.key or L"inconnue") or "-"))
   for _, mode in ipairs({ "dungeon", "farm" }) do
     local s = S.In(mode, S.Get)
     ns.Print((L"chrono %s : %s%s | %s"):format(mode == "dungeon" and L"Donjon" or "Farming", L(STATES[S.In(mode, S.State)]),
@@ -62,6 +62,7 @@ function C.PrintStats()
     ns.FormatTime(st.elapsed), M(st.money, true), M(st.items, true), M(st.total, true),
     st.gph and M(st.gph, true) or "-", st.kills, st.kph and ("%.0f"):format(st.kph) or "-",
     st.perKill and M(st.perKill, true) or "-"))
+  if st.cost > 0 then ns.Print((L"consommables utilisés : %s, déjà retirés du total."):format(M(st.cost, true))) end
   local items = ns.Session.ItemList()
   for i = 1, math.min(3, #items) do
     local it = items[i]
@@ -209,7 +210,7 @@ function C.Handle(input)
     local i = ns.Loot.lastInfo
     if i then
       ns.Print((L"dernier butin : %s | pêche %s | sources %s | sort %s | %d emplacement(s)"):format(
-        i.cat, i.fishing and L"oui" or L"non", i.kinds, i.spell, i.slots))
+        i.cat, i.fishing and L"oui" or L"non", L(i.kinds), L(i.spell), i.slots))
       if i.fishing then
         ns.Print((L"remous élémentaire : %s | objet pêché %s | position %s"):format(
           i.pool and L"oui" or L"non", tostring(i.object or L"inconnu"), ns.Pools.Position() and L"lue" or L"illisible"))

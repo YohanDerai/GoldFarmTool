@@ -1,3 +1,12 @@
+# 1.7.0
+
+- Consumables now count: elixirs, potions, scrolls, oils, food... Every one you use is detected by itself (action bar, macro or bags) and its auction price is taken off your total and your gold per hour.
+- New Consumes tab, in Farming and in Dungeon: what you used and what it cost. Something missing or wrong? Add it by hand, or remove it with the red cross.
+- Elixirs drunk up to 10 minutes before you start or enter the dungeon count for that run.
+- The cost is saved for each run and each session in the history.
+- English and French checked everywhere: dungeon names in reset messages, percentages and a few leftovers fixed.
+- New file in the addon: restart the game after updating, /reload may not be enough.
+
 # 1.6.3
 
 - Fixed Reset leaving the dungeon's green slot unchanged when the game gives no answer, for example after your group has split up. After 3 seconds without an answer, the slot now counts as used and comes back 1 hour later.

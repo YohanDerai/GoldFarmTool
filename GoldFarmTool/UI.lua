@@ -12,7 +12,7 @@ UI.MIN_W, UI.MIN_H, UI.MAX_W, UI.MAX_H = 300, 80, 900, 1100
 UI.PRESETS = { mini = { 340, 80 }, normal = { 340, 560 }, grand = { 470, 820 } }
 
 local TABS = { { key = "mobs", label = "Monstres" }, { key = "sources", label = "Récolte" },
-               { key = "history", label = "Historique" } }
+               { key = "used", label = "Conso" }, { key = "history", label = "Historique" } }
 local MUTED, GREEN, SEP
 T.OnTheme(function() MUTED, GREEN, SEP = T.MUTED, T.GREEN, T.SEP end)
 
@@ -180,7 +180,7 @@ function UI.SetBgAlpha(a)
     UI.slider:SetValue(math.floor(a * 100 + 0.5))
     UI.syncing = false
   end
-  if UI.sliderValue then UI.sliderValue:SetText(math.floor(a * 100 + 0.5) .. " %") end
+  if UI.sliderValue then UI.sliderValue:SetText((L"%d %%"):format(math.floor(a * 100 + 0.5))) end
 end
 
 -- Taille générale. Le coin en haut à gauche reste à sa place. En combat avec des portraits : après le combat.
@@ -251,10 +251,11 @@ function UI.CreateOptions()
   UI.scaleSlider = sc
   local percent = math.floor((ns.db.scale or 1) * 100 + 0.5)
   sc:SetValue(percent)
-  scValue:SetText(percent .. " %")
+  function UI.scaleText() scValue:SetText((L"%d %%"):format(percent)) end
+  scValue:SetText((L"%d %%"):format(percent))
   sc:SetScript("OnValueChanged", function(_, v)
     percent = math.floor(v + 0.5)
-    scValue:SetText(percent .. " %")
+    scValue:SetText((L"%d %%"):format(percent))
   end)
   sc:SetScript("OnMouseUp", function() UI.SetScale(percent / 100) end)
 
@@ -524,6 +525,8 @@ function UI.SetLang(k)
   ns.db.lang = k
   T.SayAll()
   UI.MarkChoices()
+  if UI.slider then UI.SetBgAlpha(UI.BgAlpha()); UI.scaleText() end
+  UI.HideDetail() -- écrite dans l'ancienne langue : elle se rouvre dans la nouvelle
   UI.tileCount = nil
   UI.Refresh()
   if UI.lootFrame then UI.DrawBossLoot() end
@@ -567,6 +570,8 @@ local function makeCard(parent, label, color)
   T.Say(c.label, label)
   c.value = T.Text(c, "Big", color)
   c.value:SetPoint("TOPLEFT", 8, -16)
+  c.note = T.Text(c, "Tiny", T.muted) -- à droite du titre
+  c.note:SetPoint("TOPRIGHT", -8, -4)
   return c
 end
 
@@ -1099,6 +1104,36 @@ function UI.DisenchantRows(out)
   return out
 end
 
+-- Onglet Conso : ce qui a été utilisé et son coût, puis de quoi corriger à la main.
+function UI.UsedRows()
+  local Su, out, view = ns.Supplies, {}, UI.View()
+  local function put(id, n) ns.Session.In(view, Su.Put, id, n); T.HideTip(); UI.Refresh() end -- la session affichée
+  local list, total = Su.List()
+  if #list > 0 then
+    out[1] = { left = L"Coût, retiré du total", right = T.RED .. M(-total) .. "|r", fill = true, font = "GPHFontBold", h = 22 }
+  else
+    out[1] = { left = L"Aucun consommable utilisé.", muted = true, h = 20 }
+  end
+  for _, it in ipairs(list) do
+    local e = it.entry
+    local price = it.src and M(it.value) or MUTED .. L"sans prix|r"
+    if it.src == "ah" and (e.ahAge or 0) >= ns.Prices.OLD then price = UI.Grey(price) end
+    out[#out + 1] = { icon = T.ItemIcon(e.id), left = MUTED .. e.qty .. "×|r " .. T.ItemName(e), right = price, id = e.id, link = e.link,
+      click = function() UI.ItemClick({ id = e.id, link = e.link, q = e.quality, n = e.qty, ah = ns.Prices.AHUnit(e), v = e.vendor }) end,
+      del = function() put(e.id, -1) end, delTip = L"En retirer un" }
+  end
+  out[#out + 1] = { sign = UI.addUsed and "–" or "+", left = L"Ajouter à la main", fill = true, h = 22,
+    click = function() UI.addUsed = not UI.addUsed; UI.Refresh() end }
+  if UI.addUsed then
+    local known = Su.Known()
+    if #known == 0 then out[#out + 1] = { left = L"Aucun consommable dans les sacs.", muted = true, indent = 14, h = 18 } end
+    for _, k in ipairs(known) do
+      out[#out + 1] = { icon = T.ItemIcon(k.id), left = T.ItemName(k), right = MUTED .. (L"%d en sac"):format(k.n) .. "|r", id = k.id, indent = 14, h = 20,
+        click = function() put(k.id, 1) end }
+    end
+  end
+  return out
+end
 
 -- titles : ligne « HV  PNJ » en haut de la liste (en Farming, elle est à côté de « Objets ramassés »)
 function UI.LootRows(titles)
@@ -1161,6 +1196,7 @@ end
 local function sessionTip(G, e)
   G:SetText(dateText(e.date))
   pair(G, "Total", M(e.total))
+  if (e.cost or 0) > 0 then pair(G, L"Consommables", M(-e.cost)) end
   if e.dungeon then
     if #(e.runs or {}) > 1 then
       for i, r in ipairs(e.runs) do pair(G, (L"Run %d, %d boss"):format(i, r.bosses), ns.FormatTime(r.time)) end
@@ -1249,6 +1285,7 @@ local function drawStats(dungeon)
   end
   UI.gphCard.value:SetText(st.gph and M(st.gph) or "-")
   UI.totalCard.value:SetText(M(st.total))
+  UI.totalCard.note:SetText(st.cost > 0 and L"conso " .. T.RED .. M(-st.cost) .. "|r" or "")
   local done = st.goal > 0 and st.elapsed / st.goal or 0
   if dungeon then
     local name, p = UI.PlaceName(), UI.stats
@@ -1301,9 +1338,10 @@ function UI.Draw()
   if dungeon then UI.DrawDungeon(); return end
   if UI.lootScroll:IsShown() then T.SetRows(UI.lootScroll, UI.LootRows(), L"Aucun objet.") end
   if not UI.bottomScroll:IsShown() and not UI.histScroll:IsShown() then return end
-  local tab = (ns.db.tab == "history" or ns.db.tab == "sources") and ns.db.tab or "mobs"
+  local tab = (ns.db.tab == "history" or ns.db.tab == "sources" or ns.db.tab == "used") and ns.db.tab or "mobs"
   for _, t in ipairs(TABS) do T.SetTab(UI.tabs[t.key], t.key == tab) end
   if tab == "history" then UI.RenderHistory()
+  elseif tab == "used" then T.SetRows(UI.bottomScroll, UI.UsedRows())
   elseif tab == "sources" then T.SetRows(UI.bottomScroll, UI.SourceRows(), L"Aucune récolte.")
   else T.SetRows(UI.bottomScroll, UI.MobRows(), L"Aucun monstre tué.") end
 end

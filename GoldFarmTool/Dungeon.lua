@@ -332,7 +332,7 @@ local function minutes(sec) return math.max(1, math.ceil(sec / 60)) .. " min" en
 local function announce(e)
   local _, waits = D.Resets()
   local n = D.MAX_RESETS - #waits
-  ns.Print((L"%s réinitialisé : %s%s"):format(e.name, n == 0 and L"plus aucun reset, prochain dans " .. minutes(waits[1])
+  ns.Print((L"%s réinitialisé : %s%s"):format(ns.ZoneText(e.name), n == 0 and L"plus aucun reset, prochain dans " .. minutes(waits[1])
     or (n > 1 and L"%d resets restants sur %d" or L"%d reset restant sur %d"):format(n, D.MAX_RESETS),
     #waits > 0 and L", tous de retour dans " .. minutes(waits[#waits]) .. "." or "."))
 end
@@ -359,7 +359,7 @@ function D.ResetGame()
   if _G.C_Timer then
     _G.C_Timer.After(3, function()
       if e.reset or not e.left then return end -- fait, ou retourné dedans entre-temps
-      if D.resetFailed then ns.Print(e.name .. L" n'a pas été réinitialisé par le jeu : quelqu'un est sûrement encore dedans."); return end
+      if D.resetFailed then ns.Print(ns.ZoneText(e.name) .. L" n'a pas été réinitialisé par le jeu : quelqu'un est sûrement encore dedans."); return end
       local inst = D.Instance()
       if inst and inst.map == e.map then D.CloseRun() end
       markReset(e, t)
@@ -425,8 +425,9 @@ function D.CurrentRun()
   if time < TRIVIAL and bosses == 0 then return nil end
   local n, m = D.Progress(s.created)
   local loot, value, money = S.In("dungeon", S.RunLoot)
+  local used, cost = S.In("dungeon", ns.Supplies.Snapshot, s.runUsed or {})
   return { zone = D.Name(), time = time, bosses = bosses, main = n, total = m, clear = s.clear,
-           loot = loot, value = value, money = money }
+           loot = loot, value = value, money = money, used = used, cost = cost } -- value : butin, coût pas retiré
 end
 
 -- L'instance est finie : note le temps du run. Le chrono n'est pas touché.
@@ -486,6 +487,7 @@ function D.Enter(map, name, raid)
       s.lapStart, s.lapEnd = S.Elapsed(), nil
       s.hold = nil -- nouveau donjon : un ancien Annuler ne bloque plus le chrono
     end
+    ns.Supplies.TakePrep(true) -- élixirs bus devant l'entrée
     if s.autoPaused then S.Start() end -- mis en pause par une ancienne version
     if ns.db.dungeonStart == "enter" and D.AutoStart() and not s.running then s.hold = nil; S.Start() end
   end)
