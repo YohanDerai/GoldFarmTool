@@ -1105,12 +1105,33 @@ function UI.DisenchantRows(out)
 end
 
 -- Onglet Conso : ce qui a été utilisé et son coût, puis de quoi corriger à la main.
+-- Gagné, consommables, net : en tête de l'onglet Conso et du détail d'un run ou d'une session.
+function UI.AddBalance(rows, gained, cost, tip)
+  if (cost or 0) <= 0 then return end
+  rows[#rows + 1] = { left = L"Gagné", right = M(gained), h = 18 }
+  rows[#rows + 1] = { left = L"Consommables", right = T.RED .. M(-cost) .. "|r", h = 18, tip = tip }
+  rows[#rows + 1] = { left = "Net", right = (gained >= cost and GREEN or T.RED) .. M(gained - cost) .. "|r", fill = true, font = "GPHFontBold", h = 22, tip = tip }
+end
+
+-- La même chose dans une infobulle.
+function UI.BalanceTip(G, gained, cost)
+  local function line(a, b) G:AddDoubleLine(a, b, 1, 1, 1, 1, 1, 1) end
+  if (cost or 0) <= 0 then line("Total", M(gained)); return end
+  line(L"Gagné", M(gained)); line(L"Consommables", M(-cost)); line("Net", M(gained - cost))
+end
+
+local function costTip(G)
+  G:SetText(L"Consommables")
+  G:AddLine(L"Net : le prix entier est retiré tout de suite.", 1, 1, 1, true)
+  G:AddLine(L"Or / heure : le prix est réparti sur la durée de l'effet (potion : 10 min).", 1, 1, 1, true)
+end
+
 function UI.UsedRows()
   local Su, out, view = ns.Supplies, {}, UI.View()
   local function put(id, n) ns.Session.In(view, Su.Put, id, n); T.HideTip(); UI.Refresh() end -- la session affichée
   local list, total = Su.List()
   if #list > 0 then
-    out[1] = { left = L"Coût, retiré du total", right = T.RED .. M(-total) .. "|r", fill = true, font = "GPHFontBold", h = 22 }
+    UI.AddBalance(out, ns.Session.Stats().gained, total, costTip)
   else
     out[1] = { left = L"Aucun consommable utilisé.", muted = true, h = 20 }
   end
@@ -1195,8 +1216,7 @@ end
 
 local function sessionTip(G, e)
   G:SetText(dateText(e.date))
-  pair(G, "Total", M(e.total))
-  if (e.cost or 0) > 0 then pair(G, L"Consommables", M(-e.cost)) end
+  UI.BalanceTip(G, (e.total or 0) + (e.cost or 0), e.cost)
   if e.dungeon then
     if #(e.runs or {}) > 1 then
       for i, r in ipairs(e.runs) do pair(G, (L"Run %d, %d boss"):format(i, r.bosses), ns.FormatTime(r.time)) end
@@ -1285,7 +1305,9 @@ local function drawStats(dungeon)
   end
   UI.gphCard.value:SetText(st.gph and M(st.gph) or "-")
   UI.totalCard.value:SetText(M(st.total))
-  UI.totalCard.note:SetText(st.cost > 0 and L"conso " .. T.RED .. M(-st.cost) .. "|r" or "")
+  -- Consommables utilisés : « Net   20po - 5po » au-dessus du résultat
+  UI.totalCard.label:SetText(st.cost > 0 and "Net" or "Total")
+  UI.totalCard.note:SetText(st.cost > 0 and M(st.gained) .. T.RED .. " - " .. M(st.cost) .. "|r" or "")
   local done = st.goal > 0 and st.elapsed / st.goal or 0
   if dungeon then
     local name, p = UI.PlaceName(), UI.stats

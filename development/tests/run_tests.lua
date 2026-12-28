@@ -1404,7 +1404,7 @@ test("donjon : chrono au premier combat même après un Annuler, une pause ou un
   -- /gft etat : tout sur quelques lignes
   W.chat = {}; UI.cancelBtn.scripts.OnClick(); go(nil); ns.Commands.Handle("etat")
   local out = table.concat(W.chat, "\n")
-  assert(out:find("version 1.7.0", 1, true) and out:find("dehors", 1, true) and out:find("chrono Donjon : arrêté (bloqué par Annuler)", 1, true)
+  assert(out:find("version 1.7.1", 1, true) and out:find("dehors", 1, true) and out:find("chrono Donjon : arrêté (bloqué par Annuler)", 1, true)
     and out:find("démarrage auto", 1, true), out)
 end)
 
@@ -2656,6 +2656,10 @@ local function supplies()
   _G.C_Container.GetContainerItemID = function(bag, slot) local id = W.bags[bag] and W.bags[bag][slot]; return id and W.stack[id] > 0 and id or nil end
   _G.C_Item.GetItemCount = function(id) return W.stack[id] or 0 end
   _G.C_Item.GetItemSpell = function(id) if W.use[id] then return W.use[id][1], W.use[id][2] end end
+  W.desc = { [11405] = "Augmente la Force de 25 pendant 1\194\160h.", [17538] = "Increases Agility by 25 for 1 |4hour:hrs;.", [17534] = "Rend 1050 à 1750 points de vie." }
+  _G.C_Spell = _G.C_Spell or {}
+  _G.C_Spell.GetSpellDescription = function(id) return W.desc[id] or "" end
+  W.auras = {}; _G.C_UnitAuras = { GetPlayerAuraBySpellID = function(id) return W.auras[id] end }
   fire("BAG_UPDATE_DELAYED")
 end
 local function lose(id, n) W.stack[id] = W.stack[id] - (n or 1); fire("BAG_UPDATE_DELAYED") end
@@ -2670,7 +2674,7 @@ test("consommables : comptés à l'usage, dans les deux ordres, coût HV brut re
   drink(POTION) -- pas de prix HV : prix PNJ
   wait(1800)
   local st = S.Stats()
-  eq(st.cost, 20000 + 30000 + 250); eq(st.total, 100000 - 50250); eq(st.gph, (100000 - 50250) * 2)
+  eq(st.cost, 20000 + 30000 + 250); eq(st.total, 100000 - 50250); eq(st.gph, (100000 - 25000 - 250) * 2, "30 min : la moitié des élixirs d'une heure")
   eq(S.Get().used[GEANTS].qty, 1); eq(#(Su.List()), 3); eq(Su.List()[1].entry.id, MANGOUSTE, "le plus cher d'abord")
   -- le prix HV change : le coût suit
   W.ah[GEANTS] = 25000; S.RefreshPrices(); eq(S.Stats().cost, 55250)
@@ -2710,15 +2714,45 @@ test("consommables en donjon : bus devant l'entrée, par run, dans l'historique 
   go(nil); fire("CHAT_MSG_SYSTEM", "Zul'Farrak a été réinitialisé.")
   local r = S.In("dungeon", S.Get).runs[1]
   eq(r.cost, 50250); eq(#r.used, 3); eq(r.value, 200000)
+  assert(plain(table.concat(W.chat, "\n")):find("run 1 : gagné 20po - consommables 5po 2pa = net 14po 97pa.", 1, true), plain(W.chat[#W.chat]))
+  S.In("dungeon", function() eq(plain(UI.RunRows()[2].right):match("· (.+)$"), "14po 97pa"); UI.RunRows()[2].tip(_G.GameTooltip) end)
   -- deuxième run : son propre coût
   drink(GEANTS); go(ZF); fire("PLAYER_REGEN_DISABLED"); wait(600); bossKill(597, "Theka le Martyr"); go(nil)
   local e = dungeon(S.Reset)
   eq(#e.runs, 2); eq(e.runs[2].cost, 20000); eq(e.cost, 70250); eq(e.total, 200000 - 70250)
-  eq(e.gph, e.total / (e.duration / 3600)); eq(dungeon(S.Stats).cost, 0, "remis à zéro")
+  eq(math.floor(e.rest + 0.5), 50000, "20 min : un tiers de deux élixirs, un sixième du dernier"); eq(e.gph, (e.total + e.rest) / (e.duration / 3600)); eq(dungeon(S.Stats).cost, 0, "remis à zéro")
   local function rows(list) local out = {}; for _, x in ipairs(list) do out[#out + 1] = plain(x.left) .. " " .. plain(x.right or "") end return table.concat(out, "\n") end
   local text = rows(UI.SessionRows(e))
   assert(text:find("Consommables %-7po 2pa"), text); assert(text:find("2× Élixir des géants 4po"), text); assert(text:find("00 · 14po 97pa") , text)
   UI.ShowRun(1, r); assert(plain(UI.detail.sub.text):find("14po 97pa"), UI.detail.sub.text); UI.ShowRun(1, { zone = "Zul'Farrak", time = 60, bosses = 1 })
+end)
+
+test("consommables : or par heure sans plongeon au départ, coût réparti sur la durée de l'effet", function()
+  local ns = boot(); supplies()
+  local S, Su = ns.Session, ns.Supplies
+  -- élixir d'une heure à 2 po : 2 po / h dès la première minute, et plus rien au-delà d'une heure
+  S.Start(); drink(GEANTS); wait(60)
+  eq(S.Stats().total, -20000, "le total garde le vrai prix"); eq(math.floor(S.Stats().gph + 0.5), -20000)
+  wait(1740); eq(math.floor(S.Stats().gph + 0.5), -20000); eq(S.Stats().rest, 10000)
+  wait(5400); eq(S.Stats().rest, 0); eq(S.Stats().gph, -10000, "2 h : compté une seule fois")
+  -- potion : 10 min ; rebu avant la fin : les deux comptent
+  S.Reset(); S.Start(); wait(600); drink(POTION); wait(300); drink(POTION); eq(S.Stats().rest, 125 + 250); wait(600); eq(S.Stats().rest, 0)
+  -- retiré à la main ; ancienne session sans l'heure d'usage : compté depuis le début
+  Su.Put(POTION, -1); eq(#S.Get().used[POTION].at, 1); S.Get().used[POTION].at = nil; eq(S.Stats().rest, 0)
+  -- pause : rien ne bouge
+  S.Reset(); S.Start(); drink(MANGOUSTE); wait(600); S.Pause(); local g = S.Stats().gph; wait(3000); eq(S.Stats().gph, g)
+  -- la vraie durée de l'effet remplace celle de la description ; cachée par le jeu ou absente : on garde la description
+  local e = S.Get().used[MANGOUSTE]; eq(e.dur, 3600)
+  W.auras[17538] = { duration = SECRET }; for _, f in ipairs(W.afters) do f() end; eq(e.dur, 3600)
+  S.Start(); W.afters = {}; W.auras[17538] = { duration = 1800 }; drink(MANGOUSTE); for _, f in ipairs(W.afters) do f() end; eq(e.dur, 1800)
+  -- description pas encore chargée : 10 min en attendant, puis la bonne durée
+  local d = W.desc[11405]; W.desc[11405] = ""; drink(GEANTS); eq(Su.Duration(S.Get().used[GEANTS]), 600)
+  W.desc[11405] = d; eq(Su.Duration(S.Get().used[GEANTS]), 3600)
+  for text, sec in pairs({ ["Rend 552 points en 30 sec. Bien nourri pendant 15 min."] = 900, ["for 2 hrs"] = 7200, ["1 heure"] = 3600, ["Rend 1350 à 2250 mana"] = 0, ["1 350 points"] = 0 }) do eq(Su.ParseDuration(text), sec, text) end
+  -- historique : la moyenne de la zone suit la même règle
+  W.auras = {}; W.afters = {}; S.Reset(); ns.char.history = {}; S.Start(); fire("CHAT_MSG_MONEY", "Vous ramassez 10 Or"); drink(GEANTS); wait(1800)
+  local live, h = S.Stats().gph, S.Reset(); eq(h.gph, live, "le chiffre ne change pas au Reset"); eq(h.total, 80000); eq(h.rest, 10000)
+  eq(S.ZoneList()[1].gph, live); eq(S.ZoneList()[1].total, 80000)
 end)
 
 test("onglet Conso : farming et donjon, total affiché, correction à la main, anciennes sessions", function()
@@ -2731,16 +2765,20 @@ test("onglet Conso : farming et donjon, total affiché, correction à la main, a
   eq(plain(UI.totalCard.value.text), "5po")
   r[2].scripts.OnClick(r[2]); eq(plain(r[4].left.text), "Élixir des géants"); eq(plain(r[4].right.text), "5 en sac"); eq(plain(r[5].left.text), "Potion"); eq(r[6], nil, "cuir absent")
   r[4].scripts.OnClick(r[4])
-  eq(plain(r[1].right.text), "-2po"); eq(plain(UI.totalCard.note.text), "conso -2po"); eq(plain(UI.totalCard.value.text), "3po")
-  r[4].scripts.OnClick(r[4]); eq(S.Get().used[GEANTS].qty, 1); eq(S.Get().used[MANGOUSTE].qty, 1); eq(plain(r[1].right.text), "-5po")
-  while r[2].data.del do r[2].del.scripts.OnClick() end
-  eq(next(S.Get().used), nil); eq(S.Stats().total, 50000); eq(UI.totalCard.note.text, "")
+  -- gagné - consommables = net : dans l'onglet et dans la case du total
+  local function top() return plain(r[1].left.text .. " " .. r[1].right.text .. " | " .. r[2].left.text .. " " .. r[2].right.text .. " | " .. r[3].left.text .. " " .. r[3].right.text) end
+  eq(top(), "Gagné 5po | Consommables -2po | Net 3po")
+  eq(UI.totalCard.label.text, "Net"); eq(plain(UI.totalCard.note.text), "5po - 2po"); eq(plain(UI.totalCard.value.text), "3po")
+  eq(plain(r[6].left.text), "Élixir de la Mangouste"); r[6].scripts.OnClick(r[6])
+  eq(S.Get().used[GEANTS].qty, 1); eq(S.Get().used[MANGOUSTE].qty, 1); eq(top(), "Gagné 5po | Consommables -5po | Net 0pc")
+  while r[4].data.del do r[4].del.scripts.OnClick() end
+  eq(next(S.Get().used), nil); eq(S.Stats().total, 50000); eq(UI.totalCard.note.text, ""); eq(UI.totalCard.label.text, "Total")
   go(ZF); UI.dungeonTabs.used.scripts.OnClick(); eq(UI.DungeonTab(), "used"); eq(UI.bossPane.shown, false)
-  drink(MANGOUSTE); UI.Refresh(); eq(plain(UI.bottomScroll.rows[2].left.text), "1× Élixir de la Mangouste"); eq(plain(UI.totalCard.value.text), "-3po")
+  drink(MANGOUSTE); UI.Refresh(); eq(plain(UI.bottomScroll.rows[4].left.text), "1× Élixir de la Mangouste"); eq(plain(UI.totalCard.value.text), "-3po")
   -- on corrige la session affichée, pas celle qui enregistre
   UI.SetView("farm"); UI.Refresh(); r = UI.bottomScroll.rows; eq(S.Mode(), "dungeon")
   r[4].scripts.OnClick(r[4]); eq(S.In("farm", S.Stats).cost, 20000); eq(S.In("dungeon", S.Stats).cost, 30000)
-  ns.db.lang = "en"; UI.Refresh(); eq(UI.bottomScroll.rows[1].left.text, "Cost, taken off the total")
+  ns.db.lang = "en"; UI.Refresh(); eq(UI.bottomScroll.rows[1].left.text, "Earned")
 end)
 
 test("autonome : aucun autre addon nommé dans le code, sauf Auctionator en option", function()

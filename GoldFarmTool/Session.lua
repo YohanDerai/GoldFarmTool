@@ -44,7 +44,7 @@ function S.New()
     cats = {},          -- [activité] = { n = actions, money =, loot = {} } (pêche, minage, monstres...)
     containers = {},    -- [nom de la malle] = { n = ouvertures, money =, loot = {} }
     destroyed = {},     -- [nom de l'objet désenchanté] = { n =, money =, loot = {} }
-    used = {},          -- consommables utilisés : [itemId] = { id, link, qty, quality, vendor, ah, bind }
+    used = {},          -- consommables utilisés : [itemId] = { id, link, qty, quality, vendor, ah, bind, at, dur }
     zone = nil,
     goalAlerted = false,
     targetAlerted = false, -- objectif d'or atteint (annoncé une fois)
@@ -356,13 +356,17 @@ function S.Stats()
     elseif why == "pas de prix" then st.ahMissing = st.ahMissing + 1
     else st.ahBound = st.ahBound + 1 end
   end
-  st.cost = ns.Supplies.Cost() -- consommables utilisés : retirés du total, donc de l'or par heure
-  st.total = st.money + st.items - st.cost
+  -- Consommables utilisés : retirés en entier du total, et peu à peu de l'or par heure (rest : pas encore compté).
+  local spent
+  st.cost, spent = ns.Supplies.Cost()
+  st.gained = st.money + st.items
+  st.total = st.gained - st.cost
+  st.rest = st.cost - spent
   local hours = st.elapsed / 3600
   -- Pas de moyenne horaire avant 30 s : elle serait absurde.
-  st.gph = st.elapsed >= 30 and st.total / hours or nil
+  st.gph = st.elapsed >= 30 and (st.total + st.rest) / hours or nil
   st.rawGph = st.elapsed >= 30 and st.money / hours or nil
-  st.vendorGph = st.elapsed >= 30 and (st.money + st.vendorSale - st.cost) / hours or nil
+  st.vendorGph = st.elapsed >= 30 and (st.money + st.vendorSale - spent) / hours or nil
   st.kph = st.elapsed >= 30 and st.kills / hours or nil
   st.perKill = st.kills > 0 and st.total / st.kills or nil
   local goal = (ns.db.goalMinutes or 60) * 60
@@ -513,6 +517,7 @@ function S.Archive()
   for id, e in pairs(s.items) do kept[id] = S.Kept(e) end
   entry.loot = S.LootSnapshot(kept)
   entry.used, entry.cost = ns.Supplies.Snapshot() -- total et or par heure ci-dessus : coût déjà retiré
+  entry.rest = st.rest > 0 and st.rest or nil -- effets pas finis : pas comptés dans l'or par heure
   if S.Mode() == "dungeon" then
     local D = ns.Dungeon
     local runs = s.runs or {}
@@ -570,7 +575,7 @@ function S.Best(list)
   return best
 end
 
--- Historique regroupé par zone, la plus rentable en premier. Or / heure = or total / temps total.
+-- Historique regroupé par zone, la plus rentable en premier. Or / heure = or total / temps total (sans les effets pas finis).
 -- Les zones avec moins de 10 minutes en tout passent à la fin.
 function S.ZoneList()
   local byName, list, dungeon = {}, {}, S.Mode() == "dungeon"
@@ -578,17 +583,18 @@ function S.ZoneList()
     local name = (h.zone and h.zone ~= "" and h.zone ~= "?") and h.zone or "Zone inconnue"
     local z = byName[name]
     if not z then
-      z = { name = name, sessions = {}, total = 0, duration = 0 }
+      z = { name = name, sessions = {}, total = 0, rest = 0, duration = 0 }
       byName[name] = z
       list[#list + 1] = z
     end
     z.sessions[#z.sessions + 1] = h
     z.total = z.total + (h.total or 0)
+    z.rest = z.rest + (h.rest or 0)
     z.duration = z.duration + (h.duration or 0)
     if h.clear and (not z.clear or h.clear < z.clear) then z.clear = h.clear end
   end end
   for _, z in ipairs(list) do
-    z.gph = z.duration >= 30 and z.total * 3600 / z.duration or nil
+    z.gph = z.duration >= 30 and (z.total + z.rest) * 3600 / z.duration or nil
     z.reliable = z.duration >= S.RELIABLE
     z.best = S.Best(z.sessions)
   end

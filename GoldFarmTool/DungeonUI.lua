@@ -602,7 +602,14 @@ function UI.RunRows()
   if #runs == 0 then return out end
   out[1] = { left = L"Session en cours", right = clock(ns.Session.Elapsed()), fill = true, font = "GPHFontBold", h = 23 }
   for i, r in ipairs(runs) do
-    out[#out + 1] = { left = ("%sRun %d|r  %s"):format(MUTED, i, ns.ZoneText(r.zone)), right = clock(r.time) .. SEP .. r.bosses .. L" boss", indent = 10, h = 18,
+    out[#out + 1] = { left = ("%sRun %d|r  %s"):format(MUTED, i, ns.ZoneText(r.zone)), indent = 10, h = 18,
+      right = clock(r.time) .. SEP .. (UI.RunNet(r) ~= 0 and ns.FormatMoney(UI.RunNet(r), true) or r.bosses .. L" boss"), -- net du run
+      tip = function(G)
+        G:SetText(("Run %d  %s"):format(i, ns.ZoneText(r.zone)))
+        G:AddDoubleLine("Boss", tostring(r.bosses), 1, 1, 1, 1, 1, 1)
+        if r.value then UI.BalanceTip(G, r.value, r.cost) end
+        G:AddLine(L"Clic : le détail du butin", 0.45, 1, 0.55)
+      end,
       click = function() UI.ShowRun(i, r) end }
   end
   return out

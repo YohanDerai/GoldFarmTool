@@ -1,3 +1,9 @@
+# 1.7.1
+
+- Earned - consumables = net: now shown in the total box, at the top of the Consumes tab, in the details of each run and session, and in chat when a run ends.
+- Gold per hour no longer starts deep in the red after drinking an elixir. The price is spread over how long the effect lasts (10 minutes for a potion). The net still takes the full price off right away.
+- The list of runs in the Dungeon history now shows what each run earned, net. Hover a run for its bosses and details.
+
 # 1.7.0
 
 - Consumables now count: elixirs, potions, scrolls, oils, food... Every one you use is detected by itself (action bar, macro or bags) and its auction price is taken off your total and your gold per hour.

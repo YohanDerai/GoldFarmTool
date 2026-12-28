@@ -1,5 +1,6 @@
 -- Supplies.lua : consommables utilisés (élixirs, potions, parchemins, huiles, nourriture...) et leur prix à l'HV.
--- Leur coût est retiré de l'or total et de l'or par heure.
+-- Leur coût est retiré de l'or total, en entier. Dans l'or par heure, il est réparti sur la durée de l'effet :
+-- un élixir d'une heure à 5 po coûte 5 po / h dès la première minute (et pas 300 po / h).
 --
 -- Un consommable est compté quand deux choses arrivent ensemble : le joueur lance le sort de l'objet, et l'objet
 -- quitte les sacs. Barre d'action, macro ou clic dans les sacs : tout passe par là. Vendre, envoyer par courrier,
@@ -8,6 +9,8 @@ local _, ns = ...
 local Su = ns.Module("Supplies")
 
 local MATCH = 3      -- secondes au plus entre le sort et la disparition de l'objet (l'ordre varie)
+Su.SPREAD = 600      -- secondes : potion ou autre effet immédiat, ou durée inconnue
+Su.LONGEST = 7200    -- 2 h : flacons
 Su.PREP = 600        -- secondes : bu juste avant de démarrer ou d'entrer dans un donjon, ça compte pour ce run
 
 Su.counts = {}       -- [itemId] = nombre dans les sacs au dernier relevé (0 : il n'y en a plus)
@@ -113,6 +116,37 @@ function Su.Unit(e)
   return 0, nil
 end
 
+-- Durée la plus longue écrite dans la description d'un sort, en secondes (« pendant 1 h », « for 30 min »).
+local UNITS = { h = 3600, hr = 3600, hrs = 3600, hour = 3600, hours = 3600, heure = 3600, heures = 3600,
+  m = 60, min = 60, mins = 60, minute = 60, minutes = 60 }
+function Su.ParseDuration(text)
+  local best = 0
+  text = text:gsub("\194\160", " "):gsub("\226\128\175", " "):gsub("|4", ""):lower() -- espaces insécables, « |4heure:heures; »
+  for n, unit in text:gmatch("(%d+) ?(%a+)") do
+    if UNITS[unit] then best = math.max(best, tonumber(n) * UNITS[unit]) end
+  end
+  return best
+end
+
+local function keepDuration(e, sec) e.dur = math.max(Su.SPREAD, math.min(Su.LONGEST, sec)) end
+
+-- Durée de l'effet : lue une fois dans la description du sort. Pas encore chargée : redemandée la prochaine fois.
+function Su.Duration(e)
+  if e.dur then return e.dur end
+  local spell, CS = Su.ItemSpell(e.id), _G.C_Spell
+  local text = spell and spell.id and CS and ns.Call(CS.GetSpellDescription, spell.id)
+  if type(text) == "string" and text ~= "" then keepDuration(e, Su.ParseDuration(text)) end
+  return e.dur or Su.SPREAD
+end
+
+-- Juste après l'usage, le jeu connaît la vraie durée de l'effet : elle remplace celle de la description.
+local function readAura(e)
+  local spell, A = Su.ItemSpell(e.id), _G.C_UnitAuras
+  local aura = spell and spell.id and A and ns.Call(A.GetPlayerAuraBySpellID, spell.id)
+  local sec = type(aura) == "table" and aura.duration
+  if not ns.IsSecret(sec) and type(sec) == "number" and sec > Su.SPREAD then keepDuration(e, sec) end
+end
+
 -- Ajoute (n > 0) ou retire (n < 0) à la session en cours, et au run de donjon en cours.
 function Su.Put(id, n)
   local S = ns.Session
@@ -126,6 +160,11 @@ function Su.Put(id, n)
   ns.Prices.Refresh(e)
   if not e.name and e.link then e.name = e.link:match("%[(.-)%]") end
   e.qty = e.qty + n
+  -- at : chrono de la session à chaque usage, pour répartir le coût dans l'or par heure
+  e.at = e.at or {}
+  for _ = 1, n do e.at[#e.at + 1] = S.Elapsed() end
+  while #e.at > math.max(0, e.qty) do table.remove(e.at) end
+  if n > 0 and _G.C_Timer then _G.C_Timer.After(1, function() readAura(e) end) end
   if e.qty <= 0 then s.used[id] = nil end
   if S.Mode() == "dungeon" then
     s.runUsed = s.runUsed or {}
@@ -183,10 +222,15 @@ function Su.List()
   return list, total
 end
 
+-- Coût total, et la part déjà « consommée » : chaque exemplaire compte peu à peu, sur la durée de son effet.
 function Su.Cost()
-  local total = 0
-  for _, e in pairs(ns.Session.Get().used) do total = total + Su.Unit(e) * e.qty end
-  return total
+  local total, spent, now = 0, 0, ns.Session.Elapsed()
+  for _, e in pairs(ns.Session.Get().used) do
+    local unit, dur, at = Su.Unit(e), Su.Duration(e), e.at or {}
+    total = total + unit * e.qty
+    for i = 1, e.qty do spent = spent + unit * math.max(0, math.min(1, (now - (at[i] or 0)) / dur)) end
+  end
+  return total, spent
 end
 
 -- Figé pour l'historique : { id, link, q, n, u }, et le total. counts : quantités d'un run ; nil = toute la session.
@@ -216,6 +260,13 @@ function Su.Known()
   end
   table.sort(out, function(a, b) return a.sort < b.sort end)
   return out
+end
+
+-- « gagné 20po - consommables 5po = net 15po » ; sans consommable : « gagné 20po ».
+function Su.Balance(gained, cost)
+  local M = ns.FormatMoney
+  if (cost or 0) <= 0 then return (ns.L"gagné %s"):format(M(gained, true)) end
+  return (ns.L"gagné %s - consommables %s = net %s"):format(M(gained, true), M(cost, true), M(gained - cost, true))
 end
 
 function Su.Init()

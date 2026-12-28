@@ -20,7 +20,7 @@ Le dossier des addons de WoW Forever est
 2. L'ouvrir : il contient un dossier `GoldFarmTool-main`.
 3. Copier le dossier `GoldFarmTool` qui est **dedans** vers le dossier `AddOns` (le reste ne sert pas au jeu).
 
-**Option 2 : avec le zip de l'addon** (par exemple `GoldFarmTool-1.7.0.zip` reçu d'un ami)
+**Option 2 : avec le zip de l'addon** (par exemple `GoldFarmTool-1.7.1.zip` reçu d'un ami)
 
 1. Clic droit sur le zip, « Extraire tout… », et choisir le dossier `AddOns` comme destination.
 2. C'est tout : le zip contient directement le dossier `GoldFarmTool`.
@@ -62,6 +62,10 @@ dans la liste des addons de l'écran des personnages. `/gft` ouvre la fenêtre.
 Élixirs, potions, parchemins, huiles, nourriture : chaque consommable utilisé est compté tout seul, et son prix à l'HV est retiré
 de l'or total et de l'or par heure. L'onglet **Conso** (Farming et Donjon) en donne la liste et le coût.
 
+- **Net = gagné - consommables** : affiché dans la case du total, en tête de l'onglet Conso, dans le détail de chaque run et
+  de chaque session, et dans le chat à la fin de chaque run.
+- Net : le prix entier est retiré tout de suite. **Or / heure** : il est réparti sur la durée de l'effet, pour ne pas
+  démarrer très négatif. Un élixir d'une heure à 5 po coûte 5 po / h dès le début ; une potion est répartie sur 10 min.
 - Prix : celui de l'annonce à l'HV, sans la taxe ; sinon le prix PNJ.
 - Bu dans les 10 minutes avant de démarrer ou d'entrer dans un donjon : compté pour ce run.
 - **Ajouter à la main** : clic sur un consommable des sacs. **Croix rouge** : en retirer un.

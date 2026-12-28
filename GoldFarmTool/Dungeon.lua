@@ -438,6 +438,7 @@ function D.CloseRun()
     s.runs[#s.runs + 1] = run
     ns.Session.In("dungeon", ns.Session.ClearRunLoot)
     ns.Print((L"run %d terminé : %s, %d boss en %s."):format(#s.runs, ns.ZoneText(run.zone), run.bosses, ns.FormatTime(run.time)))
+    if run.value > 0 or run.cost > 0 then ns.Print(("run %d : %s."):format(#s.runs, ns.Supplies.Balance(run.value, run.cost))) end
   end
   s.clear, s.lapStart, s.lapEnd = nil, nil, nil
   local inst = D.Instance()

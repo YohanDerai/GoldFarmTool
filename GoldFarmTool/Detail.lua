@@ -76,7 +76,7 @@ end
 -- Consommables utilisés, sous le butin.
 local function addUsed(rows, used, cost)
   if not used then return end
-  rows[#rows + 1] = { left = L"Consommables", right = T.RED .. M(-(cost or 0)) .. "|r", fill = true, font = "GPHFontBold", h = 22 }
+  rows[#rows + 1] = { left = L"Consommables utilisés", right = T.RED .. M(-(cost or 0)) .. "|r", fill = true, font = "GPHFontBold", h = 22 }
   for _, r in ipairs(used) do
     rows[#rows + 1] = { icon = T.ItemIcon(r.id), h = 22, id = r.id, link = r.link, right = r.u > 0 and M(r.u * r.n) or MUTED .. L"sans prix|r",
       left = MUTED .. r.n .. "×|r " .. T.ItemName({ id = r.id, link = r.link, quality = r.q }) }
@@ -85,11 +85,13 @@ end
 
 -- Ce qu'un run a rapporté, consommables déduits.
 local function runNet(r) return (r.value or 0) - (r.cost or 0) end
+UI.RunNet = runNet
 
 -- Lignes du détail d'une session archivée.
 function UI.SessionRows(e)
   local rows = {}
   if not e.loot then return rows end
+  UI.AddBalance(rows, (e.total or 0) + (e.cost or 0), e.cost)
   if (e.money or 0) > 0 then rows[#rows + 1] = { icon = COIN, h = 22, left = L"Or ramassé", right = M(e.money) } end
   local runs = e.runs or {}
   local byRun = #runs > 1
@@ -173,7 +175,8 @@ end
 -- Run fini de la session en cours (clic dans l'Historique du donjon).
 function UI.ShowRun(i, r)
   local rows = {}
-  if (r.money or 0) > 0 then rows[1] = { icon = COIN, h = 22, left = L"Or ramassé", right = M(r.money) } end
+  UI.AddBalance(rows, r.value or 0, r.cost)
+  if (r.money or 0) > 0 then rows[#rows + 1] = { icon = COIN, h = 22, left = L"Or ramassé", right = M(r.money) } end
   if r.loot and #r.loot > 0 then rows[#rows + 1] = header() end
   addItems(rows, r.loot)
   addUsed(rows, r.used, r.cost)
