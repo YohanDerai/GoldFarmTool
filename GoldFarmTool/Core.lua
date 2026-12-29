@@ -3,13 +3,14 @@ local ADDON_NAME, ns = ...
 ns = ns or {}
 _G.GoldFarmTool = ns
 
-ns.VERSION = "1.7.1"
+ns.VERSION = "1.7.2"
 ns.NAME = ADDON_NAME or "GoldFarmTool"
 
 -- Réglages communs à tous les personnages (GPHDB).
 ns.DEFAULTS = {
   priceMode = "auto",    -- auto = prix HV si connu, sinon vendeur | ah | vendor
   autoScan = true,       -- relève les prix en ouvrant l'HV (sauf si Auctionator le fait déjà)
+  ahSource = "auctionator", -- d'où viennent les prix HV : auctionator (s'il est installé, sinon GFT) | gft
   autoStart = true,      -- le chrono démarre tout seul au premier kill / butin
   dungeonStart = "combat", -- chrono Donjon : "combat" = au premier combat | "enter" = dès l'entrée | "manual" = à la main
   goalMinutes = 60,      -- durée d'un run : alerte quand elle est atteinte

@@ -20,7 +20,7 @@ Le dossier des addons de WoW Forever est
 2. L'ouvrir : il contient un dossier `GoldFarmTool-main`.
 3. Copier le dossier `GoldFarmTool` qui est **dedans** vers le dossier `AddOns` (le reste ne sert pas au jeu).
 
-**Option 2 : avec le zip de l'addon** (par exemple `GoldFarmTool-1.7.1.zip` reçu d'un ami)
+**Option 2 : avec le zip de l'addon** (par exemple `GoldFarmTool-1.7.2.zip` reçu d'un ami)
 
 1. Clic droit sur le zip, « Extraire tout… », et choisir le dossier `AddOns` comme destination.
 2. C'est tout : le zip contient directement le dossier `GoldFarmTool`.
@@ -131,7 +131,8 @@ Ailes (Monastère, Stratholme, Pic Rochenoire, Hache-tripes) : reconnues par la 
 Gold Farm Tool relève les prix tout seul quand tu ouvres l'hôtel des ventes (toutes les 15 min au plus, limite du jeu).
 Garde la fenêtre ouverte jusqu'au message « prix de l'HV enregistrés ». Tes recherches les mettent aussi à jour.
 `/gft scan` lance une lecture, `/gft scan auto` coupe ou remet la lecture automatique.
-Si Auctionator est installé, Gold Farm Tool utilise ses prix d'abord et ne lance pas de lecture automatique.
+Si Auctionator est installé, Gold Farm Tool prend ses prix tout seul. Si le scan automatique d'Auctionator est coupé (c'est le cas d'origine), Gold Farm Tool scanne à sa place.
+Pour choisir : Options (roue crantée) > **Prix de l'HV** : **Auctionator** ou **GFT** (seulement les prix lus par Gold Farm Tool).
 Armes et armures : s'il ne reste que des annonces bien trop chères, Gold Farm Tool compte l'objet à son prix bas habituel des derniers jours.
 
 ## Métiers de récolte

@@ -1,3 +1,9 @@
+# 1.7.2
+
+- New option (gear icon): choose where auction prices come from, Auctionator or GFT. Auctionator is used by itself if you have it.
+- Fixed: with Auctionator installed and its automatic scan off (its default setting), nobody was scanning the auction house and prices got old. GFT now scans in its place when you open the auction house.
+- The scan buttons are clearer: "Scan the AH: Now / Auto".
+
 # 1.7.1
 
 - Earned - consumables = net: now shown in the total box, at the top of the Consumes tab, in the details of each run and session, and in chat when a run ends.

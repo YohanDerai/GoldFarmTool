@@ -1,5 +1,5 @@
 -- Prices.lua : valeur d'un objet. Prix de l'hôtel des ventes si connu, sinon prix vendeur.
--- GFT relève lui-même les prix de l'HV. Si Auctionator est installé, ses prix passent en premier (facultatif).
+-- GFT relève lui-même les prix de l'HV. Si Auctionator est installé, ses prix passent en premier (facultatif, réglable).
 local _, ns = ...
 local L = ns.L
 local Pr = ns.Module("Prices")
@@ -17,6 +17,31 @@ function Pr.HasAuctionator()
   local A = _G.Auctionator
   return type(A) == "table" and type(A.API) == "table" and type(A.API.v1) == "table"
     and type(A.API.v1.GetAuctionPriceByItemID) == "function"
+end
+
+-- Source des prix HV vraiment utilisée : auctionator | gft (choix du joueur, et Auctionator absent = GFT).
+function Pr.Source()
+  return ns.db.ahSource ~= "gft" and Pr.HasAuctionator() and "auctionator" or "gft"
+end
+
+-- Auctionator lit-il l'HV tout seul ? Son scan automatique est coupé d'origine : GFT scanne alors à sa place.
+-- Réglage illisible, ou lecture complète réservée à Auctionator (une seule par 15 min) : on le laisse faire.
+function Pr.AuctionatorScans()
+  local C = _G.Auctionator and _G.Auctionator.Config
+  if type(C) ~= "table" or type(C.Get) ~= "function" or type(C.Options) ~= "table" then return true end
+  local function get(key)
+    if key == nil then return nil end
+    local ok, v = pcall(C.Get, key)
+    if ok then return v end
+  end
+  return get(C.Options.AUTOSCAN) ~= false or get(C.Options.REPLICATE_SCAN) == true
+end
+
+-- Change la source : le butin et les consommables en cours sont réévalués tout de suite.
+function Pr.SetSource(source)
+  ns.db.ahSource = source
+  for _, mode in ipairs({ "farm", "dungeon" }) do ns.Session.In(mode, ns.Session.RefreshPrices) end
+  ns.Fire("GPH_UPDATE")
 end
 
 --------------------------------------------------------------------------------
@@ -87,6 +112,7 @@ end
 
 -- Historique d'Auctionator (facultatif) : un prix bas et un prix haut par jour. id : objet, ou clé d'Auctionator.
 function Pr.AuctionatorHistory(id)
+  if ns.db.ahSource == "gft" then return {} end
   local A = _G.Auctionator
   local db = type(A) == "table" and A.Database
   local zero = type(A) == "table" and type(A.Constants) == "table" and A.Constants.SCAN_DAY_0
@@ -246,7 +272,7 @@ function Pr.ScanText()
   return table.concat(lines, "\n")
 end
 
-function Pr.HasPrices() return Pr.HasAuctionator() or next(book()) ~= nil end
+function Pr.HasPrices() return Pr.Source() == "auctionator" or next(book()) ~= nil end
 
 function Pr.Init()
   Pr.PruneHistory()
@@ -254,8 +280,8 @@ function Pr.Init()
     Pr.atAH = true
     if ns.UI.MarkChoices then ns.UI.MarkChoices() end
     Pr.WatchAuctionator()
-    -- Auctionator fait déjà sa propre lecture, et le jeu n'en permet qu'une.
-    if ns.db.autoScan and not Pr.HasAuctionator() and ns.now() - (ns.db.scanAt or 0) >= SCAN_WAIT then
+    -- Rien à faire si les prix viennent d'Auctionator et qu'il scanne déjà.
+    if ns.db.autoScan and not (Pr.Source() == "auctionator" and Pr.AuctionatorScans()) and ns.now() - (ns.db.scanAt or 0) >= SCAN_WAIT then
       _G.C_Timer.After(1, function() if Pr.atAH then Pr.Scan() end end)
     end
   end)
@@ -346,7 +372,7 @@ function Pr.LastPrice(itemId, link)
 end
 
 function Pr.AuctionatorPrice(itemId, link)
-  if not Pr.HasAuctionator() then return nil end
+  if Pr.Source() ~= "auctionator" then return nil end
   local api = _G.Auctionator.API.v1
   local price, age
   if link and type(api.GetAuctionPriceByItemLink) == "function" then

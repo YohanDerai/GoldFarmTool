@@ -211,7 +211,7 @@ function UI.CreateOptions()
   if UI.options then return UI.options end
   local o = _G.CreateFrame("Frame", "GPHOptions", _G.UIParent)
   UI.options = o
-  o:SetSize(230, 544)
+  o:SetSize(230, 572)
   o:SetFrameStrata("DIALOG")
   o:SetClampedToScreen(true)
   o:EnableMouse(true)
@@ -310,42 +310,67 @@ function UI.CreateOptions()
   UI.junkBtn:SetScript("OnClick", function() UI.SetSellJunk(not ns.db.sellJunk) end)
   UI.Tooltip(UI.junkBtn, function() return L"Vend les objets gris en ouvrant un marchand (Maj : pas cette fois)." .. ns.Junk.OwnerText() end)
 
-  -- Prix de l'HV relevés par GFT lui-même : aucun autre addon nécessaire.
+  -- Scan de l'HV par GFT lui-même : aucun autre addon nécessaire.
   local ah = T.Text(o, "Small", T.muted)
-  ah:SetPoint("TOPLEFT", 14, -392)
-  T.Say(ah, K"Prix de l'HV")
-  UI.scanBtn = T.Button(o, K"Scanner", 70, 20)
-  UI.scanBtn:SetPoint("TOPRIGHT", -62, -388)
+  ah:SetPoint("TOPLEFT", 14, -420)
+  T.Say(ah, K"Scanner l'HV")
+  UI.scanBtn = T.Button(o, K"Maintenant", 80, 20)
+  UI.scanBtn:SetPoint("TOPRIGHT", -62, -416)
   UI.scanBtn:SetScript("OnClick", function()
     local why = ns.Prices.Scan()
     if why then ns.Print(why) end
   end)
   UI.Tooltip(UI.scanBtn, function() return ns.Prices.ScanText() end)
   UI.autoScanBtn = T.Button(o, "Auto", 44, 20)
-  UI.autoScanBtn:SetPoint("TOPRIGHT", -14, -388)
+  UI.autoScanBtn:SetPoint("TOPRIGHT", -14, -416)
   UI.autoScanBtn:SetScript("OnClick", function() ns.db.autoScan = not ns.db.autoScan; UI.MarkChoices() end)
   UI.Tooltip(UI.autoScanBtn, K"Scanne tout l'HV à chaque ouverture (au plus toutes les 15 min). Coupé si Auctionator le fait déjà.")
 
+  -- D'où viennent ces prix : Auctionator (pris tout seuls s'il est installé) ou GFT.
+  local from = T.Text(o, "Small", T.muted)
+  from:SetPoint("TOPLEFT", 14, -392)
+  T.Say(from, K"Prix de l'HV")
+  UI.sourceBtns = {}
+  for i, k in ipairs({ "auctionator", "gft" }) do
+    local b = T.Button(o, i == 1 and "Auctionator" or "GFT", i == 1 and 80 or 44, 20)
+    b:SetPoint("TOPRIGHT", i == 1 and -62 or -14, -388)
+    b:SetScript("OnClick", function()
+      if k == "auctionator" and not ns.Prices.HasAuctionator() then
+        ns.Print(L"Auctionator n'est pas installé : les prix viennent de GFT.")
+        return
+      end
+      ns.Prices.SetSource(k)
+      UI.MarkChoices()
+    end)
+    UI.sourceBtns[k] = b
+  end
+  UI.Tooltip(UI.sourceBtns.auctionator, function()
+    if not ns.Prices.HasAuctionator() then return L"Auctionator n'est pas installé : les prix viennent de GFT." end
+    return L"Prend tout seul les prix d'Auctionator." .. "\n" .. (ns.Prices.AuctionatorScans()
+      and L"Auctionator scanne l'HV lui-même." or L"Son scan automatique est coupé : GFT scanne à sa place (bouton Auto).")
+  end)
+  UI.Tooltip(UI.sourceBtns.gft, K"Seulement les prix relevés par GFT, même si Auctionator est installé.")
+
   -- Rares : le son qui prévient (clic : suivant, joué pour l'essayer) et la tête de mort au-dessus d'eux.
   local rs = T.Text(o, "Small", T.muted)
-  rs:SetPoint("TOPLEFT", 14, -420)
+  rs:SetPoint("TOPLEFT", 14, -448)
   T.Say(rs, K"Son des rares")
   UI.rareSoundBtn = T.Button(o, "", 120, 20)
-  UI.rareSoundBtn:SetPoint("TOPRIGHT", -14, -416)
+  UI.rareSoundBtn:SetPoint("TOPRIGHT", -14, -444)
   UI.rareSoundBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   UI.rareSoundBtn:SetScript("OnClick", function(_, btn) ns.Rares.Cycle(btn == "RightButton" and -1 or 1); UI.MarkChoices() end)
   UI.Tooltip(UI.rareSoundBtn, K"Joué quand un rare apparaît. Clic : son suivant (il est joué pour l'essayer). Clic droit : précédent.")
   local sk = T.Text(o, "Small", T.muted)
-  sk:SetPoint("TOPLEFT", 14, -448)
+  sk:SetPoint("TOPLEFT", 14, -476)
   T.Say(sk, K"Tête de mort sur les rares")
   UI.rareSkullBtn = T.Button(o, "On", 50, 20)
-  UI.rareSkullBtn:SetPoint("TOPRIGHT", -14, -444)
+  UI.rareSkullBtn:SetPoint("TOPRIGHT", -14, -472)
   UI.rareSkullBtn:SetScript("OnClick", function() ns.Rares.SetSkull(ns.db.rareSkull == false); UI.MarkChoices() end)
   local ds = T.Text(o, "Small", T.muted)
-  ds:SetPoint("TOPLEFT", 14, -476)
+  ds:SetPoint("TOPLEFT", 14, -504)
   T.Say(ds, K"Chrono de donjon")
   UI.dungeonStartBtn = T.Button(o, "", 88, 20)
-  UI.dungeonStartBtn:SetPoint("TOPRIGHT", -14, -472)
+  UI.dungeonStartBtn:SetPoint("TOPRIGHT", -14, -500)
   UI.dungeonStartBtn:SetScript("OnClick", function()
     ns.db.dungeonStart = ({ combat = "enter", enter = "manual" })[ns.db.dungeonStart or "combat"] or "combat"
     UI.MarkChoices()
@@ -356,7 +381,7 @@ function UI.CreateOptions()
   -- Second volet, collé au premier : prix, affichages à l'écran, minicarte.
   local p = _G.CreateFrame("Frame", "GPHOptions2", o)
   UI.options2 = p
-  p:SetSize(230, 544)
+  p:SetSize(230, 572)
   p:EnableMouse(true)
   p.bg = p:CreateTexture(nil, "BACKGROUND")
   p.bg:SetAllPoints(p)
@@ -439,7 +464,7 @@ function UI.CreateOptions()
   reset:SetScript("OnClick", function() H.ResetPositions() end)
 
   UI.tutoBtn = T.Button(o, K"Revoir le tutoriel", 202, 22)
-  UI.tutoBtn:SetPoint("TOPLEFT", 14, -508)
+  UI.tutoBtn:SetPoint("TOPLEFT", 14, -536)
   UI.tutoBtn:SetScript("OnClick", function() o:Hide(); UI.StartTour() end)
 
   o:Hide()
@@ -462,6 +487,10 @@ function UI.MarkChoices()
     if UI.goalBox then T.PaintBox(UI.goalBox.box, T.line, 0.3) end
   end
   if UI.autoScanBtn then UI.autoScanBtn:SetTint(ns.db.autoScan and T.gold or nil) end
+  for k, b in pairs(UI.sourceBtns or {}) do
+    b:SetTint(k == ns.Prices.Source() and T.gold or nil)
+    b:SetAlpha((k == "gft" or ns.Prices.HasAuctionator()) and 1 or 0.45)
+  end
   local mode = ns.db.priceMode or "auto"
   for k, b in pairs(UI.modeBtns or {}) do b:SetTint(k == mode and T.gold or nil) end
   for k, b in pairs(UI.ruleBtns or {}) do

@@ -1404,7 +1404,7 @@ test("donjon : chrono au premier combat même après un Annuler, une pause ou un
   -- /gft etat : tout sur quelques lignes
   W.chat = {}; UI.cancelBtn.scripts.OnClick(); go(nil); ns.Commands.Handle("etat")
   local out = table.concat(W.chat, "\n")
-  assert(out:find("version 1.7.1", 1, true) and out:find("dehors", 1, true) and out:find("chrono Donjon : arrêté (bloqué par Annuler)", 1, true)
+  assert(out:find("version 1.7.2", 1, true) and out:find("dehors", 1, true) and out:find("chrono Donjon : arrêté (bloqué par Annuler)", 1, true)
     and out:find("démarrage auto", 1, true), out)
 end)
 
@@ -1756,6 +1756,40 @@ test("HV sans Auctionator : prix relevés à l'ouverture, pendant les recherches
   fire("AUCTION_HOUSE_SHOW"); flushAfters(); eq(asked, 2, "lecture auto coupée")
   ns.db.autoScan = true; ns = boot({ db = ns.db, t = W.t }); W.ah[10] = 1000; eq(ns.Prices.AuctionPrice(10), 1000, "Auctionator d'abord")
   fire("AUCTION_HOUSE_SHOW"); flushAfters(); eq(asked, 2, "Auctionator lit déjà l'HV")
+  _G.C_AuctionHouse = nil
+end)
+
+test("HV : source des prix au choix (Auctionator / GFT), et GFT scanne si Auctionator ne le fait pas", function()
+  local ns = boot()
+  local UI, Pr = ns.UI, ns.Prices
+  local asked = 0
+  _G.C_AuctionHouse = { ReplicateItems = function() asked = asked + 1 end, GetNumReplicateItems = function() return 0 end,
+    GetBrowseResults = function() return { { itemKey = { itemID = 10 }, minPrice = 700 } } end }
+  local function visit() fire("AUCTION_HOUSE_SHOW"); flushAfters(); fire("AUCTION_HOUSE_CLOSED"); wait(901) end
+  W.items[10] = { name = "Soie", sell = 150 }; W.ah[10] = 1000
+  ns.Session.Start(); fire("CHAT_MSG_LOOT", lootMsg(10, 1))
+  -- d'origine : Auctionator, pris tout seul
+  eq(Pr.Source(), "auctionator"); eq(Pr.AuctionPrice(10), 1000)
+  visit(); eq(asked, 0, "réglage d'Auctionator inconnu : on le laisse faire")
+  local conf = { auto = true, rep = false }
+  _G.Auctionator.Config = { Options = { AUTOSCAN = "auto", REPLICATE_SCAN = "rep" }, Get = function(k) return conf[k] end }
+  visit(); eq(asked, 0, "Auctionator scanne tout seul")
+  conf.auto = false; visit(); eq(asked, 1, "scan d'Auctionator coupé : GFT s'en charge")
+  conf.rep = true; visit(); eq(asked, 1, "lecture complète laissée à Auctionator")
+  conf.rep = false; ns.db.autoScan = false; visit(); eq(asked, 1, "bouton Auto coupé"); ns.db.autoScan = true
+  _G.Auctionator.Config.Get = function() error("boom") end; visit(); eq(asked, 1, "Auctionator en panne")
+  -- choix GFT : ses prix seulement, le butin suit, et il scanne même si Auctionator scanne aussi
+  conf.auto = true; _G.Auctionator.Config.Get = function(k) return conf[k] end
+  fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED"); eq(Pr.AuctionPrice(10), 1000, "même jour : Auctionator")
+  UI.ToggleOptions(); UI.sourceBtns.gft.scripts.OnClick()
+  eq(ns.db.ahSource, "gft"); eq(Pr.Source(), "gft"); eq(Pr.AuctionPrice(10), 700); eq(ns.Session.Stats().items, 700)
+  visit(); eq(asked, 2, "GFT scanne lui-même")
+  UI.sourceBtns.auctionator.scripts.OnEnter(UI.sourceBtns.auctionator)
+  UI.sourceBtns.auctionator.scripts.OnClick(); eq(Pr.Source(), "auctionator"); eq(ns.Session.Stats().items, 1000)
+  -- sans Auctionator : GFT, et le bouton l'explique
+  ns = boot({ noAuctionator = true, db = ns.db, t = W.t }); eq(ns.Prices.Source(), "gft")
+  ns.UI.ToggleOptions(); ns.UI.sourceBtns.auctionator.scripts.OnClick(); assert(chatHas("pas installé")); eq(ns.db.ahSource, "auctionator")
+  eq(ns.Prices.AuctionPrice(10), 700)
   _G.C_AuctionHouse = nil
 end)
 

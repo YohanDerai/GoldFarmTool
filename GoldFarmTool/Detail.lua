@@ -357,7 +357,7 @@ function UI.DrawTrend()
     t = nil
     f.empty:SetText(L"Pas de prix HV : cet objet ne se vend pas à l'hôtel des ventes.")
   elseif not t then
-    f.empty:SetText(L"Aucun prix HV relevé pour cet objet. Scanne l'HV (Options > Scanner) ou laisse Auctionator le faire, chaque jour.")
+    f.empty:SetText(L"Aucun prix HV relevé pour cet objet. Scanne l'HV (Options > Scanner l'HV) ou laisse Auctionator le faire, chaque jour.")
   end
   if not t then
     f.price:SetText(MUTED .. "-|r")

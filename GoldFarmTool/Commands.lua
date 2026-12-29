@@ -206,7 +206,8 @@ function C.Handle(input)
     ns.Print((L"kills détectés par : unités %d, XP %d, butin %d, journal %d"):format(
       K.sources.unit, K.sources.xp, K.sources.loot, K.sources.cleu))
     ns.Print(L"journal de combat : " .. onOff(K.combatLogActive) .. (K.IsForever() and L" (Forever : bloqué)" or ""))
-    ns.Print(L"Auctionator (facultatif) : " .. onOff(ns.Prices.HasAuctionator()) .. L" | prix : " .. ns.Prices.ModeText())
+    ns.Print(L"Auctionator (facultatif) : " .. onOff(ns.Prices.HasAuctionator())
+      .. " (" .. L"Prix de l'HV" .. " " .. (ns.Prices.Source() == "gft" and "GFT" or "Auctionator") .. ")" .. L" | prix : " .. ns.Prices.ModeText())
     local i = ns.Loot.lastInfo
     if i then
       ns.Print((L"dernier butin : %s | pêche %s | sources %s | sort %s | %d emplacement(s)"):format(
