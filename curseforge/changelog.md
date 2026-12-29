@@ -1,3 +1,8 @@
+# 1.7.3
+
+- Works alongside other addons that scan the auction house. The game allows one full scan every 15 minutes, shared by all addons: GFT now reads a scan started by another addon and saves its prices too.
+- A scan refused by the game no longer counts as done. GFT tells you, and can try again after 5 minutes.
+
 # 1.7.2
 
 - New option (gear icon): choose where auction prices come from, Auctionator or GFT. Auctionator is used by itself if you have it.

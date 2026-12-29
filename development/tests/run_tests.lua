@@ -1404,7 +1404,7 @@ test("donjon : chrono au premier combat même après un Annuler, une pause ou un
   -- /gft etat : tout sur quelques lignes
   W.chat = {}; UI.cancelBtn.scripts.OnClick(); go(nil); ns.Commands.Handle("etat")
   local out = table.concat(W.chat, "\n")
-  assert(out:find("version 1.7.2", 1, true) and out:find("dehors", 1, true) and out:find("chrono Donjon : arrêté (bloqué par Annuler)", 1, true)
+  assert(out:find("version 1.7.3", 1, true) and out:find("dehors", 1, true) and out:find("chrono Donjon : arrêté (bloqué par Annuler)", 1, true)
     and out:find("démarrage auto", 1, true), out)
 end)
 
@@ -1790,6 +1790,41 @@ test("HV : source des prix au choix (Auctionator / GFT), et GFT scanne si Auctio
   ns = boot({ noAuctionator = true, db = ns.db, t = W.t }); eq(ns.Prices.Source(), "gft")
   ns.UI.ToggleOptions(); ns.UI.sourceBtns.auctionator.scripts.OnClick(); assert(chatHas("pas installé")); eq(ns.db.ahSource, "auctionator")
   eq(ns.Prices.AuctionPrice(10), 700)
+  _G.C_AuctionHouse = nil
+end)
+
+test("HV : scan lancé par un autre addon lu aussi, scan refusé non compté", function()
+  local auctions, asked = { { 10, 2, 1800 } }, 0
+  _G.C_AuctionHouse = {
+    ReplicateItems = function() asked = asked + 1 end,
+    GetNumReplicateItems = function() return #auctions end,
+    GetReplicateItemInfo = function(i) local a = auctions[i + 1]; return "x", 1, a[2], 1, true, 1, "", 0, 0, a[3], 0, false, "", "", "", 0, a[1], false end,
+  }
+  local ns = boot({ noAuctionator = true })
+  local Pr, other = ns.Prices, _G.C_AuctionHouse
+  local function flush() for _ = 1, 3 do flushAfters() end end
+  W.items[10] = { name = "Soie", sell = 150 }
+  -- loin de l'HV : rien à lire
+  fire("REPLICATE_ITEM_LIST_UPDATE"); eq(Pr.AuctionPrice(10), nil)
+  -- un autre addon demande le scan à l'ouverture : GFT n'en demande pas un second et lit la liste, une seule fois
+  fire("AUCTION_HOUSE_SHOW"); other.ReplicateItems(); eq(asked, 1); flush(); eq(asked, 1, "pas de second scan")
+  ns.Commands.Handle("scan"); eq(asked, 1); assert(chatHas("un autre addon scanne")); assert(Pr.ScanText():find("en cours", 1, true))
+  fire("REPLICATE_ITEM_LIST_UPDATE"); flush(); eq(Pr.AuctionPrice(10), 900); assert(chatHas("scan d'un autre addon"))
+  auctions[1][3] = 1000; fire("REPLICATE_ITEM_LIST_UPDATE"); flush(); eq(Pr.AuctionPrice(10), 900, "même liste annoncée deux fois")
+  eq(math.ceil(Pr.ScanWait() / 60), 15, "le scan permis est utilisé"); fire("AUCTION_HOUSE_CLOSED")
+  -- refusé par le jeu : pas compté comme fait, nouvel essai après 5 min
+  wait(901); local before = ns.db.scanAt
+  fire("AUCTION_HOUSE_SHOW"); flush(); eq(asked, 2); fire("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED")
+  assert(chatHas("scan refusé")); eq(ns.db.scanAt, before); eq(Pr.ScanWait(), 300); eq(Pr.scan, nil)
+  fire("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED"); eq(Pr.ScanWait(), 300)
+  -- la liste arrive quand même : lue
+  wait(70); fire("REPLICATE_ITEM_LIST_UPDATE"); flush(); eq(Pr.AuctionPrice(10), 500); fire("AUCTION_HOUSE_CLOSED")
+  -- aucune réponse en 3 min : pareil qu'un refus
+  wait(901); before = ns.db.scanAt; fire("AUCTION_HOUSE_SHOW"); flushAfters(); eq(asked, 3)
+  wait(200); flushAfters(); eq(Pr.scan, nil); eq(ns.db.scanAt, before)
+  fire("AUCTION_HOUSE_CLOSED"); wait(301)
+  -- HV fermé avant la réponse : pas compté non plus
+  fire("AUCTION_HOUSE_SHOW"); flushAfters(); eq(asked, 4); fire("AUCTION_HOUSE_CLOSED"); assert(chatHas("fermé trop tôt")); eq(ns.db.scanAt, before)
   _G.C_AuctionHouse = nil
 end)
 

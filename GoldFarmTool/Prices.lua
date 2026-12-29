@@ -48,6 +48,8 @@ end
 -- Prix relevés par GFT : le moins cher vu à l'HV, par royaume et faction
 --------------------------------------------------------------------------------
 local SCAN_WAIT = 15 * 60 -- le jeu n'autorise une lecture complète que toutes les 15 min
+local RETRY = 5 * 60      -- scan refusé : nouvel essai possible après
+local NO_REPLY = 180      -- secondes sans réponse : le jeu a refusé sans le dire
 local BATCH = 500         -- enchères lues d'un coup, pour ne pas figer le jeu
 
 -- Les prix sont rangés par « royaume-faction ». La clé est gardée dès que le jeu donne les deux.
@@ -213,18 +215,48 @@ function Pr.OnBrowse(results)
   save(best)
 end
 
+-- Secondes avant de pouvoir relancer un scan (0 : tout de suite).
+-- Le jeu n'en accepte qu'un toutes les 15 min, tous addons confondus.
+function Pr.ScanWait()
+  local now = ns.now()
+  return math.max(0, SCAN_WAIT - (now - (ns.db.scanAt or 0)), Pr.refusedAt and RETRY - (now - Pr.refusedAt) or 0)
+end
+
+-- Un autre addon vient-il de demander ce scan ? Sa liste arrive pour tout le monde : inutile d'en demander une autre.
+function Pr.OtherScanning()
+  return Pr.otherAt ~= nil and ns.now() - Pr.otherAt < NO_REPLY
+end
+
+-- Scan demandé mais jamais reçu : il ne compte pas comme fait.
+local function dropScan(scan)
+  ns.db.scanAt, Pr.refusedAt, Pr.scan = scan.before, ns.now(), nil
+  if ns.UI.MarkChoices then ns.UI.MarkChoices() end
+end
+
+function Pr.OnRefused()
+  local scan = Pr.scan
+  if not scan or scan.total then return end
+  dropScan(scan)
+  ns.Print(L"scan refusé : le jeu n'en permet qu'un toutes les 15 min, tous addons confondus. Nouvel essai dans 5 min.")
+end
+
 -- Lecture complète de l'HV. Renvoie nil, ou pourquoi c'est impossible.
 function Pr.Scan()
   if not Pr.atAH then return L"ouvre d'abord l'hôtel des ventes." end
   local AH = _G.C_AuctionHouse
   if type(AH) ~= "table" or type(AH.ReplicateItems) ~= "function" then return L"lecture de l'HV impossible sur ce jeu." end
   if Pr.scan then return L"lecture déjà en cours." end
-  local wait = SCAN_WAIT - (ns.now() - (ns.db.scanAt or 0))
+  if Pr.OtherScanning() then return L"un autre addon scanne déjà l'HV, GFT prendra ses prix. Garde la fenêtre ouverte." end
+  local wait = Pr.ScanWait()
   if wait > 0 then return (L"prochaine lecture possible dans %d min."):format(math.ceil(wait / 60)) end
-  ns.db.scanAt = ns.now()
-  Pr.scan = { best = {} }
+  local scan = { best = {}, before = ns.db.scanAt, at = ns.now() }
+  ns.db.scanAt, Pr.scan = scan.at, scan
   ns.Print(L"lecture des prix de l'HV, garde la fenêtre ouverte...")
-  if not pcall(AH.ReplicateItems) then Pr.scan = nil; return L"le jeu a refusé la lecture de l'HV." end
+  Pr.asking = true
+  local ok = pcall(AH.ReplicateItems)
+  Pr.asking = false
+  if not ok then dropScan(scan); return L"le jeu a refusé la lecture de l'HV." end
+  _G.C_Timer.After(NO_REPLY, function() if Pr.scan == scan and ns.now() - scan.at >= NO_REPLY then Pr.OnRefused() end end)
   if ns.UI.MarkChoices then ns.UI.MarkChoices() end
 end
 
@@ -242,17 +274,25 @@ function Pr.ReadBatch(scan)
     return
   end
   Pr.scan = nil
-  ns.Print((L"prix de l'HV enregistrés : %d objets."):format(save(scan.best)))
+  ns.Print((L"prix de l'HV enregistrés : %d objets."):format(save(scan.best)) .. (scan.other and L" (scan d'un autre addon)" or ""))
   if ns.UI.MarkChoices then ns.UI.MarkChoices() end
   ns.Session.RefreshPrices()
   ns.Fire("GPH_UPDATE")
 end
 
+-- Liste complète reçue, demandée par GFT ou par un autre addon : dans les deux cas, GFT la lit.
 function Pr.OnReplicate()
-  local scan = Pr.scan
-  if not scan or scan.total then return end
-  local total = ns.Call(_G.C_AuctionHouse.GetNumReplicateItems) or 0
+  local scan, now = Pr.scan, ns.now()
+  if scan and scan.total then return end
+  -- Le jeu peut annoncer plusieurs fois la même liste.
+  if not scan and (not Pr.atAH or Pr.listAt and now - Pr.listAt < 60) then return end
+  local total = ns.Call(_G.C_AuctionHouse and _G.C_AuctionHouse.GetNumReplicateItems) or 0
   if total == 0 then return end
+  if not scan then
+    scan = { best = {}, other = true }
+    Pr.scan, ns.db.scanAt = scan, now -- le scan permis par le jeu est utilisé
+  end
+  Pr.listAt, Pr.otherAt, Pr.refusedAt = now, nil, nil
   scan.total, scan.next = total, 0
   Pr.ReadBatch(scan)
 end
@@ -264,8 +304,8 @@ function Pr.ScanText()
   local lines = { (L"%d prix relevés par GFT, sans autre addon."):format(n) }
   local last = ns.db.scanAt
   if last then lines[#lines + 1] = (L"Dernier scan : il y a %s."):format(ns.FormatTime(ns.now() - last)) end
-  local wait = SCAN_WAIT - (ns.now() - (last or 0))
-  if Pr.scan then lines[#lines + 1] = L"Scan en cours..."
+  local wait = Pr.ScanWait()
+  if Pr.scan or Pr.OtherScanning() then lines[#lines + 1] = L"Scan en cours..."
   elseif not Pr.atAH then lines[#lines + 1] = L"Ouvre l'hôtel des ventes, puis clique."
   elseif wait > 0 then lines[#lines + 1] = (L"Prochain scan possible dans %d min (limite du jeu)."):format(math.ceil(wait / 60))
   else lines[#lines + 1] = L"Clique pour lire tous les prix de l'HV." end
@@ -281,16 +321,27 @@ function Pr.Init()
     if ns.UI.MarkChoices then ns.UI.MarkChoices() end
     Pr.WatchAuctionator()
     -- Rien à faire si les prix viennent d'Auctionator et qu'il scanne déjà.
-    if ns.db.autoScan and not (Pr.Source() == "auctionator" and Pr.AuctionatorScans()) and ns.now() - (ns.db.scanAt or 0) >= SCAN_WAIT then
-      _G.C_Timer.After(1, function() if Pr.atAH then Pr.Scan() end end)
+    if ns.db.autoScan and not (Pr.Source() == "auctionator" and Pr.AuctionatorScans()) and Pr.ScanWait() <= 0 then
+      _G.C_Timer.After(1, function() if Pr.atAH and not Pr.OtherScanning() then Pr.Scan() end end)
     end
   end)
   ns.On("AUCTION_HOUSE_CLOSED", function()
     Pr.atAH = false
     if ns.UI.MarkChoices then ns.UI.MarkChoices() end
-    if Pr.scan then Pr.scan = nil; ns.Print(L"HV fermé trop tôt : prix non enregistrés.") end
+    Pr.otherAt = nil
+    if Pr.scan then
+      if not Pr.scan.total then dropScan(Pr.scan) end
+      Pr.scan = nil
+      ns.Print(L"HV fermé trop tôt : prix non enregistrés.")
+    end
   end)
   ns.On("REPLICATE_ITEM_LIST_UPDATE", function() Pr.OnReplicate() end)
+  ns.On("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", function() Pr.OnRefused() end)
+  -- Scan demandé par un autre addon : le savoir évite d'en demander un second, que le jeu refuserait.
+  local AH = _G.C_AuctionHouse
+  if type(_G.hooksecurefunc) == "function" and type(AH) == "table" and type(AH.ReplicateItems) == "function" then
+    pcall(_G.hooksecurefunc, AH, "ReplicateItems", function() if not Pr.asking then Pr.otherAt = ns.now() end end)
+  end
   ns.On("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", function()
     Pr.OnBrowse(ns.Call(_G.C_AuctionHouse and _G.C_AuctionHouse.GetBrowseResults))
   end)
