@@ -1,3 +1,10 @@
+# 1.8.0
+
+- New: disenchant value. Hover a green, blue or epic weapon or armor in the loot list, in the details of a run or in a boss loot table to see what it can disenchant into, with quantities, chances, auction prices and the average value.
+- A green line tells you when disenchanting is worth more than selling the item.
+- The game doesn't give these chances to addons: they are the known WoW Classic rates, by item level. Tell us if you see something different.
+- New file in the addon: restart the game after updating, /reload is not enough.
+
 # 1.7.3
 
 - Works alongside other addons that scan the auction house. The game allows one full scan every 15 minutes, shared by all addons: GFT now reads a scan started by another addon and saves its prices too.

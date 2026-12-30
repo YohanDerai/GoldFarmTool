@@ -38,6 +38,7 @@ end
 
 -- Survol d'un objet dans GFT : le conseil sous l'infobulle du jeu, et ce que fait le clic.
 function T.ItemTipExtra(G, d)
+  if ns.Disenchant.AddTip(G, d.id, d.link) then G:AddLine(" ") end
   local advice = UI.AdviceText(ns.Prices.Advice({ id = d.id, link = d.link }))
   if advice then G:AddLine(advice, 1, 1, 1, true) end
   G:AddLine(MUTED .. (L"Clic : tendance du prix HV sur %d jours"):format(ns.Prices.TREND_DAYS) .. "|r")

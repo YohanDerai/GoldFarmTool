@@ -20,7 +20,7 @@ Le dossier des addons de WoW Forever est
 2. L'ouvrir : il contient un dossier `GoldFarmTool-main`.
 3. Copier le dossier `GoldFarmTool` qui est **dedans** vers le dossier `AddOns` (le reste ne sert pas au jeu).
 
-**Option 2 : avec le zip de l'addon** (par exemple `GoldFarmTool-1.7.3.zip` reçu d'un ami)
+**Option 2 : avec le zip de l'addon** (par exemple `GoldFarmTool-1.8.0.zip` reçu d'un ami)
 
 1. Clic droit sur le zip, « Extraire tout… », et choisir le dossier `AddOns` comme destination.
 2. C'est tout : le zip contient directement le dossier `GoldFarmTool`.
@@ -56,6 +56,13 @@ dans la liste des addons de l'écran des personnages. `/gft` ouvre la fenêtre.
 - Ligne **Objets ramassés** (clic pour replier, ou `/gft butin`) : liste des objets, survol = infobulle,
   avec quantité et valeur « HV » / « PNJ » (« - » = invendable).
 - Onglets **Monstres** (kills, valeur rapportée, valeur par kill), **Récolte** et **Historique** (sessions passées, record).
+
+## Désenchantement
+
+Survole une arme ou une armure verte, bleue ou violette dans une liste de Gold Farm Tool (butin, détail d'un run, loots d'un boss) :
+l'infobulle montre les matériaux possibles, leurs quantités, leurs chances et leur prix à l'HV, puis la valeur moyenne d'un désenchantement.
+Une ligne verte prévient quand désenchanter rapporte plus que vendre l'objet.
+Le jeu ne donne pas ces taux : ce sont ceux connus de WoW Classic, par niveau d'objet (`Disenchant.lua`).
 
 ## Consommables (onglet Conso)
 

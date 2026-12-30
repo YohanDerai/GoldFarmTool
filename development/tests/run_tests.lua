@@ -140,7 +140,7 @@ local function boot(opts)
       local id = type(item) == "number" and item or tonumber(tostring(item):match("item:(%d+)"))
       local it = W.items[id]
       if not it then return nil end
-      return it.name, itemLink(id), it.quality or 1, 10, 1, "Divers", "Divers", 20, "", 0, it.sell or 0, 15, 0, it.bind or 0
+      return it.name, itemLink(id), it.quality or 1, it.ilvl or 10, 1, "Divers", "Divers", 20, "", 0, it.sell or 0, 15, 0, it.bind or 0
     end,
     GetItemInfoInstant = function(id)
       local it = W.items[id]
@@ -1404,7 +1404,7 @@ test("donjon : chrono au premier combat même après un Annuler, une pause ou un
   -- /gft etat : tout sur quelques lignes
   W.chat = {}; UI.cancelBtn.scripts.OnClick(); go(nil); ns.Commands.Handle("etat")
   local out = table.concat(W.chat, "\n")
-  assert(out:find("version 1.7.3", 1, true) and out:find("dehors", 1, true) and out:find("chrono Donjon : arrêté (bloqué par Annuler)", 1, true)
+  assert(out:find("version 1.8.0", 1, true) and out:find("dehors", 1, true) and out:find("chrono Donjon : arrêté (bloqué par Annuler)", 1, true)
     and out:find("démarrage auto", 1, true), out)
 end)
 
@@ -2848,6 +2848,57 @@ test("onglet Conso : farming et donjon, total affiché, correction à la main, a
   UI.SetView("farm"); UI.Refresh(); r = UI.bottomScroll.rows; eq(S.Mode(), "dungeon")
   r[4].scripts.OnClick(r[4]); eq(S.In("farm", S.Stats).cost, 20000); eq(S.In("dungeon", S.Stats).cost, 30000)
   ns.db.lang = "en"; UI.Refresh(); eq(UI.bottomScroll.rows[1].left.text, "Earned")
+end)
+
+test("désenchantement : matériaux, chances et valeur au survol d'un objet du butin", function()
+  local ns = boot({ cut = 0.05 })
+  local De, UI = ns.Disenchant, ns.UI
+  -- la table : les chances font toujours 100 %, sans trou entre les niveaux
+  for q = 2, 4 do for lvl = 1, 99 do for _, weapon in ipairs({ true, false }) do
+    local r, sum = De.Results(q, lvl, weapon), 0
+    if q == 3 or q == 2 and lvl <= 65 or q == 4 and lvl >= 40 then
+      for _, m in ipairs(r) do sum = sum + m.pct; assert(m.lo <= m.hi) end
+      eq(sum, 100, q .. "/" .. lvl)
+    else eq(r, nil, q .. "/" .. lvl) end
+  end end end
+  eq(De.Results(1, 30), nil); eq(De.Results(2, nil), nil); eq(De.Results(nil, 30), nil)
+  eq(De.Results(2, 23, true)[1].id, 10998, "arme : surtout de l'essence"); eq(De.Results(2, 23, false)[1].id, 10940, "armure : surtout de la poussière")
+  -- vert d'armure niveau 28 : 75 % 1-2 poussières, 20 % 1-2 essences, 5 % un éclat
+  W.items[50] = { name = "Gants", quality = 2, class = 4, ilvl = 28, sell = 500 }
+  W.items[51] = { name = "Lame bleue", quality = 3, class = 2, ilvl = 58, sell = 90000, bind = 1 }
+  W.items[52] = { name = "Soie", quality = 1, sell = 150 }
+  W.items[11083] = { name = "Poussière d'âme" }; W.items[11082] = { name = "Essence astrale supérieure", quality = 2 }; W.items[11084] = { name = "Gros éclat", quality = 3 }
+  W.items[14344] = { name = "Gros éclat brillant", quality = 3 }
+  W.ah[50], W.ah[11083], W.ah[11082], W.ah[11084] = 1000, 1000, 4000, 10000
+  local r = De.Of(50); eq(#r.mats, 3); eq(r.missing, false)
+  eq(math.floor(r.value + 0.5), math.floor(950 * 1.5 * 0.75 + 3800 * 1.5 * 0.2 + 9500 * 0.05 + 0.5))
+  eq(De.Of(52), nil); eq(De.Of(nil), nil)
+  local lines = {}
+  local G = _G.GameTooltip
+  G.AddLine = function(_, t) lines[#lines + 1] = plain(t) end
+  G.AddDoubleLine = function(_, l, x) lines[#lines + 1] = plain(l) .. " = " .. plain(x) end
+  ns.Session.Start(); for _, id in ipairs({ 50, 51, 52 }) do fire("CHAT_MSG_LOOT", lootMsg(id, 1)) end
+  UI.tabs.mobs.scripts.OnClick(); UI.Refresh()
+  local function hover(id)
+    lines = {}
+    for _, row in ipairs(UI.lootScroll.rows) do if row.shown and row.data.id == id then row.scripts.OnEnter(row); return table.concat(lines, "\n") end end
+    error("pas dans la liste")
+  end
+  local text = hover(50)
+  assert(text:find("Désenchantement = 26pa 84pc en moyenne", 1, true), text)
+  assert(text:find("1-2× Poussière d'âme = 9pa 50pc pièce   75 %", 1, true), text); assert(text:find("1× Gros éclat = 95pa pièce   5 %", 1, true), text)
+  assert(text:find("rapporte plus que le vendre (9pa 50pc)", 1, true), text)
+  -- bleu lié : prix de l'éclat inconnu, pas de comparaison trompeuse
+  text = hover(51); assert(text:find("Désenchantement = prix inconnu", 1, true), text); assert(text:find("prix inconnu   99,5 %", 1, true), text)
+  assert(not text:find("rapporte plus", 1, true), text)
+  W.ah[14344] = 50000; text = hover(51); assert(text:find("au moins", 1, true) and not text:find("rapporte plus", 1, true), text)
+  assert(not hover(52):find("Désenchantement", 1, true))
+  ns.db.lang = "en"; UI.Refresh(); text = hover(50); assert(text:find("Disenchanting", 1, true) and text:find("each   75%", 1, true), text); ns.db.lang = nil
+  -- marqué « ne peut pas être désenchanté » par le jeu
+  _G.ITEM_DISENCHANT_NOT_DISENCHANTABLE = "Ne peut pas être désenchanté"
+  _G.C_TooltipInfo = { GetHyperlink = function() return { lines = { { leftText = SECRET }, { leftText = "Ne peut pas être désenchanté" } } } end }
+  eq(De.Of(50), nil)
+  _G.ITEM_DISENCHANT_NOT_DISENCHANTABLE, _G.C_TooltipInfo, G.AddLine, G.AddDoubleLine = nil, nil, nil, nil
 end)
 
 test("autonome : aucun autre addon nommé dans le code, sauf Auctionator en option", function()
