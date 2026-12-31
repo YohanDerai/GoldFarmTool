@@ -1,3 +1,9 @@
+# 2.0.1
+
+- Two themes have clearer names. Aurora is now Dynamic Time: the sky follows the time of the game. Ambience is now Dynamic Region: the scenery follows where you are. Your chosen theme is kept.
+- Modern has a new background: soft slate with a touch of violet and blue, instead of plain black. It is still the simplest theme, and it can still be made transparent.
+- Commands: `/gft theme time` and `/gft theme region`. The old names still work.
+
 # 2.0.0
 
 - New look: rounded cards, clearer text, and one font everywhere (Outfit).

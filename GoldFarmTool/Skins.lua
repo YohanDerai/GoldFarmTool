@@ -1,5 +1,5 @@
 -- Skins.lua : le décor de chaque thème. Des images blanches (dossier Media) posées en couches et teintées : ciel, montagnes,
--- arbres, tours... Rien ne bouge. Deux thèmes se recalculent : Aurore suit l'heure du jeu, Ambiance suit la zone ou le donjon.
+-- arbres, tours... Rien ne bouge. Deux thèmes se recalculent : « Heure dynamique » (aurora) et « Région dynamique » (zone).
 local _, ns = ...
 local Sk = ns.Module("Skins")
 
@@ -35,7 +35,7 @@ local function spot(file, c, a, x, y, w, h) return { file = file, c = c, a = a, 
 local function veil(c, a) return { c = c, a = a, at = "veil" } end
 
 --------------------------------------------------------------------------------
--- Aurore : le ciel à l'heure du jeu. Entre deux repères, tout fond doucement de l'un vers l'autre.
+-- Heure dynamique : le ciel à l'heure du jeu. Entre deux repères, tout fond doucement de l'un vers l'autre.
 --------------------------------------------------------------------------------
 -- top, low : haut et bas du ciel ; a1, a2 : aurore (couleur, opacité) ; glow : lueur à l'horizon ; stars, clouds : opacités ;
 -- cloud : couleur des nuages ; far, near : montagnes ; veil : voile derrière les listes ; gold, violet : accents Farming et Donjon.
@@ -112,7 +112,7 @@ local function skyScene(hour)
 end
 
 --------------------------------------------------------------------------------
--- Ambiance : un décor par type de lieu.
+-- Région dynamique : un décor par type de lieu.
 --------------------------------------------------------------------------------
 -- gold, violet : accents Farming et Donjon ; top, low : ciel ; far, near : silhouettes ; glow : lueur.
 local function biome(d, layers)
@@ -220,7 +220,9 @@ end
 -- Décors fixes des autres thèmes.
 --------------------------------------------------------------------------------
 local FIXED = {
-  modern = { layers = {} }, -- le plus simple : rien
+  -- Moderne : aucun dessin, juste un fond ardoise et deux lueurs douces
+  modern = { sky = { C("2b3044"), C("141724") }, layers = { spot("glow", C("8c7bff"), 0.36, 0.08, 0.02, 520, 380), spot("glow", C("3fa9ff"), 0.22, 0.98, 0.10, 460, 360),
+    veil({ 0.02, 0.025, 0.04 }, 0.35) } },
   holo = { layers = { spot("glow", C("3fb0c8"), 0.35, 0.95, 0.05, 460, 360), cover("facets", C("6fc4d8"), 0.42), veil({ 0.02, 0.05, 0.08 }, 0.66) } },
   classic = { layers = { spot("glow", C("ffb860"), 0.22, 0.5, 0.02, 620, 260), veil({ 0.04, 0.02, 0.01 }, 0.55) } },
   murloc = { sky = { C("14808a"), C("04222e") }, layers = { cover("rays", C("c8fff0"), 0.50), bottom("far", C("0c5a60"), 1.7), bottom("kelp", C("0a4a3e"), 2.0),
@@ -250,7 +252,7 @@ function Sk.Faction(faction)
 end
 
 --------------------------------------------------------------------------------
--- Remplit les couleurs d'un thème qui change (Aurore, Ambiance) et rend son décor.
+-- Remplit les couleurs d'un thème qui change (heure, région) et rend son décor.
 --------------------------------------------------------------------------------
 local function dye(th, s, dark)
   th.gold, th.violet, th.muted, th.line = s.gold, s.violet, s.muted, s.line or s.violet

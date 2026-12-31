@@ -20,7 +20,7 @@ Le dossier des addons de WoW Forever est
 2. L'ouvrir : il contient un dossier `GoldFarmTool-main`.
 3. Copier le dossier `GoldFarmTool` qui est **dedans** vers le dossier `AddOns` (le reste ne sert pas au jeu).
 
-**Option 2 : avec le zip de l'addon** (par exemple `GoldFarmTool-2.0.0.zip` reçu d'un ami)
+**Option 2 : avec le zip de l'addon** (par exemple `GoldFarmTool-2.0.1.zip` reçu d'un ami)
 
 1. Clic droit sur le zip, « Extraire tout… », et choisir le dossier `AddOns` comme destination.
 2. C'est tout : le zip contient directement le dossier `GoldFarmTool`.
@@ -41,10 +41,10 @@ dans la liste des addons de l'écran des personnages. `/gft` ouvre la fenêtre.
   Curseur **Taille générale** : agrandit ou réduit tout, texte compris (appliqué quand tu relâches la souris).
   **Langue** : English ou Français, en direct. Par défaut : celle du jeu, anglais si ce n'est pas le français.
   Les noms de boss, d'objets et de zones restent dans la langue du jeu. Textes anglais : `Locale.lua`.
-  **Thème** : menu déroulant, appliqué en direct. Aussi `/gft theme aurore`.
-  - **Moderne** : fond noir uni, rien de plus.
-  - **Aurore** : le ciel suit l'heure du jeu (aube, jour, coucher, nuit), avec des transitions douces.
-  - **Ambiance** : décor et couleurs du lieu où tu es ; les lieux proches se partagent un décor (`Skins.lua`, listes `MAPS` et `AREAS`).
+  **Thème** : menu déroulant, appliqué en direct. Aussi `/gft theme heure`.
+  - **Moderne** : fond ardoise tout simple, sans décor.
+  - **Heure dynamique** : le ciel suit l'heure du jeu (aube, jour, coucher, nuit), avec des transitions douces.
+  - **Région dynamique** : décor et couleurs du lieu où tu es ; les lieux proches se partagent un décor (`Skins.lua`, listes `MAPS` et `AREAS`).
   - **Obsidienne**, **Classique** (pierre, métal, boutons rouges), **Couleur de classe**, **Faction**, **Murloc**, **Gobelin**, **Fléau**.
   Couleurs : `Theme.lua`. Décors : `Skins.lua` et le dossier `Media`.
 - **Courbe** dans la case « Or / heure » : l'or par heure depuis le début de la session.

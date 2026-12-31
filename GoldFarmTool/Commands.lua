@@ -19,7 +19,7 @@ local HELP = {
   "/gft mini | normal | grand  - taille de la fenêtre (ou tirer ses bords à la souris)",
   "/gft recolte  - résumé par activité (pêche, plantes, filons, malles...)",
   "/gft options  - options (aussi : clic droit sur la fenêtre)",
-  "/gft theme moderne | aurore | ambiance | obsidienne | classique | classe | faction | murloc | gobelin | fleau  - apparence   /gft tuto  - revoir le tutoriel",
+  "/gft theme moderne | heure | region | obsidienne | classique | classe | faction | murloc | gobelin | fleau  - apparence   /gft tuto  - revoir le tutoriel",
   "/gft fond <0-100> | noir | transparent  - opacité du fond",
   "/gft remous <minutes>  - minuteur des remous élémentaires sur la minicarte (0 = off)",
   "/gft butin  - affiche / cache la liste des objets ramassés",
@@ -144,7 +144,8 @@ function C.Handle(input)
   elseif cmd == "options" or cmd == "option" then
     ns.UI.ToggleOptions()
   elseif cmd == "theme" or cmd == "thème" then
-    local map = { moderne = "modern", modern = "modern", aurore = "aurora", aurora = "aurora", ambiance = "zone", ambience = "zone", zone = "zone",
+    local map = { moderne = "modern", modern = "modern", heure = "aurora", time = "aurora", aurore = "aurora", aurora = "aurora",
+      region = "zone", ["région"] = "zone", zone = "zone", ambiance = "zone", ambience = "zone",
       obsidienne = "holo", obsidian = "holo", classique = "classic", classic = "classic", holo = "holo", classe = "class", class = "class",
       faction = "faction", murloc = "murloc", gobelin = "goblin", goblin = "goblin", ["fléau"] = "scourge", fleau = "scourge", scourge = "scourge" }
     if map[arg] then ns.UI.SetTheme(map[arg]) end

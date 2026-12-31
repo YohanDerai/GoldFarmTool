@@ -8,7 +8,7 @@ local W, H = 430, 340
 local TEXT = {
   fr = { theme = "Choisissez votre thème", later = "Langue et thème se changent à tout moment dans les options.",
     next = "Suivant", back = "Retour", tour = "Tutoriel", skip = "Passer", done = "C'est parti !",
-    modernTip = "Épuré, sans décor. Parfait sur fond transparent.",
+    modernTip = "Simple et épuré, sans décor.",
     auroraTip = "Le ciel suit l'heure du jeu : aube, plein jour, coucher de soleil, aurore boréale.",
     zoneTip = "Le décor change avec la zone et le donjon : lave, jungle, désert, neige...",
     holoTip = "Du verre volcanique taillé, des angles coupés et du cyan.",
@@ -20,7 +20,7 @@ local TEXT = {
     scourgeTip = "Une nécropole dans la brume verte et une goule sur la fenêtre." },
   en = { theme = "Choose your theme", later = "Language and theme can be changed at any time in the options.",
     next = "Next", back = "Back", tour = "Tutorial", skip = "Skip", done = "Let's go!",
-    modernTip = "Clean, no scenery. Perfect on a transparent background.",
+    modernTip = "Clean and simple, no scenery.",
     auroraTip = "The sky follows the in-game time: dawn, daylight, sunset, northern lights.",
     zoneTip = "The scenery changes with the zone and the dungeon: lava, jungle, desert, snow...",
     holoTip = "Cut volcanic glass, clipped corners and cyan.",
@@ -140,7 +140,7 @@ end
 local function themeCard(parent, key, x, y)
   local th = T.THEMES[key]
   local c = _G.CreateFrame("Button", nil, parent)
-  c:SetSize(78, 90)
+  c:SetSize(78, 94)
   c:SetPoint("TOPLEFT", x, y)
   c.box = T.Box(c, "OVERLAY", 2)
   local p = _G.CreateFrame("Frame", nil, c)
@@ -162,8 +162,9 @@ local function themeCard(parent, key, x, y)
   local b = T.Button(p, "Reset", 40, 15, key)
   b:SetPoint("BOTTOMLEFT", 6, 6)
   b:EnableMouse(false) -- le clic va à la carte
-  c.name = T.Text(c, "Bold")
-  c.name:SetPoint("BOTTOM", 0, 8)
+  c.name = T.Text(c, "Small")
+  c.name:SetPoint("CENTER", c, "BOTTOM", 0, 17)
+  c.name:SetJustifyH("CENTER")
   c:SetScript("OnClick", function() UI.SetTheme(key) end)
   return c
 end
@@ -217,7 +218,7 @@ local function create()
   f.cards = {}
   for i, k in ipairs(T.KEYS) do -- deux rangées de cinq
     local col, row = (i - 1) % 5, math.floor((i - 1) / 5)
-    f.cards[k] = themeCard(look, k, 16 + col * 80, -60 - row * 96)
+    f.cards[k] = themeCard(look, k, 16 + col * 80, -58 - row * 98)
   end
   f.lookTip = wrapped(look, "Body", nil, -258, true)
   f.lookLater = wrapped(look, "Tiny", T.muted, -280, true)
@@ -272,7 +273,7 @@ function UI.MarkWelcome()
   for k, b in pairs(f.lang) do b:SetTint(k == ns.Lang() and T.gold or nil) end
   for k, c in pairs(f.cards) do
     T.PaintBox(c.box, T.gold, k == T.key and 1 or 0)
-    c.name:SetText(ns.L(T.NAMES[k]))
+    c.name:SetText((ns.L(T.NAMES[k]):gsub(" ", "\n"))) -- deux mots : deux lignes
     T.Color(c.name, k == T.key and T.gold or T.muted)
   end
   f.lookTitle:SetText(tr("theme"))

@@ -1465,7 +1465,7 @@ function UI.Init()
     ns.Alerts.CheckGoal()
     ns.Alerts.CheckTarget()
     for _, m in ipairs({ "farm", "dungeon" }) do ns.Session.In(m, ns.Session.Sample) end
-    if T.Check and tick % 5 == 0 then T.Check() end -- l'heure avance (Aurore), le lieu change (Ambiance)
+    if T.Check and tick % 5 == 0 then T.Check() end -- l'heure avance, le lieu change (thèmes dynamiques)
     -- Entrée ratée par les événements du jeu : rattrapée à la seconde suivante.
     if ns.Dungeon.inside then ns.Dungeon.Sync() elseif tick % 3 == 0 then ns.Dungeon.Check() end
     ns.Dungeon.CheckCombat()

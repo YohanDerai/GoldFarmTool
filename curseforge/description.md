@@ -11,7 +11,7 @@ Made for **WoW Forever**. Available in **English** and **French**.
 ## 🆕 New in 2.0
 
 - **A new look**: rounded cards, sharper text, one clean font everywhere.
-- **Ten themes**, chosen from a simple menu. **Aurora** follows the time of the game, **Ambience** follows the zone you are in.
+- **Ten themes**, chosen from a simple menu. **Dynamic Time** follows the time of the game, **Dynamic Region** follows the zone you are in.
 - **Gold per hour curve**: see at a glance if your farm is speeding up or slowing down.
 - **Lighter**: the moving backgrounds are gone.
 
@@ -93,16 +93,16 @@ Made for **WoW Forever**. Available in **English** and **French**.
 
 ![The ten themes](https://raw.githubusercontent.com/YohanDerai/GoldFarmTool/main/docs/screenshots/themes.png)
 
-- **Modern**: plain black, nothing extra. **Obsidian**: dark cut glass. **Classic**: stone, metal and red buttons like the game.
+- **Modern**: clean and simple, a soft slate background. **Obsidian**: dark cut glass. **Classic**: stone, metal and red buttons like the game.
 - **Class color** and **Faction** take your colors. **Murloc**, **Goblin** and **Scourge** come with their mascot: click it.
 
-### Aurora: the sky follows the time of the game
+### Dynamic Time: the sky follows the time of the game
 
-![The Aurora theme from dawn to night](https://raw.githubusercontent.com/YohanDerai/GoldFarmTool/main/docs/screenshots/theme-aurora.png)
+![The Dynamic Time theme from dawn to night](https://raw.githubusercontent.com/YohanDerai/GoldFarmTool/main/docs/screenshots/theme-aurora.png)
 
-### Ambience: the scenery follows where you are
+### Dynamic Region: the scenery follows where you are
 
-![The Ambience theme in different zones](https://raw.githubusercontent.com/YohanDerai/GoldFarmTool/main/docs/screenshots/theme-ambience.png)
+![The Dynamic Region theme in different zones](https://raw.githubusercontent.com/YohanDerai/GoldFarmTool/main/docs/screenshots/theme-ambience.png)
 
 ---
 
@@ -129,7 +129,7 @@ Hover over almost anything in the window: the tooltips explain each number and e
 | `/gft stats` | Summary in the chat |
 | `/gft history` | Your last 10 sessions and your record |
 | `/gft target 100` | Set a gold goal for the session |
-| `/gft theme aurora` | Change the theme |
+| `/gft theme time` | Change the theme |
 | `/gft options` | Open the options |
 | `/gft tutorial` | Replay the guided tour |
 | `/gft help` | List every command |

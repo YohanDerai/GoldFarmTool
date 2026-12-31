@@ -13,14 +13,14 @@ local MEDIA = FOLDER .. "Media\\"
 -- Thèmes. Couleurs : rouge, vert, bleu de 0 à 1. gold = accent Farming, violet = accent Donjon, label = texte des boutons,
 -- line = traits et survols, dark = fond des boutons, bg = fond de la fenêtre, panel = fond des options.
 T.KEYS = { "modern", "aurora", "zone", "holo", "classic", "class", "faction", "murloc", "goblin", "scourge" }
-T.NAMES = { modern = ns.K"Moderne", aurora = ns.K"Aurore", zone = ns.K"Ambiance", holo = ns.K"Obsidienne", classic = ns.K"Classique", class = ns.K"Classe",
+T.NAMES = { modern = ns.K"Moderne", aurora = ns.K"Heure dynamique", zone = ns.K"Région dynamique", holo = ns.K"Obsidienne", classic = ns.K"Classique", class = ns.K"Classe",
   faction = "Faction", murloc = "Murloc", goblin = ns.K"Gobelin", scourge = ns.K"Fléau" }
 local COLORS = { "gold", "violet", "green", "red", "text", "muted", "label", "line", "dark", "bg", "panel" }
 T.THEMES = {
-  -- Le plus simple : un fond uni, rien de plus
+  -- Le plus simple : pas de décor, un fond ardoise
   modern = { gold = { 1, 0.79, 0.30 }, violet = { 0.72, 0.60, 1 }, green = { 0.36, 0.89, 0.56 }, red = { 1, 0.42, 0.42 },
     text = { 0.95, 0.95, 0.97 }, muted = { 0.70, 0.73, 0.80 }, label = { 0.95, 0.95, 0.97 }, line = { 1, 1, 1 },
-    dark = { 0.13, 0.14, 0.18 }, bg = { 0, 0, 0 }, panel = { 0.055, 0.06, 0.078 } },
+    dark = { 0.13, 0.14, 0.18 }, bg = { 0.08, 0.09, 0.13 }, panel = { 0.08, 0.09, 0.13 } },
   aurora = {}, zone = {}, -- remplis par Sk.Paint : heure du jeu, lieu
   -- Obsidienne : facettes de verre volcanique, angles coupés, cyan
   holo = { gold = { 0.37, 0.88, 0.90 }, violet = { 0.37, 0.88, 0.90 }, green = { 0.44, 0.94, 0.69 }, red = { 1, 0.49, 0.53 },
@@ -145,7 +145,7 @@ local function setColors(key)
 end
 setColors("modern")
 
--- Aurore et Ambiance : vrai si l'heure ou le lieu demande un autre décor.
+-- Heure et Région dynamiques : vrai si l'heure ou le lieu demande un autre décor.
 function T.Stale() return Sk.Signature(T.key) ~= T.sceneSig end
 
 -- Tout ce qui est peint ou écrit, pour changer de thème ou de langue en direct.
@@ -608,7 +608,7 @@ end
 -- a : opacité du fond. panel : fond des petites fenêtres. what : heure ou lieu imposé.
 function T.Decorate(f, a, key, panel, what)
   key = key or T.key
-  local scene = T.Scene(key, what) -- avant les couleurs : Aurore et Ambiance les remplissent
+  local scene = T.Scene(key, what) -- avant les couleurs : les thèmes dynamiques les remplissent
   local th, game = T.THEMES[key], Sk.STYLE[key].shape == "game"
   local art = f.art
   if not art then
@@ -648,7 +648,7 @@ function T.Decorate(f, a, key, panel, what)
     end
     if f.metal then f.metal:Hide() end
     applyShape(art.ring, { kind = "win", ring = true }, key)
-    tint(art.ring, th.line, (key == "modern" and 0.12 or key == "aurora" and 0.22 or 0.50) * math.min(1, a * 1.5))
+    tint(art.ring, th.line, (key == "modern" and 0.18 or key == "aurora" and 0.22 or 0.50) * math.min(1, a * 1.5))
     art.ring:Show()
   end
   art.scene, art.dirty = scene, true
@@ -696,7 +696,7 @@ end
 
 function T.Init()
   T.SetTheme(ns.db.theme)
-  -- Classe pas encore connue au chargement, ou nouveau lieu (Ambiance) : repeint aussitôt.
+  -- Classe pas encore connue au chargement, ou nouveau lieu (Région dynamique) : repeint aussitôt.
   local function check()
     local stale = T.key == "class" and T.THEMES.class.classFile ~= T.PlayerClass()
       or T.key == "faction" and T.THEMES.faction.faction ~= T.PlayerFaction() or T.Stale()

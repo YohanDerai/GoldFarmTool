@@ -903,11 +903,11 @@ test("fenêtre réduite à n'importe quelle hauteur : rien ne dépasse, les bloc
   eq(UI.mode, "loot"); eq(UI.tabs.mobs.shown, false)
 end)
 
-test("fond : noir sans bordure, opacité réglable (curseur, boutons, commande), sauvegardée", function()
+test("fond : ardoise sombre sans bordure, opacité réglable (curseur, boutons, commande), sauvegardée", function()
   local ns = boot()
   local UI = ns.UI
   eq(UI.bg.color[4], 0.75, "opacité par défaut")
-  eq(UI.bg.color[1] + UI.bg.color[2] + UI.bg.color[3], 0, "noir")
+  local sky = ns.Theme.Scene("modern").sky; assert(sky[1][3] > sky[2][3] and sky[1][3] < 0.35, "ardoise, plus claire en haut, mais sombre")
   -- clic droit sur la fenêtre : options
   UI.frame.scripts.OnMouseUp(UI.frame, "RightButton")
   assert(UI.options and UI.options.shown, "options ouvertes")
@@ -1409,7 +1409,7 @@ test("donjon : chrono au premier combat même après un Annuler, une pause ou un
   -- /gft etat : tout sur quelques lignes
   W.chat = {}; UI.cancelBtn.scripts.OnClick(); go(nil); ns.Commands.Handle("etat")
   local out = table.concat(W.chat, "\n")
-  assert(out:find("version 2.0.0", 1, true) and out:find("dehors", 1, true) and out:find("chrono Donjon : arrêté (bloqué par Annuler)", 1, true)
+  assert(out:find("version 2.0.1", 1, true) and out:find("dehors", 1, true) and out:find("chrono Donjon : arrêté (bloqué par Annuler)", 1, true)
     and out:find("démarrage auto", 1, true), out)
 end)
 
@@ -2401,6 +2401,14 @@ test("langue : donjons, ailes et boss suivent la langue de l'addon, le ciblage g
   for _, d in ipairs(ns.DUNGEONS) do for _, b in ipairs(d.bosses) do if b.fr then eq(D.BossLabel(b), b.fr) end end end
 end)
 
+-- Moderne : seulement des lueurs et un voile, aucun dessin
+function bare(art)
+  for i = 1, #art do
+    local t = art[i].shown and art[i].texture
+    assert(not t or type(t) == "string" and (t:find("glow", 1, true) or t:find("WHITE8", 1, true)), "Moderne : décor inattendu " .. tostring(t))
+  end
+end
+
 test("thèmes : dix thèmes, changés en direct, gardés après un /reload", function()
   local ns = boot()
   local UI, T = ns.UI, ns.Theme
@@ -2418,7 +2426,7 @@ test("thèmes : dix thèmes, changés en direct, gardés après un /reload", fun
   UI.themeBtns.holo.scripts.OnClick(); eq(UI.frame.metal.shown, false); eq(UI.frame.art[2].texture, "Interface\\AddOns\\GoldFarmTool\\Media\\facets.png"); eq(UI.frame.bg.color[4], 0.75)
   eq(UI.views.farm.label.textColor[1], 0.37, "onglet repeint"); UI.SetSize("mini"); UI.SetSize("normal"); UI.SetView("dungeon"); UI.SetView("farm")
   ns = boot({ db = ns.db, t = W.t }); eq(ns.Theme.key, "holo"); eq(ns.UI.frame.art[2].shown, true)
-  ns.Commands.Handle("theme moderne"); eq(ns.db.theme, "modern"); eq(ns.UI.frame.art[2].shown, false, "Moderne : aucun décor"); ns.Commands.Handle("theme nimporte"); eq(ns.db.theme, "modern")
+  ns.Commands.Handle("theme moderne"); eq(ns.db.theme, "modern"); bare(ns.UI.frame.art); ns.Commands.Handle("theme nimporte"); eq(ns.db.theme, "modern")
   eq(boot({ db = { theme = "inconnu" } }).Theme.key, "modern")
 end)
 
@@ -2464,7 +2472,7 @@ test("thème murloc : fonds marins sans animation, petit murloc qui danse au cli
   d.mascot.scripts.OnClick(d.mascot); eq(anim, 69, "il danse")
   W.afters[#W.afters](); eq(anim, 0, "puis se calme")
   UI.ToggleOptions(); eq(UI.options.murlocDeco.mascot, nil, "un seul murloc")
-  ns.Commands.Handle("theme modern"); eq(d.shown, false); eq(d.mascot.shown, false); eq(art[3].shown, false)
+  ns.Commands.Handle("theme modern"); eq(d.shown, false); eq(d.mascot.shown, false); bare(art)
   ns.Commands.Handle("theme murloc"); eq(ns.db.theme, "murloc"); eq(d.mascot.shown, true)
 end)
 
@@ -2517,10 +2525,10 @@ test("thème faction : Horde rouge, Alliance bleu et or, blason ; scènes gobeli
   g.mascot.scripts.OnClick(g.mascot); eq(anim, 61, "la goule dévore")
   ns.Commands.Handle("theme gobelin"); eq(ns.db.theme, "goblin"); eq(g.mascot.shown, false); eq(d.mascot.shown, true)
   ns.Commands.Handle("theme faction"); eq(ns.db.theme, "faction"); eq(d.mascot.shown, false)
-  ns.Commands.Handle("theme moderne"); eq(UI.frame.factionDeco.shown, false); for i = 1, #UI.frame.art do eq(UI.frame.art[i].shown, false) end
+  ns.Commands.Handle("theme moderne"); eq(UI.frame.factionDeco.shown, false); bare(UI.frame.art)
 end)
 
-test("thème Aurore : le ciel suit l'heure du jeu, en fondu ; les textes restent lisibles", function()
+test("thème Heure dynamique : le ciel suit l'heure du jeu, en fondu ; les textes restent lisibles", function()
   local hour, minute = 12, 0
   _G.GetGameTime = function() return hour, minute end
   local ns = boot({ db = { theme = "aurora" } })
@@ -2543,7 +2551,7 @@ test("thème Aurore : le ciel suit l'heure du jeu, en fondu ; les textes restent
   _G.GetGameTime = nil
 end)
 
-test("thème Ambiance : décor selon la zone ou le donjon, repeint en changeant de lieu", function()
+test("thème Région dynamique : décor selon la zone ou le donjon, repeint en changeant de lieu", function()
   _G.C_Map = { GetAreaInfo = function(id) return ({ [46] = "Steppes ardentes", [33] = "Vallée de Strangleronce", [1519] = "Hurlevent" })[id] end }
   local ns = boot({ db = { theme = "zone" } })
   W.zone = "Steppes ardentes"; fire("ZONE_CHANGED_NEW_AREA")
@@ -2586,8 +2594,8 @@ test("options : le thème se choisit dans un menu déroulant", function()
   eq(d.menu.shown, false); d.scripts.OnClick(d); eq(d.menu.shown, true)
   for _, k in ipairs(T.KEYS) do assert(d.items[k], k) end
   d.items.aurora.scripts.OnClick(d.items.aurora); eq(ns.db.theme, "aurora"); eq(d.menu.shown, false, "se referme")
-  eq(d.text, "Aurore"); ns.Commands.Handle("theme obsidienne"); eq(ns.db.theme, "holo"); eq(d.text, "Obsidienne")
-  ns.Commands.Handle("theme ambiance"); eq(ns.db.theme, "zone")
+  eq(d.text, "Heure dynamique"); ns.Commands.Handle("theme obsidienne"); eq(ns.db.theme, "holo"); eq(d.text, "Obsidienne")
+  ns.Commands.Handle("theme region"); eq(ns.db.theme, "zone")
 end)
 
 test("courbe d'or par heure : un point toutes les 10 s, 40 au plus sur toute la session, gardée après /reload", function()
