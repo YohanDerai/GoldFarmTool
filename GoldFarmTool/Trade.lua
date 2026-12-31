@@ -1,6 +1,7 @@
 -- Trade.lua : échanges avec les membres du groupe pendant une session, et partage du butin.
 -- Reçu : ajouté à la session. Donné : retiré, seulement si l'objet vient du farm (une potion donnée au soigneur ne
--- compte pas). Le partage est à parts égales entre toi et ceux avec qui tu as échangé ; chacun paie ses consommables.
+-- compte pas). Le partage est à parts égales entre toi et ceux qui farment avec toi ; chacun paie ses consommables.
+-- Celui qui te paie en or sans te passer de butin (PL, objet du boss) est un client : pourboire compté, aucune part.
 --
 -- Total à partager = ce que tu as (or + butin) + ce que tu as déjà donné.   Part = total / nombre de joueurs.
 -- Reste à donner à X = part - ce que X a déjà reçu de toi.
@@ -194,7 +195,10 @@ function Tr.Commit(t)
   local M = function(c) return ns.FormatMoney(c, true) end
   ns.Print((L"échange avec %s compté : reçu %s, donné %s."):format(tr.who, M(Tr.Value(s, tr.got) + tr.gotMoney), M(Tr.Value(s, tr.gave) + tr.gaveMoney)))
   if t.got.unread or t.gave.unread then ns.Print(L"un objet de l'échange n'a pas pu être lu : il n'est pas compté.") end
-  local _, partners = Tr.Share()
+  local _, partners, clients = Tr.Share()
+  for _, p in ipairs(clients) do
+    if p.who == tr.who and tr.gotMoney > 0 then ns.Print((L"%s te paie en or : pourboire, pas de partage."):format(p.who)) end
+  end
   for _, p in ipairs(partners) do
     if p.who == tr.who and p.due > 0 then ns.Print((L"partage à parts égales : reste %s à donner à %s."):format(M(p.due), p.who)) end
   end
@@ -234,21 +238,43 @@ function Tr.Gold(s)
   return n
 end
 
--- Partage de la session : { pot, parts, part, net }, puis la liste { who, got, gave, due }. nil : aucun échange compté.
--- due négatif : X a reçu plus que sa part.
+-- Client (PL) ou partenaire de farm ? Ton choix d'abord, sinon ce qui a été échangé :
+--   il t'a passé du butin -> partenaire ; de l'or seulement -> client ;
+--   rien encore : client si tu ne lui as donné qu'un seul objet (celui du boss), partenaire au-delà.
+local function isClient(s, p)
+  local deal = (s.deals or {})[p.who]
+  if deal then return deal == "tip" end
+  if p.items > 0 then return false end
+  return p.gold > 0 or p.count <= 1 and p.paid == 0
+end
+
+-- kind = "tip" (pourboire) ou "share" (partage), jusqu'au prochain Reset.
+function Tr.SetDeal(who, kind)
+  local s = ns.Session.Get()
+  s.deals = s.deals or {}
+  s.deals[who] = kind
+  ns.Fire("GPH_UPDATE")
+end
+
+-- Partage de la session : { pot, parts, part, net }, la liste des partenaires { who, got, gave, due }, puis celle des
+-- clients { who, got, gave }. Partage nil : aucun partenaire. due négatif : X a reçu plus que sa part.
 function Tr.Share()
   local s = ns.Session.Get()
-  local partners, by, given = {}, {}, 0
+  local all, by, partners, clients, given = {}, {}, {}, {}, 0
   for _, tr in ipairs(s.trades or {}) do
     if not tr.off then
       local p = by[tr.who]
-      if not p then p = { who = tr.who, got = 0, gave = 0 }; by[tr.who] = p; partners[#partners + 1] = p end
-      local gave = Tr.Value(s, tr.gave) + tr.gaveMoney
-      p.got, p.gave = p.got + Tr.Value(s, tr.got) + tr.gotMoney, p.gave + gave
-      given = given + gave
+      if not p then p = { who = tr.who, got = 0, gave = 0, items = 0, count = 0, gold = 0, paid = 0 }; by[tr.who] = p; all[#all + 1] = p end
+      p.got, p.gave = p.got + Tr.Value(s, tr.got) + tr.gotMoney, p.gave + Tr.Value(s, tr.gave) + tr.gaveMoney
+      p.items, p.gold, p.paid = p.items + #tr.got, p.gold + tr.gotMoney, p.paid + tr.gaveMoney
+      for _, r in ipairs(tr.gave) do p.count = p.count + r.n end
     end
   end
-  if #partners == 0 then return nil, partners end
+  for _, p in ipairs(all) do
+    if isClient(s, p) then clients[#clients + 1] = p
+    else partners[#partners + 1] = p; given = given + p.gave end
+  end
+  if #partners == 0 then return nil, partners, clients end
   local st = ns.Session.Stats()
   local share = { pot = st.gained + given, parts = #partners + 1 }
   share.part = share.pot / share.parts
@@ -258,15 +284,16 @@ function Tr.Share()
     -- Payé : les prix de l'HV bougent encore un peu après.
     if p.gave > 0 and math.abs(p.due) < math.max(100, share.part * 0.01) then p.due = 0 end
   end
-  return share, partners
+  return share, partners, clients
 end
 
--- Figé pour l'historique : { who, got, gave (butin figé), gotMoney, gaveMoney, due } par joueur, et le partage.
+-- Figé pour l'historique : { who, got, gave (butin figé), gotMoney, gaveMoney, due } par joueur (due nil : client), et le partage.
 function Tr.Snapshot()
-  local share, partners = Tr.Share()
-  if not share then return nil end
+  local share, people, clients = Tr.Share()
+  for _, p in ipairs(clients) do people[#people + 1] = p end
+  if #people == 0 then return nil end
   local out = {}
-  for _, p in ipairs(partners) do
+  for _, p in ipairs(people) do
     local got, gave = {}, {}
     local x = { who = p.who, gotMoney = 0, gaveMoney = 0, due = p.due }
     for _, tr in ipairs(ns.Session.Get().trades) do

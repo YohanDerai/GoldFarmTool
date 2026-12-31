@@ -1,3 +1,9 @@
+# 1.9.1
+
+- New: hovering an item in a Gold Farm Tool list opens two cards. Left: the item with the game's own lines only, nothing added by other addons and no comparison with your gear. Right: what it can disenchant into, with the average value in large text, the chances and whether disenchanting or selling is worth more.
+- Boosts are no longer mistaken for shared farming. A group member who only pays you in gold is counted as a tip, with nothing to share. A member who hands you loot still gets an equal share.
+- If the addon guesses wrong, one click switches a player between tip and share.
+
 # 1.9.0
 
 - New: trades with group members are counted. What you receive is added to your loot, what you give is taken off.

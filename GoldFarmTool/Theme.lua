@@ -825,7 +825,10 @@ end
 -- Liste : lignes { left, middle, right, icon, sign, indent, h, font, fill, tip, id, link, click, del, delTip }.
 -- Colonnes de droite alignées ; s.col = largeur de la dernière.
 --------------------------------------------------------------------------------
-function T.HideTip() if _G.GameTooltip then _G.GameTooltip:Hide() end end
+function T.HideTip()
+  if _G.GameTooltip then _G.GameTooltip:Hide() end
+  if T.HideItem then T.HideItem() end
+end
 
 -- Image ronde.
 function T.Circle(frame, layer, size)
@@ -845,9 +848,9 @@ end
 local function rowEnter(row)
   local G, d = _G.GameTooltip, row.data
   if not G or not d or not (d.tip or d.id) then return end
+  if not d.tip then T.ShowItem(row, d); return end -- objet : fiche de GFT (Detail.lua)
   G:SetOwner(row, "ANCHOR_RIGHT")
-  if d.tip then d.tip(G) else ns.Call(G.SetHyperlink, G, "item:" .. d.id) end
-  if d.trend and T.ItemTipExtra then T.ItemTipExtra(G, d) end
+  d.tip(G)
   G:Show()
 end
 

@@ -1,9 +1,7 @@
 -- Disenchant.lua : ce que donne le désenchantement d'un objet (matériaux, chances, valeur moyenne à l'HV).
 -- Taux connus de WoW Classic, par niveau d'objet (guides publics, les mêmes pour Forever). Le jeu ne les donne pas aux addons.
 local _, ns = ...
-local L = ns.L
 local De = ns.Module("Disenchant")
-local T = ns.Theme or {}
 
 -- Verts : jusqu'à ce niveau d'objet, { poussière, min, max }, { essence, min, max }, éclat,
 -- puis les chances (%) de chacun : armure { poussière, essence, éclat }, arme { ... }.
@@ -66,8 +64,9 @@ local function refused(item)
   return false
 end
 
--- Tout ce qu'on sait du désenchantement d'un objet : { mats = { { id, lo, hi, pct, price } }, value, missing }.
+-- Tout ce qu'on sait du désenchantement d'un objet : { mats = { { id, lo, hi, pct, price } }, value, missing, sale }.
 -- price : prix HV net d'un seul ; value : valeur moyenne d'un désenchantement ; missing : un prix manque, value est un minimum.
+-- sale : meilleure vente possible de l'objet lui-même (HV net ou PNJ).
 function De.Of(id, link)
   if not ns.Session.IsGear(id) then return nil end
   local C = _G.C_Item or {}
@@ -79,39 +78,19 @@ function De.Of(id, link)
     m.price = ns.Prices.Net((ns.Prices.AuctionPrice(m.id)))
     if m.price then r.value = r.value + m.price * (m.lo + m.hi) / 2 * m.pct / 100 else r.missing = true end
   end
+  local e = { id = id, link = link }
+  ns.Prices.Refresh(e)
+  r.sale = math.max(ns.Prices.AHUnit(e) or 0, e.vendor or 0)
   return r
 end
 
-local function percent(p)
+function De.Percent(p)
   local s = p == math.floor(p) and ("%d"):format(p) or ("%.1f"):format(p)
   return ns.Lang() == "fr" and s:gsub("%.", ",") .. " %" or s .. "%"
 end
 
--- Sous l'infobulle d'un objet : la valeur moyenne, puis une ligne par matériau possible.
-function De.AddTip(G, id, link)
-  local r = De.Of(id, link)
-  if not r then return end
-  local function money(c) return ns.FormatMoney(c, true) end
-  local head = r.value > 0 and (r.missing and L"au moins %s en moyenne" or L"%s en moyenne"):format(money(r.value)) or L"prix inconnu"
-  G:AddLine(" ")
-  G:AddDoubleLine(L"Désenchantement", head, 1, 0.82, 0, 1, 1, 1)
-  for _, m in ipairs(r.mats) do
-    local name, mLink, quality = ns.Prices.ItemInfo(m.id)
-    local count = m.lo == m.hi and tostring(m.lo) or m.lo .. "-" .. m.hi
-    G:AddDoubleLine(("|T%s:14|t %s× %s"):format(tostring(T.ItemIcon(m.id)), count, T.ItemName({ id = m.id, link = mLink, quality = quality }, name)),
-      (m.price and (L"%s pièce"):format(money(m.price)) or L"prix inconnu") .. "   " .. percent(m.pct), 1, 1, 1, 1, 1, 1)
-  end
-  -- Comparé à la meilleure vente possible de l'objet lui-même.
-  local e = { id = id, link = link }
-  ns.Prices.Refresh(e)
-  local sale = math.max(ns.Prices.AHUnit(e) or 0, e.vendor or 0)
-  if r.value > sale then G:AddLine((L"Désenchanter rapporte plus que le vendre (%s)."):format(money(sale)), 0.25, 1, 0.25, true) end
-  return true
-end
-
 -- Noms des matériaux demandés au jeu dès la connexion : prêts au premier survol.
 function De.Init()
-  T = ns.Theme or T
   for _, list in ipairs({ De.GREEN, De.BLUE, De.EPIC }) do
     for _, b in ipairs(list) do
       for i = 2, 4 do

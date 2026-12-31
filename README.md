@@ -20,7 +20,7 @@ Le dossier des addons de WoW Forever est
 2. L'ouvrir : il contient un dossier `GoldFarmTool-main`.
 3. Copier le dossier `GoldFarmTool` qui est **dedans** vers le dossier `AddOns` (le reste ne sert pas au jeu).
 
-**Option 2 : avec le zip de l'addon** (par exemple `GoldFarmTool-1.9.0.zip` reçu d'un ami)
+**Option 2 : avec le zip de l'addon** (par exemple `GoldFarmTool-1.9.1.zip` reçu d'un ami)
 
 1. Clic droit sur le zip, « Extraire tout… », et choisir le dossier `AddOns` comme destination.
 2. C'est tout : le zip contient directement le dossier `GoldFarmTool`.
@@ -60,8 +60,9 @@ dans la liste des addons de l'écran des personnages. `/gft` ouvre la fenêtre.
 ## Désenchantement
 
 Survole une arme ou une armure verte, bleue ou violette dans une liste de Gold Farm Tool (butin, détail d'un run, loots d'un boss) :
-l'infobulle montre les matériaux possibles, leurs quantités, leurs chances et leur prix à l'HV, puis la valeur moyenne d'un désenchantement.
-Une ligne verte prévient quand désenchanter rapporte plus que vendre l'objet.
+deux fiches s'ouvrent côte à côte. À gauche, l'objet avec les seules lignes du jeu : rien d'ajouté par les autres addons, pas de comparaison
+avec ton équipement. À droite, le désenchantement : la valeur moyenne en grand, les matériaux possibles avec leurs quantités, leurs chances et
+leur prix à l'HV, puis ce qui rapporte le plus, désenchanter ou vendre. Hors de Gold Farm Tool (sacs, HV...), les infobulles ne changent pas.
 Le jeu ne donne pas ces taux : ce sont ceux connus de WoW Classic, par niveau d'objet (`Disenchant.lua`).
 
 ## Consommables (onglet Conso)
@@ -85,12 +86,15 @@ Un échange avec un membre du groupe est compté tout seul : ce que tu reçois s
 Le partage s'affiche alors en haut de la liste du butin (cliquer le titre le replie).
 
 - **À partager** = tout ce que tu as (or et butin) + ce que tu as déjà donné. **Part de chacun** : à parts égales entre toi et ceux
-  avec qui tu as échangé. **Reste à donner** = sa part - ce que tu lui as déjà donné (objets et or).
+  qui farment avec toi. **Reste à donner** = sa part - ce que tu lui as déjà donné (objets et or).
 - Chacun paie ses consommables : les tiens sont retirés de ta part seulement.
 - Compté aussi dehors, jusqu'à 1 h après la sortie ou la pause, et si le groupe vient d'être dissous. Pas après un **Reset** : la session est finie.
 - Pas comptés : les échanges annulés, ceux avec quelqu'un hors du groupe, l'eau et la nourriture de mage, et ce que tu donnes
   sans l'avoir ramassé pendant la session (une potion au soigneur).
 - **Croix rouge** d'un échange : ne plus le compter ; recliquer le compte de nouveau. **Clic sur un échange** : son détail.
+- **PL ou farm ensemble** : celui qui te passe du butin farme avec toi, il a une part. Celui qui te paie en or sans te passer de
+  butin (PL, objet du boss) laisse un **pourboire** : compté dans ton gain, rien à partager. Si GFT se trompe : ligne « PL de X ? »
+  dans le partage, ou clic sur l'échange puis « partager ». Le choix tient jusqu'au Reset.
 - **Clic sur « Reste à donner »** : payé autrement (courrier...).
 - Le partage est gardé dans l'historique. Ce que l'autre a ramassé et gardé sans te le passer n'est pas visible pour Gold Farm Tool.
 

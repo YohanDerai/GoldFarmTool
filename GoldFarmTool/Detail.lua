@@ -36,12 +36,215 @@ function UI.AdviceText(a)
   return MUTED .. L"Prix habituel : vends quand tu veux." .. "|r"
 end
 
--- Survol d'un objet dans GFT : le conseil sous l'infobulle du jeu, et ce que fait le clic.
-function T.ItemTipExtra(G, d)
-  if ns.Disenchant.AddTip(G, d.id, d.link) then G:AddLine(" ") end
+--------------------------------------------------------------------------------
+-- Survol d'un objet : deux fiches à nous, côte à côte. À gauche l'objet, avec les seules lignes du jeu : ni ajout
+-- des autres addons, ni comparaison avec l'objet équipé. À droite : désenchantement, conseil de vente.
+--------------------------------------------------------------------------------
+local PAD, CARD_MIN, CARD_MAX = 12, 190, 310
+local WHITE = { 1, 1, 1 }
+local itemCard, sideCard
+local shown -- { row, data } : l'objet survolé
+
+local function newCard()
+  local f = _G.CreateFrame("Frame", nil, _G.UIParent)
+  f:SetFrameStrata("TOOLTIP")
+  f.bg = T.Fill(f, "BACKGROUND", T.dark, 0.97)
+  f.bg:SetAllPoints(f)
+  f.box = T.Box(f, "BORDER", 1)
+  f.lines = {}
+  f:Hide()
+  return f
+end
+
+local function cardLine(f, i)
+  local l = f.lines[i]
+  if not l then
+    l = { icon = f:CreateTexture(nil, "ARTWORK"), left = T.Text(f, "Small"), right = T.Text(f, "Small"), sub = T.Text(f, "Tiny"),
+      rule = T.Fill(f, "ARTWORK", T.line, 0.15) }
+    l.right:SetJustifyH("RIGHT")
+    l.rule:SetHeight(1)
+    f.lines[i] = l
+  end
+  return l
+end
+
+-- Lignes d'une fiche : { left, right, sub, icon, font, color, rcolor, wrap, gap, rule }.
+-- gap : espace au-dessus ; rule : trait au-dessus. La largeur suit le texte, sauf celui des lignes wrap, qui passe à la ligne.
+local function fillCard(f, list)
+  local function put(fs, text, font, color)
+    fs:SetFontObject("GPHFont" .. font)
+    fs:SetTextColor(color[1], color[2], color[3])
+    fs:SetWordWrap(false)
+    fs:SetWidth(0) -- largeur libre, pour la mesurer
+    fs:SetText(text or "")
+    if text then fs:Show() else fs:Hide() end
+    return text and fs:GetStringWidth() or 0
+  end
+  local width = CARD_MIN
+  for i, d in ipairs(list) do
+    local l = cardLine(f, i)
+    local a = put(l.left, d.left, d.font or "Small", d.color or WHITE)
+    local b = put(l.right, d.right, d.font or "Small", d.rcolor or WHITE)
+    local c = put(l.sub, d.sub, "Tiny", T.muted)
+    d.x = d.icon and 32 or 0
+    d.r = b > 0 and b + 14 or 0
+    if not d.wrap then width = math.max(width, d.x + math.max(a, c) + d.r) end
+  end
+  width = math.ceil(math.min(width, CARD_MAX))
+  local y = PAD - 2
+  for i, d in ipairs(list) do
+    local l = f.lines[i]
+    y = y + (d.gap or 3)
+    if d.rule then
+      l.rule:SetPoint("TOPLEFT", PAD, -y)
+      l.rule:SetPoint("TOPRIGHT", -PAD, -y)
+      l.rule:Show()
+      y = y + 8
+    else l.rule:Hide() end
+    for _, k in ipairs({ "left", "right", "sub", "icon" }) do l[k]:ClearAllPoints() end
+    l.left:SetWordWrap(true)
+    l.left:SetWidth(width - d.x - d.r)
+    l.left:SetPoint("TOPLEFT", PAD + d.x, -y)
+    local h = l.left:GetStringHeight()
+    if d.sub then
+      l.sub:SetPoint("TOPLEFT", PAD + d.x, -(y + h + 2))
+      h = h + 2 + l.sub:GetStringHeight()
+    end
+    if d.icon then
+      l.icon:SetTexture(d.icon)
+      l.icon:SetSize(24, 24)
+      l.icon:SetPoint("TOPLEFT", PAD, -y)
+      l.icon:Show()
+      h = math.max(h, 24)
+    else l.icon:Hide() end
+    if d.right then l.right:SetPoint("TOPRIGHT", -PAD, -y) end
+    y = y + h
+  end
+  for i = #list + 1, #f.lines do for _, w in pairs(f.lines[i]) do w:Hide() end end
+  f:SetSize(width + 2 * PAD, y + PAD)
+end
+
+-- Couleur donnée par le jeu : { r, g, b }, illisible (secret) ou absente : blanc.
+local function rgb(c)
+  if type(c) ~= "table" or ns.IsSecret(c.r) or type(c.r) ~= "number" then return WHITE end
+  return { c.r, c.g, c.b }
+end
+
+-- La fiche du jeu, sans son prix PNJ (déjà dans la liste).
+local function itemLines(d)
+  local out = {}
+  local api, util, types = _G.C_TooltipInfo, _G.TooltipUtil, (_G.Enum or {}).TooltipDataLineType or {}
+  local tip = type(api) == "table" and ns.Call(api.GetHyperlink, type(d.link) == "string" and d.link or "item:" .. d.id)
+  local lines = type(tip) == "table" and type(tip.lines) == "table" and tip.lines or {}
+  for _, line in ipairs(lines) do
+    if line.leftText == nil and type(util) == "table" then ns.Call(util.SurfaceArgs, line) end -- ancien format du jeu
+    local left, right = line.leftText, line.rightText
+    if ns.IsSecret(left) or type(left) ~= "string" then left = "" end
+    if ns.IsSecret(right) or right == "" then right = nil end
+    if (left:find("%S") or right) and (line.type == nil or line.type ~= types.SellPrice) then
+      out[#out + 1] = { left = left, right = right, color = rgb(line.leftColor), rcolor = rgb(line.rightColor), wrap = not right and #out > 0,
+        font = #out == 0 and "Tab" or "Small" }
+    end
+  end
+  if #out == 0 then -- rien reçu du jeu : le nom seul
+    local name, link, quality = ns.Prices.ItemInfo(d.id)
+    out[1] = { left = T.ItemName({ id = d.id, link = d.link or link, quality = quality }, name), font = "Tab" }
+  end
+  return out
+end
+
+-- Désenchantement : la valeur moyenne en grand, chaque matériau avec sa chance, puis ce qui rapporte le plus.
+local function disenchantLines(out, d)
+  local De = ns.Disenchant
+  local r = De.Of(d.id, d.link)
+  if not r then return end
+  out[1] = { left = L"Désenchantement", font = "Tab", color = T.gold }
+  if r.value > 0 then
+    out[2] = { left = M(r.value), font = "Big", gap = 6, sub = r.missing and L"au moins, en moyenne" or L"en moyenne" }
+  else out[2] = { left = L"prix inconnu", color = T.muted, gap = 6 } end
+  for i, m in ipairs(r.mats) do
+    local name, link, quality = ns.Prices.ItemInfo(m.id)
+    local count = m.lo == m.hi and tostring(m.lo) or m.lo .. "-" .. m.hi
+    out[#out + 1] = { icon = T.ItemIcon(m.id), rule = i == 1, gap = i == 1 and 8 or 7, right = De.Percent(m.pct), rcolor = T.gold,
+      left = count .. "× " .. T.ItemName({ id = m.id, link = link, quality = quality }, name),
+      sub = m.price and (L"%s pièce"):format(M(m.price)) or L"prix inconnu" }
+  end
+  if r.value > r.sale then
+    out[#out + 1] = { left = (L"Désenchanter rapporte plus que le vendre (%s)."):format(M(r.sale)), color = T.green, wrap = true, gap = 9 }
+  elseif r.value > 0 and not r.missing then
+    out[#out + 1] = { left = (L"Le vendre rapporte plus (%s)."):format(M(r.sale)), color = T.muted, wrap = true, gap = 9 }
+  end
+end
+
+local function sideLines(d)
+  local out = {}
+  if not d.trend then return out end
+  disenchantLines(out, d)
   local advice = UI.AdviceText(ns.Prices.Advice({ id = d.id, link = d.link }))
-  if advice then G:AddLine(advice, 1, 1, 1, true) end
-  G:AddLine(MUTED .. (L"Clic : tendance du prix HV sur %d jours"):format(ns.Prices.TREND_DAYS) .. "|r")
+  local rule = #out > 0
+  if advice then out[#out + 1] = { left = advice, wrap = true, rule = rule, gap = rule and 9 or 3 }; rule = false end
+  out[#out + 1] = { left = (L"Clic : tendance du prix HV sur %d jours"):format(ns.Prices.TREND_DAYS), font = "Tiny", color = T.muted, wrap = true,
+    rule = rule, gap = rule and 9 or 5 }
+  return out
+end
+
+-- Les deux fiches à droite de la ligne, ou à gauche s'il n'y a pas la place ; jamais hors de l'écran.
+local function placeCards(row, two)
+  local scale = ns.db.scale or 1
+  itemCard:SetScale(scale)
+  sideCard:SetScale(scale)
+  local k = (row:GetEffectiveScale() or 1) / (itemCard:GetEffectiveScale() or 1)
+  local ui = (_G.UIParent:GetEffectiveScale() or 1) / (itemCard:GetEffectiveScale() or 1)
+  local sw, sh = (_G.UIParent:GetWidth() or 1920) * ui, (_G.UIParent:GetHeight() or 1080) * ui
+  local left, top = (row:GetLeft() or 0) * k, (row:GetTop() or 0) * k
+  local right = left + (row:GetWidth() or 0) * k
+  local w = itemCard:GetWidth() + (two and sideCard:GetWidth() + 6 or 0)
+  local h = math.max(itemCard:GetHeight(), two and sideCard:GetHeight() or 0)
+  local x = right + 10
+  if x + w > sw then x = left - 10 - w end
+  x = math.max(4, math.min(x, sw - w - 4))
+  local y = math.min(sh - 4, math.max(top, h + 4))
+  itemCard:ClearAllPoints()
+  itemCard:SetPoint("TOPLEFT", _G.UIParent, "BOTTOMLEFT", x, y)
+  sideCard:ClearAllPoints()
+  sideCard:SetPoint("TOPLEFT", itemCard, "TOPRIGHT", 6, 0)
+end
+
+function T.HideItem()
+  shown = nil
+  if itemCard then itemCard:Hide(); sideCard:Hide() end
+end
+
+function T.ShowItem(row, d)
+  if not itemCard then
+    itemCard, sideCard = newCard(), newCard()
+    UI.itemCard, UI.sideCard = itemCard, sideCard
+    -- Fenêtre fermée sous la souris : les fiches partent avec elle.
+    itemCard:SetScript("OnUpdate", function() if shown and not shown.row:IsVisible() then T.HideItem() end end)
+  end
+  if _G.GameTooltip then _G.GameTooltip:Hide() end
+  shown = { row = row, data = d }
+  fillCard(itemCard, itemLines(d))
+  local colors = _G.ITEM_QUALITY_COLORS
+  local q = type(colors) == "table" and colors[select(3, ns.Prices.ItemInfo(d.id)) or 1]
+  T.PaintBox(itemCard.box, q and q.r and { q.r, q.g, q.b } or T.line, 0.8)
+  local side = sideLines(d)
+  if #side > 0 then fillCard(sideCard, side) end
+  T.PaintBox(sideCard.box, T.gold, 0.8)
+  placeCards(row, #side > 0)
+  itemCard:Show()
+  if #side > 0 then sideCard:Show() else sideCard:Hide() end
+end
+
+-- Objet ou matériau pas encore connu du jeu au survol : fiche complétée dès qu'il répond.
+local waiting
+local function complete()
+  if waiting or not shown or not _G.C_Timer then return end
+  waiting = true
+  _G.C_Timer.After(0.2, function()
+    waiting = nil
+    if shown then T.ShowItem(shown.row, shown.data) end
+  end)
 end
 
 --------------------------------------------------------------------------------
@@ -101,9 +304,10 @@ local function addTrades(rows, trades, share)
     addSide(rows, (L"Reçu de %s"):format(x.who), x.got, x.gotMoney)
     addSide(rows, (L"Donné à %s"):format(x.who), x.gave, x.gaveMoney)
   end
+  if not share then return end -- pourboires seulement
   rows[#rows + 1] = { left = (L"Part de chacun (÷ %d)"):format(share.parts), right = M(share.part), fill = true, font = "GPHFontBold", h = 22 }
   for _, x in ipairs(trades) do
-    if x.due > 0 then rows[#rows + 1] = { left = (L"Reste à donner à %s"):format(x.who), right = M(x.due), h = 18 } end
+    if (x.due or 0) > 0 then rows[#rows + 1] = { left = (L"Reste à donner à %s"):format(x.who), right = M(x.due), h = 18 } end
   end
 end
 
@@ -151,12 +355,31 @@ local function tradeText(tr)
   return table.concat(out, "  ")
 end
 
+-- Ligne qui change le classement d'un joueur : pourboire (PL) ou partage (farm ensemble).
+local function dealRow(who, client, view)
+  return { left = MUTED .. (client and L"Farm ensemble ?" or (L"PL de %s ?"):format(who)) .. "|r", h = 18,
+    right = GREEN .. (client and L"partager" or L"ne pas partager") .. "|r",
+    click = function()
+      ns.Session.In(view, ns.Trade.SetDeal, who, client and "share" or "tip")
+      T.HideTip(); UI.HideDetail(); UI.Refresh()
+    end,
+    tip = function(G)
+      G:SetText(client and L"Compter comme un farm ensemble" or L"Compter comme un PL")
+      G:AddLine(client and (L"Le butin est partagé à parts égales avec %s."):format(who)
+        or (L"Ce que %s te donne est un pourboire : tout pour toi, rien à partager."):format(who), 1, 1, 1, true)
+    end }
+end
+
 -- Clic sur un échange : ce qui a été reçu et donné.
 function UI.ShowTrade(tr)
+  local view = UI.View()
   local S, rows = ns.Session, {}
   local function counts(list) local c = {}; for _, r in ipairs(list) do c[r.id] = (c[r.id] or 0) + r.n end; return c end
   addSide(rows, L"Reçu", (S.LootSnapshot(counts(tr.got))), tr.gotMoney)
   addSide(rows, L"Donné", (S.LootSnapshot(counts(tr.gave))), tr.gaveMoney)
+  for _, p in ipairs((select(3, ns.Trade.Share()))) do
+    if p.who == tr.who then rows[#rows + 1] = dealRow(p.who, true, view) end
+  end
   UI.ShowDetail({ key = tr, title = (L"Échange avec %s"):format(tr.who), sub = dateText(tr.t, "%H:%M") .. (tr.manual and SEP .. L"payé à la main" or ""), rows = rows })
 end
 
@@ -168,21 +391,31 @@ end
 local function shareTip(G)
   G:SetText(L"Partage du butin")
   G:AddLine(L"À partager : tout ce que tu as, plus ce que tu as déjà donné.", 1, 1, 1, true)
-  G:AddLine(L"Parts égales entre toi et ceux avec qui tu as échangé. Chacun paie ses consommables.", 1, 1, 1, true)
+  G:AddLine(L"Parts égales entre toi et ceux qui farment avec toi. Chacun paie ses consommables.", 1, 1, 1, true)
+  G:AddLine(L"Celui qui te paie en or sans te passer de butin (PL) n'a pas de part.", 1, 1, 1, true)
   G:AddLine(L"Ce que l'autre a gardé sans te le passer n'est pas compté : GFT ne le voit pas.", 1, 0.82, 0, true)
+end
+
+local function tipsTip(G)
+  G:SetText(L"Pourboires")
+  G:AddLine(L"L'or reçu en échange est compté dans ton gain. Rien à partager : c'est un PL.", 1, 1, 1, true)
+  G:AddLine(L"Tu farmais avec ce joueur ? Clique sur son échange, puis « partager ».", 0.45, 1, 0.55, true)
 end
 
 function UI.WithShare(rows)
   local trades, view = ns.Session.Get().trades or {}, UI.View()
   if #trades == 0 then return rows end
   local out = {}
-  local share, partners = ns.Trade.Share()
+  local share, partners, clients = ns.Trade.Share()
+  local tips = 0
+  for _, p in ipairs(clients) do tips = tips + p.gold - p.paid end
   local closed = UI.shareClosed
   local due = 0
   for _, p in ipairs(partners) do due = due + math.max(0, p.due) end
   if #partners == 1 then due = partners[1].due end
-  out[1] = { sign = closed and "+" or "–", fill = true, font = "GPHFontBold", h = 22, tip = shareTip, right = share and dueText(due) or "",
-    left = not share and L"Échanges" or #partners == 1 and (L"Partage avec %s"):format(partners[1].who) or (L"Partage à %d"):format(share.parts),
+  out[1] = { sign = closed and "+" or "–", fill = true, font = "GPHFontBold", h = 22, tip = not share and tips > 0 and tipsTip or shareTip,
+    right = share and dueText(due) or tips > 0 and GREEN .. "+|r" .. M(tips) or "",
+    left = not share and (tips > 0 and L"Pourboires" or L"Échanges") or #partners == 1 and (L"Partage avec %s"):format(partners[1].who) or (L"Partage à %d"):format(share.parts),
     click = function() UI.shareClosed = not UI.shareClosed; T.HideTip(); UI.Refresh() end }
   if not closed then
     local function add(d) d.indent, d.h = 8, 18; out[#out + 1] = d end
@@ -201,6 +434,7 @@ function UI.WithShare(rows)
             end })
         end
       end
+      for _, p in ipairs(partners) do add(dealRow(p.who, false, view)) end
       add({ left = L"Ton gain, consos déduites", right = (share.net >= 0 and GREEN or T.RED) .. M(share.net) .. "|r" })
     end
     for _, tr in ipairs(trades) do
@@ -513,6 +747,8 @@ function UI.ToggleTrend(r)
 end
 
 function Det.Init()
+  ns.On("TOOLTIP_DATA_UPDATE", complete)
+  ns.On("GET_ITEM_INFO_RECEIVED", complete)
   -- Les prix arrivent : la tendance ouverte suit.
   ns.On("GPH_UPDATE", function() if UI.trend and UI.trend:IsShown() then UI.DrawTrend() end end)
 end

@@ -33,7 +33,7 @@ local function newFrame(kind, name, parent, layer, font)
     if a[1] == "TOPLEFT" and a[3] == "BOTTOMLEFT" then self.left, self.top = a[4], a[5] end
   end
   function methods:ClearAllPoints() self.points = {} end
-  function methods:GetLeft() return rawget(self, "left") or 100 end
+  function methods:GetLeft() local v = rawget(self, "left"); return type(v) == "number" and v or 100 end -- row.left est un texte
   function methods:GetTop() return rawget(self, "top") or 700 end
   function methods:GetEffectiveScale() return 1 end
   function methods:GetPoint() return "TOPLEFT", nil, "BOTTOMLEFT", 12, 34 end
@@ -1404,7 +1404,7 @@ test("donjon : chrono au premier combat même après un Annuler, une pause ou un
   -- /gft etat : tout sur quelques lignes
   W.chat = {}; UI.cancelBtn.scripts.OnClick(); go(nil); ns.Commands.Handle("etat")
   local out = table.concat(W.chat, "\n")
-  assert(out:find("version 1.9.0", 1, true) and out:find("dehors", 1, true) and out:find("chrono Donjon : arrêté (bloqué par Annuler)", 1, true)
+  assert(out:find("version 1.9.1", 1, true) and out:find("dehors", 1, true) and out:find("chrono Donjon : arrêté (bloqué par Annuler)", 1, true)
     and out:find("démarrage auto", 1, true), out)
 end)
 
@@ -1860,6 +1860,43 @@ test("échange : ce qui ne compte pas (annulé, hors groupe, potion, eau de mage
   W.units.party1 = { name = "Zoe" }; fire("GROUP_ROSTER_UPDATE"); W.units.party1, W.party = nil, nil; fire("GROUP_ROSTER_UPDATE")
   go(nil); wait(600); trade("Zoe", { { 7080, 2 } }, {}); eq(Tr.Share().parts, 3, "à trois"); eq(plain(UI.WithShare({})[1].left), "Partage à 3")
   wait(3601); trade("Zoe", { { 7080, 2 } }, {}); eq(#S.Get().trades, 4, "plus d'une heure après : pas compté")
+end)
+
+test("échange : PL (or seulement) = pourboire sans partage, farm à 2 = partage, et le choix à la main", function()
+  local ns = tradeSetup()
+  local S, Tr, UI = ns.Session, ns.Trade, ns.UI
+  W.items[12930] = { name = "Roseau de ronce", sell = 10000, quality = 3 }
+  fire("CHAT_MSG_LOOT", lootMsg(7080, 40)); fire("CHAT_MSG_LOOT", lootMsg(12930, 1)) -- 100po + 1po
+  -- l'objet du boss d'abord, le pourboire ensuite : jamais de partage
+  trade("Bob", {}, { { 12930, 1 } }); eq(Tr.Share(), nil, "un seul objet donné"); eq(plain(UI.WithShare({})[1].left), "Échanges")
+  trade("Bob", {}, {}, { gold = 1250000 })
+  eq(Tr.Share(), nil); eq(S.Stats().gained, 2250000, "pourboire compté en entier, bijou parti")
+  local said = plain(table.concat(W.chat, "\n"))
+  assert(said:find("Bob te paie en or : pourboire, pas de partage.", 1, true) and not said:find("à donner à Bob", 1, true), said)
+  local head = UI.WithShare({})[1]; eq(plain(head.left), "Pourboires"); eq(plain(head.right), "+125po"); head.tip(_G.GameTooltip)
+  eq(shareRow(ns, "À partager"), nil)
+  -- un vrai partenaire en plus : à deux, pas à trois ; ce que le client a eu n'est pas à partager
+  W.party = "Zoe"; trade("Zoe", { { 7080, 4 } }, {})
+  local share, who, clients = Tr.Share()
+  eq(share.parts, 2); eq(who[1].who, "Zoe"); eq(clients[1].who, "Bob"); eq(share.pot, 2350000)
+  -- GFT se trompe : dans un sens, puis dans l'autre
+  local r = shareRow(ns, "PL de Zoe ?"); r.tip(_G.GameTooltip); r.click(); eq(Tr.Share(), nil); eq(S.Stats().gained, 2350000)
+  UI.SetView("dungeon"); UI.ShowTrade(S.Get().trades[2])
+  local b; for _, x in ipairs(UI.detail.rows) do if x.left and plain(x.left.text or "") == "Farm ensemble ?" then b = x end end
+  assert(b, "choix dans le détail de l'échange"); UI.HideDetail()
+  Tr.SetDeal("Bob", "share"); eq(Tr.Share().parts, 2); eq(Tr.Share().pot, 2360000, "le bijou donné revient dans le total")
+  Tr.SetDeal("Bob", "tip")
+  -- gardé après /reload ; historique sans partage
+  ns = boot({ charDB = ns.char, db = ns.db, t = W.t, items = W.items, ah = W.ah }); S, UI = ns.Session, ns.UI
+  S.In("dungeon", function() eq(ns.Trade.Share(), nil) end)
+  S.In("dungeon", S.Reset)
+  local h = ns.char.history[1]
+  eq(h.share, nil); eq(#h.trades, 2); eq(h.trades[1].gotMoney, 1250000)
+  local txt = {}
+  for _, x in ipairs(UI.SessionRows(h)) do txt[#txt + 1] = plain(x.left) .. "=" .. plain(x.right or "") end
+  txt = table.concat(txt, "\n")
+  assert(txt:find("Reçu de Bob=125po", 1, true) and not txt:find("Part de chacun", 1, true) and not txt:find("Reste à donner", 1, true), txt)
+  eq(S.In("dungeon", S.Get).deals, nil, "choix oublié au Reset")
 end)
 
 --------------------------------------------------------------------------------
@@ -2704,13 +2741,16 @@ test("prix HV net (taxe de 5 %) et conseil de vente : fenêtre de tendance et su
   UI.HideTrend()
   -- survol d'un objet dans la liste du butin : le conseil et ce que fait le clic
   local lines = {}
-  _G.GameTooltip.AddLine = function(_, text) lines[#lines + 1] = plain(text) end
+  local function read()
+    lines = {}
+    for _, l in ipairs(UI.sideCard.lines) do if l.left.shown then lines[#lines + 1] = plain(l.left.text) end end
+  end
   UI.tabs.mobs.scripts.OnClick(); UI.Refresh()
   local hovered
-  for _, r in ipairs(UI.lootScroll.rows) do if r.shown and r.data.id == 40 then r.scripts.OnEnter(r); hovered = true end end
+  for _, r in ipairs(UI.lootScroll.rows) do if r.shown and r.data.id == 40 then r.scripts.OnEnter(r); read(); hovered = true end end
   assert(hovered)
   eq(#lines, 2); assert(lines[1]:find("Bon moment pour vendre", 1, true)); eq(lines[2], "Clic : tendance du prix HV sur 7 jours")
-  for k, l in pairs(UI.lootScroll.rows) do if l.shown and l.data.id == 42 then lines = {}; l.scripts.OnEnter(l) end end
+  for k, l in pairs(UI.lootScroll.rows) do if l.shown and l.data.id == 42 then l.scripts.OnEnter(l); read() end end
   assert(lines[1]:find("Vends-le au PNJ", 1, true), lines[1])
 end)
 
@@ -3017,32 +3057,62 @@ test("désenchantement : matériaux, chances et valeur au survol d'un objet du b
   local r = De.Of(50); eq(#r.mats, 3); eq(r.missing, false)
   eq(math.floor(r.value + 0.5), math.floor(950 * 1.5 * 0.75 + 3800 * 1.5 * 0.2 + 9500 * 0.05 + 0.5))
   eq(De.Of(52), nil); eq(De.Of(nil), nil)
-  local lines = {}
-  local G = _G.GameTooltip
-  G.AddLine = function(_, t) lines[#lines + 1] = plain(t) end
-  G.AddDoubleLine = function(_, l, x) lines[#lines + 1] = plain(l) .. " = " .. plain(x) end
+  -- texte d'une fiche : gauche | dessous | droite
+  local function card(f)
+    local out = {}
+    for _, l in ipairs(f.shown and f.lines or {}) do
+      local t = {}
+      for _, k in ipairs({ "left", "sub", "right" }) do if l[k].shown then t[#t + 1] = plain(l[k].text) end end
+      if #t > 0 then out[#out + 1] = table.concat(t, " | ") end
+    end
+    return table.concat(out, "\n")
+  end
   ns.Session.Start(); for _, id in ipairs({ 50, 51, 52 }) do fire("CHAT_MSG_LOOT", lootMsg(id, 1)) end
   UI.tabs.mobs.scripts.OnClick(); UI.Refresh()
+  local over
   local function hover(id)
-    lines = {}
-    for _, row in ipairs(UI.lootScroll.rows) do if row.shown and row.data.id == id then row.scripts.OnEnter(row); return table.concat(lines, "\n") end end
+    for _, row in ipairs(UI.lootScroll.rows) do
+      if row.shown and row.data.id == id then over = row; row.scripts.OnEnter(row); return card(UI.sideCard) end
+    end
     error("pas dans la liste")
   end
   local text = hover(50)
-  assert(text:find("Désenchantement = 26pa 84pc en moyenne", 1, true), text)
-  assert(text:find("1-2× Poussière d'âme = 9pa 50pc pièce   75 %", 1, true), text); assert(text:find("1× Gros éclat = 95pa pièce   5 %", 1, true), text)
+  assert(text:find("Désenchantement\n26pa 84pc | en moyenne", 1, true), text)
+  assert(text:find("1-2× Poussière d'âme | 9pa 50pc pièce | 75 %", 1, true), text); assert(text:find("1× Gros éclat | 95pa pièce | 5 %", 1, true), text)
   assert(text:find("rapporte plus que le vendre (9pa 50pc)", 1, true), text)
   -- bleu lié : prix de l'éclat inconnu, pas de comparaison trompeuse
-  text = hover(51); assert(text:find("Désenchantement = prix inconnu", 1, true), text); assert(text:find("prix inconnu   99,5 %", 1, true), text)
+  text = hover(51); assert(text:find("Désenchantement\nprix inconnu", 1, true), text); assert(text:find("prix inconnu | 99,5 %", 1, true), text)
   assert(not text:find("rapporte plus", 1, true), text)
   W.ah[14344] = 50000; text = hover(51); assert(text:find("au moins", 1, true) and not text:find("rapporte plus", 1, true), text)
   assert(not hover(52):find("Désenchantement", 1, true))
-  ns.db.lang = "en"; UI.Refresh(); text = hover(50); assert(text:find("Disenchanting", 1, true) and text:find("each   75%", 1, true), text); ns.db.lang = nil
+  ns.db.lang = "en"; UI.Refresh(); text = hover(50); assert(text:find("Disenchanting", 1, true) and text:find("each | 75%", 1, true), text); ns.db.lang = nil
   -- marqué « ne peut pas être désenchanté » par le jeu
   _G.ITEM_DISENCHANT_NOT_DISENCHANTABLE = "Ne peut pas être désenchanté"
   _G.C_TooltipInfo = { GetHyperlink = function() return { lines = { { leftText = SECRET }, { leftText = "Ne peut pas être désenchanté" } } } end }
   eq(De.Of(50), nil)
-  _G.ITEM_DISENCHANT_NOT_DISENCHANTABLE, _G.C_TooltipInfo, G.AddLine, G.AddDoubleLine = nil, nil, nil, nil
+  _G.ITEM_DISENCHANT_NOT_DISENCHANTABLE = nil
+  -- fiche de l'objet : les lignes du jeu seulement, sans prix PNJ ni texte secret ; l'infobulle du jeu n'est jamais ouverte
+  _G.Enum.TooltipDataLineType = { SellPrice = 11 }
+  local asked
+  _G.C_TooltipInfo = { GetHyperlink = function(l)
+    asked = l
+    return { lines = { { leftText = "Gants", leftColor = { r = 0.1, g = 1, b = 0 }, type = 0 }, { leftText = "Lié quand équipé", type = 20 }, { leftText = " ", type = 0 },
+      { leftText = "Mains", rightText = "Tissu", type = 0 }, { leftText = SECRET, type = 0 }, { leftText = "Prix", type = 11 } } }
+  end }
+  local opened = 0
+  _G.GameTooltip.SetHyperlink = function() opened = opened + 1 end
+  hover(50); eq(card(UI.itemCard), "Gants\nLié quand équipé\nMains | Tissu"); eq(opened, 0); assert(asked:find("Hitem:50:", 1, true), "le lien exact de l'objet")
+  eq(UI.itemCard.lines[1].left.textColor[2], 1)
+  -- nom arrivé en retard : la fiche se complète ; souris partie ou fenêtre fermée : plus rien
+  W.items[50].name = "Gants du soir"; _G.C_TooltipInfo = nil; fire("GET_ITEM_INFO_RECEIVED", 50); flushAfters()
+  assert(card(UI.itemCard):find("Gants", 1, true))
+  over.scripts.OnLeave(over); eq(UI.itemCard.shown, false); eq(UI.sideCard.shown, false)
+  fire("GET_ITEM_INFO_RECEIVED", 50); flushAfters(); eq(UI.itemCard.shown, false, "ne revient pas toute seule")
+  hover(50); over:Hide(); UI.itemCard.scripts.OnUpdate(UI.itemCard); eq(UI.itemCard.shown, false); over:Show()
+  -- vendre rapporte plus : dit aussi ; au bord droit de l'écran, les fiches passent à gauche
+  W.ah[50] = 100000; ns.Prices.Refresh(ns.Session.Get().items[50]); text = hover(50); assert(text:find("Le vendre rapporte plus (9po 50pa).", 1, true), text)
+  over.GetLeft = function() return 1800 end; hover(50); local pt = UI.itemCard.points[1]; assert(pt[4] < 1800 and pt[4] >= 4, tostring(pt[4]))
+  _G.Enum.TooltipDataLineType, _G.GameTooltip.SetHyperlink = nil, nil
 end)
 
 test("autonome : aucun autre addon nommé dans le code, sauf Auctionator en option", function()
