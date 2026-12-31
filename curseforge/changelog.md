@@ -1,3 +1,11 @@
+# 1.9.0
+
+- New: trades with group members are counted. What you receive is added to your loot, what you give is taken off.
+- New: loot sharing. After a trade, the top of the loot list shows the total to share, each share, what you already gave and what is left to give. Equal shares, and everyone pays for their own consumables.
+- Trades count for up to 1 hour after you leave or pause, even if the group has disbanded. Do them before pressing Reset. The red cross stops counting a trade.
+- Raid resets now use the resets bar, like dungeons: 5 per hour. Before, the bar ignored raids and dropped to 0 only when the game refused the entrance.
+- New file in the addon: restart the game after updating, /reload is not enough.
+
 # 1.8.0
 
 - New: disenchant value. Hover a green, blue or epic weapon or armor in the loot list, in the details of a run or in a boss loot table to see what it can disenchant into, with quantities, chances, auction prices and the average value.

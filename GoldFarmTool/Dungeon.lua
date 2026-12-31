@@ -141,6 +141,7 @@ function D.MarkKilled(id, t)
   if not inst or inst.killed[id] then return false end
   inst.killed[id] = { t = t or ns.now(), at = D.RunTime() } -- at : depuis le début du run
   D.spotted[id], D.found[id], D.unsure = nil, nil, nil
+  if inst.raid then D.LockRaid(inst.map) end
   for _, group in ipairs({ D.List().rares, D.List().bosses }) do
     for _, e in ipairs(group) do if e.kill == id and (e.rare or e.boss.silver) then B.Settle(e) end end
   end
@@ -224,6 +225,8 @@ end
 -- place, rendue 1 h après le reset. Entrer dans un donjon neuf ne coûte rien, et un donjon que le jeu
 -- réinitialise seul (30 min dehors) non plus. Ex. : 4 resets de LBRS, BRD accepté, reset de BRD, BRD refusé.
 -- (Le correctif de Blizzard du 20/11 parle de « chaque donjon », mais le jeu applique une limite commune.)
+-- Raids : même règle (constaté le 30/12/2026, Profondeurs des Saisons : 5 resets de 23:33 à 00:31, entrée refusée,
+-- puis acceptée 1 h après le premier). Seuls les resets annoncés par le jeu comptent.
 --------------------------------------------------------------------------------
 D.MAX_RESETS = 5
 local HOUR = 3600
@@ -244,7 +247,7 @@ local function resetTime(e)
   return e.resetAt or (e.reset and e.manual ~= false and e.left) or nil
 end
 
-local function addEntry(map, name, t)
+local function addEntry(map, name, t, raid)
   local list, now = entries(), ns.now()
   local old = lastEntry(map)
   -- Même donjon, instance neuve sans reset vu : le jeu l'a réinitialisée seul (30 min dehors), ça ne compte pas.
@@ -254,18 +257,18 @@ local function addEntry(map, name, t)
     -- Une instance quittée (ou jamais quittée : déconnexion dedans) depuis plus de 2 h ne sert plus à rien.
     if now - math.max(e.t, e.left or 0, e.resetAt or 0) > 2 * HOUR then table.remove(list, i) end
   end
-  list[#list + 1] = { map = map, name = name, t = t }
+  list[#list + 1] = { map = map, name = name, t = t, raid = raid or nil }
 end
 
 -- Entrée dans un donjon : instance neuve, ou retour dans la même (pas réinitialisée, sortie il y a moins de 30 min) ?
-local function trackEnter(map, name)
+local function trackEnter(map, name, raid)
   local e = lastEntry(map)
   if e and not e.reset and ns.now() - (e.left or ns.now()) < OUTSIDE_MAX then
     e.left = nil
     for i, x in ipairs(entries()) do if x == e then table.remove(entries(), i); break end end
     table.insert(entries(), e) -- le dernier visité est celui qu'on affiche
   else
-    addEntry(map, name, ns.now())
+    addEntry(map, name, ns.now(), raid)
   end
   ns.char.refused = nil
 end
@@ -280,6 +283,10 @@ end
 function D.Resets()
   local last, now, waits = lastEntry(), ns.now(), {}
   if not last then return nil, waits, false end
+  for i = #entries(), 1, -1 do -- un raid ne compte qu'une fois réinitialisé
+    local e = entries()[i]
+    if not e.raid or e.resetAt then last = e; break end
+  end
   for _, e in ipairs(entries()) do
     local t = resetTime(e)
     if t and t + HOUR > now then waits[#waits + 1] = t + HOUR - now end
@@ -306,12 +313,18 @@ function D.ResetList()
   return out
 end
 
+-- Boss de raid mort : le raid est verrouillé, il ne se réinitialise plus à la demande.
+function D.LockRaid(map)
+  local e = lastEntry(map)
+  if e then e.saved = true end
+end
+
 -- Dernier donjon pas encore réinitialisé (le jeu le fait seul après 30 min dehors).
 local function toReset()
   local list = entries()
   for i = #list, 1, -1 do
     local e = list[i]
-    if not e.reset and ns.now() - (e.left or ns.now()) < OUTSIDE_MAX then return e end
+    if not e.reset and not e.saved and ns.now() - (e.left or ns.now()) < OUTSIDE_MAX then return e end
   end
 end
 
@@ -359,7 +372,7 @@ function D.ResetGame()
   if _G.C_Timer then
     _G.C_Timer.After(3, function()
       if e.reset or not e.left then return end -- fait, ou retourné dedans entre-temps
-      if D.resetFailed then ns.Print(ns.ZoneText(e.name) .. L" n'a pas été réinitialisé par le jeu : quelqu'un est sûrement encore dedans."); return end
+      if D.resetFailed or e.raid then ns.Print(ns.ZoneText(e.name) .. L" n'a pas été réinitialisé par le jeu : quelqu'un est sûrement encore dedans."); return end
       local inst = D.Instance()
       if inst and inst.map == e.map then D.CloseRun() end
       markReset(e, t)
@@ -455,7 +468,7 @@ function D.Split()
   for id in pairs(later) do inst.killed[id] = nil end
   if same then s.lapEnd = inst.outElapsed; D.CloseRun() end
   newInstance(inst.map, inst.name, inst.back)
-  if not inst.raid then addEntry(inst.map, inst.name, inst.back) end
+  addEntry(inst.map, inst.name, inst.back, inst.raid)
   ns.char.instance.raid, ns.char.instance.killed = inst.raid, later
   if same then
     s.lapStart = inst.backElapsed or 0
@@ -465,7 +478,7 @@ end
 
 function D.Enter(map, name, raid)
   local S, inst, now = ns.Session, D.Instance(), ns.now()
-  if not raid then trackEnter(map, name) end -- les raids ont leur propre verrou
+  trackEnter(map, name, raid)
   D.inside = true
   -- Le farm en extérieur se met en pause tout seul.
   S.In("farm", function()
@@ -498,7 +511,7 @@ end
 function D.Leave()
   local S, inst = ns.Session, D.Instance()
   D.inside, ns.char.inDungeon = false, nil
-  if not (inst and inst.raid) then trackLeave() end
+  trackLeave()
   if inst then inst.leftAt = inst.leftAt or ns.now() end
   if S.In("dungeon", S.State) == "stopped" then -- rien en cours : retour au farm
     S.In("farm", function() if S.Get().autoPaused then S.Start() end end)
@@ -508,7 +521,7 @@ function D.Leave()
   local s = S.In("dungeon", S.Get)
   s.lapEnd = S.In("dungeon", S.Elapsed)
   S.In("dungeon", S.Pause) -- dehors, le chrono s'arrête ; il repart au retour (combat ou entrée)
-  s.away = true
+  s.away, s.pausedAt = true, ns.now()
   ns.Fire("GPH_UPDATE")
 end
 
@@ -607,7 +620,7 @@ function D.Init()
     local inst = D.Instance()
     if inst and ns.char.inDungeon then
       inst.leftAt = ns.now()
-      if not inst.raid then trackLeave() end
+      trackLeave()
     end
   end)
   ns.On("ENCOUNTER_END", function(_, id, name, _, _, success)

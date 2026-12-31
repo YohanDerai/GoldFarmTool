@@ -1404,7 +1404,7 @@ test("donjon : chrono au premier combat même après un Annuler, une pause ou un
   -- /gft etat : tout sur quelques lignes
   W.chat = {}; UI.cancelBtn.scripts.OnClick(); go(nil); ns.Commands.Handle("etat")
   local out = table.concat(W.chat, "\n")
-  assert(out:find("version 1.8.0", 1, true) and out:find("dehors", 1, true) and out:find("chrono Donjon : arrêté (bloqué par Annuler)", 1, true)
+  assert(out:find("version 1.9.0", 1, true) and out:find("dehors", 1, true) and out:find("chrono Donjon : arrêté (bloqué par Annuler)", 1, true)
     and out:find("démarrage auto", 1, true), out)
 end)
 
@@ -1716,6 +1716,150 @@ test("donjon : la journée du 14/12 (4 resets de LBRS, BRD accepté, reset de BR
   -- une entrée commencée et jamais quittée (déconnexion dedans) ne bloque rien
   ns.char.entries[#ns.char.entries + 1] = { map = 2974, name = "Repaire des Noiregueules", t = W.t - 20 * 3600 }
   eq(D.ResetsLeft(), 5)
+end)
+
+-- Heures réelles de la soirée du 30/12 (journal de combat) : sorties du raid, entrée refusée, entrée acceptée.
+local RAID = { name = "Les profondeurs des Saisons", map = 3052, kind = "raid" }
+test("raid : la soirée du 30/12, 5 resets en une heure, refus à 00:31, retour à 00:34", function()
+  local ns = dungeonSetup()
+  local D, UI = ns.Dungeon, ns.UI
+  local RESET = RAID.name .. " a été réinitialisé."
+  local function at(h, m, s) W.t = 1000000 + ((h - 23) % 24) * 3600 + m * 60 + s end
+  UI.SetView("dungeon")
+  at(23, 0, 0); go(RAID); eq(D.ResetsLeft(), 5, "entrer ne coûte rien")
+  for i, x in ipairs({ { 23, 19, 25 }, { 23, 33, 33 }, { 23, 44, 47 }, { 23, 59, 59 }, { 0, 17, 6 }, { 0, 31, 3 } }) do
+    at(x[1], x[2], x[3]); go(nil); fire("CHAT_MSG_SYSTEM", RESET)
+    eq(D.ResetsLeft(), i <= 5 and 5 - i or 0, "reset " .. i) -- le 1er (23:19) revient à 00:19
+    if i < 6 then wait(10); go(RAID) end
+  end
+  eq(D.ResetsLeft(), 0, "plus de reset avant même le refus du jeu"); UI.onTick(); eq(plain(UI.resetBar.label.text), "Resets 0 / 5")
+  assert(chatHas("Les profondeurs des Saisons réinitialisé : plus aucun reset, prochain dans 3 min"))
+  eq(D.ResetList()[1].name, RAID.name); UI.resetBar.scripts.OnEnter(UI.resetBar)
+  at(0, 34, 1); eq(D.ResetsLeft(), 1, "1 h après le reset de 23:33"); go(RAID); eq(D.ResetsLeft(), 1)
+  -- donjons et raids dans le même compte
+  wait(600); go(nil); go({ name = "Zul'Farrak", map = 209 }); wait(300); go(nil); fire("CHAT_MSG_SYSTEM", "Zul'Farrak a été réinitialisé.")
+  eq(#D.ResetList(), 4, "23:59, 00:17, 00:31 et Zul'Farrak")
+end)
+
+test("raid : bouton Reset du jeu, raid verrouillé par un boss mort, reset pas confirmé", function()
+  local ns = dungeonSetup()
+  local D = ns.Dungeon
+  local asked = 0
+  _G.ResetInstances = function() asked = asked + 1 end
+  go(RAID); wait(60); eq(D.CanResetGame(), false, "dedans"); go(nil)
+  eq(D.CurrentEntry().map, 3052); eq(D.ResetGame(), true); fire("CHAT_MSG_SYSTEM", RAID.name .. " a été réinitialisé."); flushAfters()
+  eq(asked, 1); eq(D.ResetsLeft(), 4)
+  go(RAID); wait(60); go(nil); D.ResetGame(); flushAfters(); eq(D.ResetsLeft(), 4, "pas annoncé par le jeu : pas compté")
+  -- Onyxia : boss mort, plus rien à réinitialiser
+  go({ name = "Repaire d'Onyxia", map = 249, kind = "raid" }); bossKill(1084, "Onyxia"); wait(60); go(nil)
+  assert((D.CurrentEntry() or {}).map ~= 249); eq(D.ResetsLeft(), 4)
+  _G.ResetInstances = nil
+end)
+
+--------------------------------------------------------------------------------
+-- Échanges et partage
+--------------------------------------------------------------------------------
+-- them / me : { { id, n }, ... } ; opts = { gold (reçu), pay (donné), how = "done" | "cancel" | "silent" | "early" }
+local function trade(who, them, me, o)
+  o = o or {}
+  W.trade = { who = who, Target = them or {}, Player = me or {}, gold = o.gold or 0, pay = o.pay or 0 }
+  local base = _G.UnitName
+  _G.UnitName = function(u) if u == "NPC" then return W.trade and W.trade.who end return base(u) end
+  _G.UnitInParty = function() return W.trade ~= nil and W.party == W.trade.who end
+  _G.UnitInRaid = function() end
+  for _, k in ipairs({ "Target", "Player" }) do
+    _G["GetTrade" .. k .. "ItemInfo"] = function(i) local x = W.trade[k][i]; if x then return W.items[x[1]].name, "icon", x[2] end end
+    _G["GetTrade" .. k .. "ItemLink"] = function(i) local x = W.trade[k][i]; return x and itemLink(x[1]) end
+  end
+  _G.GetTargetTradeMoney = function() return W.trade.gold end
+  _G.GetPlayerTradeMoney = function() return W.trade.pay end
+  _G.ERR_TRADE_COMPLETE, _G.ERR_TRADE_CANCELLED = "Échange terminé.", "Échange annulé."
+  fire("TRADE_SHOW"); fire("TRADE_TARGET_ITEM_CHANGED", 1); fire("TRADE_ACCEPT_UPDATE", 0, 1); fire("TRADE_ACCEPT_UPDATE", 1, 1)
+  W.trade.Target, W.trade.Player, W.trade.gold, W.trade.pay = {}, {}, 0, 0 -- la fenêtre se vide avant de se fermer
+  fire("TRADE_TARGET_ITEM_CHANGED", 1); fire("TRADE_MONEY_CHANGED")
+  if o.how == "early" then fire("UI_INFO_MESSAGE", 1, "Échange terminé.") end
+  if o.how == "cancel" then fire("UI_ERROR_MESSAGE", 1, "Échange annulé.") end
+  fire("TRADE_CLOSED"); fire("TRADE_CLOSED")
+  if not o.how then fire("UI_INFO_MESSAGE", 1, "Échange terminé.") end
+  flushAfters()
+  _G.UnitName, W.trade = base, nil
+end
+local function tradeSetup()
+  local ns = dungeonSetup()
+  W.items[7080] = { name = "Essence d'eau", sell = 400, quality = 2 }; W.ah[7080] = 25000
+  W.items[13816] = { name = "Epée longue fine", sell = 10000, quality = 0 }
+  W.items[13444] = { name = "Potion de mana majeure", sell = 500, class = 0 }; W.ah[13444] = 20000
+  W.items[8079] = { name = "Eau de cristal", sell = 0, class = 0 }
+  W.party = "Bob"
+  go(RAID); fire("PLAYER_REGEN_DISABLED"); wait(600)
+  return ns
+end
+local function shareRow(ns, start)
+  for _, r in ipairs(ns.UI.WithShare({})) do if plain(r.left):find(start, 1, true) then return r end end
+end
+
+test("échange : tout le butin du collègue, essences rendues, reste payé ; chacun paie ses consommables", function()
+  local ns = tradeSetup()
+  local S, Tr, UI = ns.Session, ns.Trade, ns.UI
+  fire("CHAT_MSG_LOOT", lootMsg(7080, 40)); fire("CHAT_MSG_LOOT", lootMsg(13816, 2)) -- 100po + 2po
+  S.In("dungeon", ns.Supplies.Put, 13444, 1) -- 2po de conso
+  go(nil); eq(S.In("dungeon", S.State), "paused"); eq(#UI.WithShare({}), 0, "pas d'échange : rien de plus à l'écran")
+  wait(120); trade("Bob", { { 7080, 20 }, { 7080, 12 }, { 13816, 3 } }, {}) -- 80po + 3po, dehors, chrono arrêté
+  local st = S.Stats()
+  eq(st.gained, 1850000); eq(st.total, 1830000); eq(S.Get().items[7080].qty, 72)
+  local share, who = Tr.Share()
+  eq(share.pot, 1850000); eq(share.parts, 2); eq(share.part, 925000); eq(who[1].due, 925000); eq(share.net, 905000, "ses consos à lui, les tiennes à toi")
+  local said = plain(table.concat(W.chat, "\n")); assert(said:find("échange avec Bob compté : reçu 83po, donné 0pc.", 1, true) and said:find("reste 92po 50pa à donner à Bob", 1, true), said)
+  -- je lui rends 10 essences : le total à partager ne bouge pas, son reste baisse
+  trade("Bob", {}, { { 7080, 10 } }, { how = "early" })
+  share, who = Tr.Share()
+  eq(S.Kept(S.Get().items[7080]), 62); eq(S.Stats().gained, 1600000); eq(share.pot, 1850000); eq(who[1].gave, 250000); eq(who[1].due, 675000)
+  UI.SetView("dungeon"); UI.dungeonTabs.loot.scripts.OnClick(); UI.Refresh()
+  eq(plain(UI.bottomScroll.rows[1].left.text), "Partage avec Bob"); eq(plain(UI.bottomScroll.rows[1].right.text), "reste 67po 50pa")
+  eq(plain(shareRow(ns, "Déjà donné").right), "25po"); eq(plain(shareRow(ns, "Ton gain").right), "90po 50pa")
+  -- et le reste en or : le net devient le vrai gain
+  trade("Bob", {}, {}, { pay = 675000, how = "silent" })
+  eq(select(2, Tr.Share())[1].due, 0); eq(S.Stats().total, 905000); eq(plain(UI.WithShare({})[1].right), "payé")
+  for _, r in ipairs(UI.WithShare({})) do if r.tip then r.tip(_G.GameTooltip) end end
+  UI.ShowTrade(S.Get().trades[1]); eq(plain(UI.detail.rows[1].left.text), "Reçu"); UI.HideDetail()
+  -- gardé après /reload, puis dans l'historique
+  ns = boot({ charDB = ns.char, db = ns.db, t = W.t, items = W.items, ah = W.ah }); S, UI = ns.Session, ns.UI
+  eq(#S.In("dungeon", S.Get).trades, 3)
+  S.In("dungeon", S.Reset)
+  local h = ns.char.history[1]
+  eq(h.total, 905000); eq(h.trades[1].who, "Bob"); eq(h.trades[1].gaveMoney, 675000); eq(h.trades[1].got[1].n, 32); eq(h.share.part, 925000)
+  local txt = {}
+  for _, r in ipairs(UI.SessionRows(h)) do txt[#txt + 1] = plain(r.left) .. "=" .. plain(r.right or "") end
+  txt = table.concat(txt, "\n")
+  assert(txt:find("Reçu de Bob=83po", 1, true) and txt:find("Donné à Bob=92po 50pa", 1, true) and txt:find("Part de chacun (÷ 2)=92po 50pa", 1, true), txt)
+end)
+
+test("échange : ce qui ne compte pas (annulé, hors groupe, potion, eau de mage, trop tard), croix et payé à la main", function()
+  local ns = tradeSetup()
+  local S, Tr, UI = ns.Session, ns.Trade, ns.UI
+  fire("CHAT_MSG_LOOT", lootMsg(7080, 4)) -- 10po
+  local function none(why) eq(S.Get().trades, nil, why); eq(S.Stats().gained, 100000, why) end
+  trade("Bob", { { 7080, 4 } }, {}, { how = "cancel" }); none("annulé")
+  trade("Inconnu", { { 7080, 4 } }, {}); none("hors du groupe"); eq(ns.char.lastTrade.why, "pas dans ton groupe")
+  trade("Bob", {}, { { 13444, 5 } }); none("potion donnée au soigneur"); ns.Commands.Handle("debug")
+  trade("Bob", { { 8079, 20 } }, {}); none("eau de mage")
+  -- donner plus que ce qui vient du farm : seul le farm est retiré
+  trade("Bob", {}, { { 7080, 10 } }); eq(S.Get().items[7080].given, 4); eq(S.Stats().gained, 0)
+  eq(Tr.Share().pot, 100000); eq(select(2, Tr.Share())[1].due, -50000); eq(plain(UI.WithShare({})[1].right), "trop donné 5po")
+  -- croix : plus compté, puis compté de nouveau
+  local function cross() local rows = UI.WithShare({}); for i = #rows, 1, -1 do if rows[i].del then rows[i].del(); return end end end
+  cross(); eq(S.Stats().gained, 100000); eq(Tr.Share(), nil); eq(plain(UI.WithShare({})[1].left), "Échanges"); eq(UI.WithShare({})[2].right, "pas compté")
+  cross(); eq(S.Stats().gained, 0); cross()
+  -- objet que je n'avais pas, reçu puis exclu puis remis
+  trade("Bob", { { 13816, 1 } }, {}, { gold = 100000 }); eq(S.Stats().gained, 210000); eq(S.Stats().trade, 100000)
+  cross(); eq(S.Get().items[13816], nil); cross(); eq(S.Get().items[13816].qty, 1); eq(S.Stats().gained, 210000)
+  local r = shareRow(ns, "Reste à donner à Bob"); eq(plain(r.right), "10po 50pa"); r.click()
+  eq(select(2, Tr.Share())[1].due, 0); eq(S.Stats().gained, 105000); eq(Tr.Share().pot, 210000)
+  UI.WithShare({})[1].click(); eq(#UI.WithShare({}), 1, "replié"); UI.WithShare({})[1].click()
+  -- groupe dissous à la sortie : encore un collègue, pendant une heure
+  W.units.party1 = { name = "Zoe" }; fire("GROUP_ROSTER_UPDATE"); W.units.party1, W.party = nil, nil; fire("GROUP_ROSTER_UPDATE")
+  go(nil); wait(600); trade("Zoe", { { 7080, 2 } }, {}); eq(Tr.Share().parts, 3, "à trois"); eq(plain(UI.WithShare({})[1].left), "Partage à 3")
+  wait(3601); trade("Zoe", { { 7080, 2 } }, {}); eq(#S.Get().trades, 4, "plus d'une heure après : pas compté")
 end)
 
 --------------------------------------------------------------------------------
@@ -2153,7 +2297,7 @@ test("langue : tout est traduit, anglais hors client français, choix dans les o
     if not a:find("%%H") then eq(spec(b), spec(a), a) end
     eq(b:match("%s*$"), a:match("%s*$"), a); assert(not b:find("[\128-\255]"), b)
   end
-  for _, f in ipairs({ "Core", "Prices", "Pools", "Dungeon", "Alerts", "Junk", "Theme", "UI", "DungeonUI", "Hud", "Detail", "Rares", "Commands", "Session", "Supplies", "Kills", "Loot", "Bosses", "Welcome" }) do
+  for _, f in ipairs({ "Core", "Prices", "Pools", "Dungeon", "Alerts", "Junk", "Theme", "UI", "DungeonUI", "Hud", "Detail", "Rares", "Commands", "Session", "Supplies", "Trade", "Disenchant", "Kills", "Loot", "Bosses", "Welcome" }) do
     local h = assert(io.open(ADDON_DIR .. f .. ".lua")); local text = h:read("a"); h:close()
     for k in text:gmatch('[^%w_][LK]"(.-[^\\])"') do
       local v = assert(load('return "' .. k .. '"'))(); assert(ns.EN[v], f .. " : " .. k)

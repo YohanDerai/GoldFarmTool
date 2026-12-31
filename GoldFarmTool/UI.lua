@@ -1387,7 +1387,7 @@ function UI.Draw()
   drawStats(dungeon)
   if UI.mode == "compact" then UI.mini:SetText(UI.MiniText()); return end
   if dungeon then UI.DrawDungeon(); return end
-  if UI.lootScroll:IsShown() then T.SetRows(UI.lootScroll, UI.LootRows(), L"Aucun objet.") end
+  if UI.lootScroll:IsShown() then T.SetRows(UI.lootScroll, UI.WithShare(UI.LootRows()), L"Aucun objet.") end
   if not UI.bottomScroll:IsShown() and not UI.histScroll:IsShown() then return end
   local tab = (ns.db.tab == "history" or ns.db.tab == "sources" or ns.db.tab == "used") and ns.db.tab or "mobs"
   for _, t in ipairs(TABS) do T.SetTab(UI.tabs[t.key], t.key == tab) end

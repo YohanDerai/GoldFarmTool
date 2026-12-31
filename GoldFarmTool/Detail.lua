@@ -84,6 +84,29 @@ local function addUsed(rows, used, cost)
   end
 end
 
+-- Reçu ou donné en échange : le titre et sa valeur, l'or, puis les objets.
+local function addSide(rows, title, loot, money)
+  if #loot == 0 and money == 0 then return end
+  local total = money
+  for _, r in ipairs(loot) do total = total + r.u * r.n end
+  rows[#rows + 1] = { left = title, right = M(total), fill = true, font = "GPHFontBold", h = 22 }
+  if money > 0 then rows[#rows + 1] = { icon = COIN, h = 22, left = L"Or", right = M(money) } end
+  addItems(rows, loot)
+end
+
+-- Échanges et partage d'une session archivée.
+local function addTrades(rows, trades, share)
+  if not trades then return end
+  for _, x in ipairs(trades) do
+    addSide(rows, (L"Reçu de %s"):format(x.who), x.got, x.gotMoney)
+    addSide(rows, (L"Donné à %s"):format(x.who), x.gave, x.gaveMoney)
+  end
+  rows[#rows + 1] = { left = (L"Part de chacun (÷ %d)"):format(share.parts), right = M(share.part), fill = true, font = "GPHFontBold", h = 22 }
+  for _, x in ipairs(trades) do
+    if x.due > 0 then rows[#rows + 1] = { left = (L"Reste à donner à %s"):format(x.who), right = M(x.due), h = 18 } end
+  end
+end
+
 -- Ce qu'un run a rapporté, consommables déduits.
 local function runNet(r) return (r.value or 0) - (r.cost or 0) end
 UI.RunNet = runNet
@@ -112,7 +135,83 @@ function UI.SessionRows(e)
     rows[#rows + 1] = { left = (L"Les %d objets les plus précieux."):format(ns.Session.LOOT_MAX), muted = true, font = "GPHFontTiny", h = 16 }
   end
   addUsed(rows, e.used, e.cost)
+  addTrades(rows, e.trades, e.share)
   return rows
+end
+
+--------------------------------------------------------------------------------
+-- Partage de la session affichée, en haut du butin (seulement s'il y a eu un échange)
+--------------------------------------------------------------------------------
+local function tradeText(tr)
+  local s = ns.Session.Get()
+  local got, gave = ns.Trade.Value(s, tr.got) + tr.gotMoney, ns.Trade.Value(s, tr.gave) + tr.gaveMoney
+  local out = {}
+  if got > 0 or gave == 0 then out[1] = GREEN .. "+|r" .. M(got) end
+  if gave > 0 then out[#out + 1] = T.RED .. "-|r" .. M(gave) end
+  return table.concat(out, "  ")
+end
+
+-- Clic sur un échange : ce qui a été reçu et donné.
+function UI.ShowTrade(tr)
+  local S, rows = ns.Session, {}
+  local function counts(list) local c = {}; for _, r in ipairs(list) do c[r.id] = (c[r.id] or 0) + r.n end; return c end
+  addSide(rows, L"Reçu", (S.LootSnapshot(counts(tr.got))), tr.gotMoney)
+  addSide(rows, L"Donné", (S.LootSnapshot(counts(tr.gave))), tr.gaveMoney)
+  UI.ShowDetail({ key = tr, title = (L"Échange avec %s"):format(tr.who), sub = dateText(tr.t, "%H:%M") .. (tr.manual and SEP .. L"payé à la main" or ""), rows = rows })
+end
+
+local function dueText(due)
+  if due > 0 then return T.GOLD .. L"reste " .. "|r" .. M(due) end
+  return due < 0 and T.RED .. L"trop donné " .. "|r" .. M(-due) or GREEN .. L"payé" .. "|r"
+end
+
+local function shareTip(G)
+  G:SetText(L"Partage du butin")
+  G:AddLine(L"À partager : tout ce que tu as, plus ce que tu as déjà donné.", 1, 1, 1, true)
+  G:AddLine(L"Parts égales entre toi et ceux avec qui tu as échangé. Chacun paie ses consommables.", 1, 1, 1, true)
+  G:AddLine(L"Ce que l'autre a gardé sans te le passer n'est pas compté : GFT ne le voit pas.", 1, 0.82, 0, true)
+end
+
+function UI.WithShare(rows)
+  local trades, view = ns.Session.Get().trades or {}, UI.View()
+  if #trades == 0 then return rows end
+  local out = {}
+  local share, partners = ns.Trade.Share()
+  local closed = UI.shareClosed
+  local due = 0
+  for _, p in ipairs(partners) do due = due + math.max(0, p.due) end
+  if #partners == 1 then due = partners[1].due end
+  out[1] = { sign = closed and "+" or "–", fill = true, font = "GPHFontBold", h = 22, tip = shareTip, right = share and dueText(due) or "",
+    left = not share and L"Échanges" or #partners == 1 and (L"Partage avec %s"):format(partners[1].who) or (L"Partage à %d"):format(share.parts),
+    click = function() UI.shareClosed = not UI.shareClosed; T.HideTip(); UI.Refresh() end }
+  if not closed then
+    local function add(d) d.indent, d.h = 8, 18; out[#out + 1] = d end
+    if share then
+      add({ left = L"À partager", right = M(share.pot), tip = shareTip })
+      add({ left = (L"Part de chacun (÷ %d)"):format(share.parts), right = M(share.part), tip = shareTip })
+      for _, p in ipairs(partners) do
+        if p.gave > 0 then add({ left = (L"Déjà donné à %s"):format(p.who), right = M(p.gave) }) end
+        if p.due > 0 then
+          add({ left = (L"Reste à donner à %s"):format(p.who), right = M(p.due),
+            click = function() ns.Session.In(view, ns.Trade.MarkPaid, p.who, p.due); T.HideTip(); UI.Refresh() end,
+            tip = function(G)
+              G:SetText(ns.FormatMoney(p.due))
+              G:AddLine(L"Payé par échange : compté tout seul.", 1, 1, 1, true)
+              G:AddLine(L"Clic : payé autrement (courrier...)", 0.45, 1, 0.55, true)
+            end })
+        end
+      end
+      add({ left = L"Ton gain, consos déduites", right = (share.net >= 0 and GREEN or T.RED) .. M(share.net) .. "|r" })
+    end
+    for _, tr in ipairs(trades) do
+      add({ left = MUTED .. dateText(tr.t, "%H:%M") .. "|r  " .. tr.who, muted = tr.off, right = tr.off and L"pas compté" or tradeText(tr),
+        click = not tr.off and function() ns.Session.In(view, UI.ShowTrade, tr) end or nil,
+        del = function() ns.Session.In(view, ns.Trade.Toggle, tr); T.HideTip(); UI.Refresh() end,
+        delTip = tr.off and L"Compter de nouveau cet échange" or L"Ne pas compter cet échange" })
+    end
+  end
+  for _, r in ipairs(rows) do out[#out + 1] = r end
+  return out
 end
 
 --------------------------------------------------------------------------------

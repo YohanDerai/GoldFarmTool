@@ -20,7 +20,7 @@ Le dossier des addons de WoW Forever est
 2. L'ouvrir : il contient un dossier `GoldFarmTool-main`.
 3. Copier le dossier `GoldFarmTool` qui est **dedans** vers le dossier `AddOns` (le reste ne sert pas au jeu).
 
-**Option 2 : avec le zip de l'addon** (par exemple `GoldFarmTool-1.8.0.zip` reçu d'un ami)
+**Option 2 : avec le zip de l'addon** (par exemple `GoldFarmTool-1.9.0.zip` reçu d'un ami)
 
 1. Clic droit sur le zip, « Extraire tout… », et choisir le dossier `AddOns` comme destination.
 2. C'est tout : le zip contient directement le dossier `GoldFarmTool`.
@@ -79,6 +79,21 @@ de l'or total et de l'or par heure. L'onglet **Conso** (Farming et Donjon) en do
 - Une huile à plusieurs charges n'est comptée qu'à sa dernière charge.
 - Le coût est gardé dans l'historique, par run et par session.
 
+## Échanges et partage du butin
+
+Un échange avec un membre du groupe est compté tout seul : ce que tu reçois s'ajoute au butin, ce que tu donnes en est retiré.
+Le partage s'affiche alors en haut de la liste du butin (cliquer le titre le replie).
+
+- **À partager** = tout ce que tu as (or et butin) + ce que tu as déjà donné. **Part de chacun** : à parts égales entre toi et ceux
+  avec qui tu as échangé. **Reste à donner** = sa part - ce que tu lui as déjà donné (objets et or).
+- Chacun paie ses consommables : les tiens sont retirés de ta part seulement.
+- Compté aussi dehors, jusqu'à 1 h après la sortie ou la pause, et si le groupe vient d'être dissous. Pas après un **Reset** : la session est finie.
+- Pas comptés : les échanges annulés, ceux avec quelqu'un hors du groupe, l'eau et la nourriture de mage, et ce que tu donnes
+  sans l'avoir ramassé pendant la session (une potion au soigneur).
+- **Croix rouge** d'un échange : ne plus le compter ; recliquer le compte de nouveau. **Clic sur un échange** : son détail.
+- **Clic sur « Reste à donner »** : payé autrement (courrier...).
+- Le partage est gardé dans l'historique. Ce que l'autre a ramassé et gardé sans te le passer n'est pas visible pour Gold Farm Tool.
+
 ## Historique par zone
 
 Une ligne par zone, la plus rentable en premier, avec son or / heure moyen. Cliquer une zone déplie ses sessions
@@ -124,7 +139,8 @@ Ailes (Monastère, Stratholme, Pic Rochenoire, Hache-tripes) : reconnues par la 
   Chaque reset prend une place, rendue 1 h plus tard ; entrer dans un donjon neuf ne coûte rien, et un donjon que le jeu
   réinitialise seul (30 min dehors) non plus. Case pleine : disponible ; sinon elle se remplit et affiche le temps restant.
   Survol : quel donjon a pris chaque place et quand elle revient. Le chat rappelle combien il en reste après chaque reset,
-  et prévient quand un reset revient après un blocage. Compté par personnage, raids exclus.
+  et prévient quand un reset revient après un blocage. Compté par personnage.
+  Raids compris (constaté le 30/12/2026 : même règle, 5 par heure). Un raid ne prend une place que si le jeu annonce son reset.
 - Après un **Reset**, un **Annuler** ou une réinitialisation du donjon, tous les boss s'affichent de nouveau vivants.
 - **Reset** (onglet Donjon) réinitialise aussi le donjon dans le jeu, comme le menu clic droit sur ton portrait :
   dehors seulement, et chef du groupe si tu es en groupe. **Reset GFT**, à côté de l'engrenage, ne touche pas au donjon du jeu.

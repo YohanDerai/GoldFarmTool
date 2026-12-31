@@ -117,7 +117,7 @@ function S.Pause()
   if not s.running then return end
   s.elapsed = S.Elapsed()
   s.running, s.autoPaused = false, nil
-  s.runStart = nil
+  s.runStart, s.pausedAt = nil, ns.now()
   ns.Fire("GPH_UPDATE")
 end
 
@@ -328,18 +328,19 @@ end
 --------------------------------------------------------------------------------
 -- Statistiques
 --------------------------------------------------------------------------------
--- Quantité encore « en valeur » (les malles ouvertes ne comptent plus).
-function S.Kept(e) return math.max(0, e.qty - (e.opened or 0)) end
+-- Quantité encore « en valeur » (les malles ouvertes et les objets donnés en échange ne comptent plus).
+function S.Kept(e) return math.max(0, e.qty - (e.opened or 0) - (e.given or 0)) end
 
 function S.ItemValue(e)
   local unit, src = ns.Prices.UnitValue(e)
   return unit * S.Kept(e), src, unit
 end
 
--- Valeur unitaire effective (tient compte des malles ouvertes) pour les répartitions par source.
+-- Valeur unitaire effective (tient compte des malles ouvertes) pour les répartitions par source : ce qui a été
+-- ramassé, même donné ensuite à un membre du groupe.
 local function effUnit(e)
   if e.qty <= 0 then return 0 end
-  return ns.Prices.UnitValue(e) * S.Kept(e) / e.qty
+  return ns.Prices.UnitValue(e) * math.max(0, e.qty - (e.opened or 0)) / e.qty
 end
 
 function S.Stats()
@@ -359,14 +360,15 @@ function S.Stats()
   -- Consommables utilisés : retirés en entier du total, et peu à peu de l'or par heure (rest : pas encore compté).
   local spent
   st.cost, spent = ns.Supplies.Cost()
-  st.gained = st.money + st.items
+  st.trade = ns.Trade.Gold(s) -- or reçu moins or donné en échange
+  st.gained = st.money + st.items + st.trade
   st.total = st.gained - st.cost
   st.rest = st.cost - spent
   local hours = st.elapsed / 3600
   -- Pas de moyenne horaire avant 30 s : elle serait absurde.
   st.gph = st.elapsed >= 30 and (st.total + st.rest) / hours or nil
   st.rawGph = st.elapsed >= 30 and st.money / hours or nil
-  st.vendorGph = st.elapsed >= 30 and (st.money + st.vendorSale - spent) / hours or nil
+  st.vendorGph = st.elapsed >= 30 and (st.money + st.vendorSale + st.trade - spent) / hours or nil
   st.kph = st.elapsed >= 30 and st.kills / hours or nil
   st.perKill = st.kills > 0 and st.total / st.kills or nil
   local goal = (ns.db.goalMinutes or 60) * 60
@@ -517,6 +519,7 @@ function S.Archive()
   for id, e in pairs(s.items) do kept[id] = S.Kept(e) end
   entry.loot = S.LootSnapshot(kept)
   entry.used, entry.cost = ns.Supplies.Snapshot() -- total et or par heure ci-dessus : coût déjà retiré
+  entry.trades, entry.share = ns.Trade.Snapshot()
   entry.rest = st.rest > 0 and st.rest or nil -- effets pas finis : pas comptés dans l'or par heure
   if S.Mode() == "dungeon" then
     local D = ns.Dungeon

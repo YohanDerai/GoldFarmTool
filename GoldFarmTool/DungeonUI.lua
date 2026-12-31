@@ -660,7 +660,7 @@ function UI.ResetTooltip(self)
     G:AddLine((L"En vert : %s, le donjon en cours. Sa place sera prise au reset."):format(ns.ZoneText(cur.name)), 0.45, 1, 0.55, true)
   end
   G:AddLine(L"Clic : réinitialiser le donjon dans le jeu.", 0.45, 1, 0.55, true)
-  G:AddLine(L"5 resets par heure, tous donjons confondus. Chaque reset prend une place, rendue 1 h plus tard. Entrer dans un donjon neuf ne coûte rien.", 0.76, 0.79, 0.85, true)
+  G:AddLine(L"5 resets par heure, tous donjons confondus, raids compris. Chaque reset prend une place, rendue 1 h plus tard. Entrer dans un donjon neuf ne coûte rien.", 0.76, 0.79, 0.85, true)
   G:Show()
 end
 
@@ -724,7 +724,7 @@ function UI.DrawDungeon()
     if tab == "bosses" then UI.DrawBosses()
     elseif tab == "history" then UI.RenderHistory()
     elseif tab == "used" then T.SetRows(UI.bottomScroll, UI.UsedRows())
-    else T.SetRows(UI.bottomScroll, UI.DisenchantRows(UI.LootRows(true)), L"Aucun objet.") end
+    else T.SetRows(UI.bottomScroll, UI.WithShare(UI.DisenchantRows(UI.LootRows(true))), L"Aucun objet.") end
   end
 end
 

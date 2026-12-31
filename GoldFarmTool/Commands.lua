@@ -63,6 +63,7 @@ function C.PrintStats()
     st.gph and M(st.gph, true) or "-", st.kills, st.kph and ("%.0f"):format(st.kph) or "-",
     st.perKill and M(st.perKill, true) or "-"))
   if st.cost > 0 then ns.Print((L"consommables utilisés : %s, déjà retirés du total."):format(M(st.cost, true))) end
+  if st.trade ~= 0 then ns.Print((L"or reçu moins or donné en échange : %s, compté dans le total."):format(M(st.trade, true))) end
   local items = ns.Session.ItemList()
   for i = 1, math.min(3, #items) do
     local it = items[i]
@@ -218,6 +219,10 @@ function C.Handle(input)
       end
     else
       ns.Print(L"dernier butin : aucune fenêtre de butin vue depuis le /reload")
+    end
+    local tr = ns.char.lastTrade
+    if tr then
+      ns.Print((L"dernier échange : %s | reçu %d objet(s), donné %d | %s"):format(tostring(tr.who or "?"), tr.got, tr.gave, tr.why or L"compté"))
     end
     local parts = {}
     for _, c in ipairs(ns.Session.CatList()) do parts[#parts + 1] = L(c.def.label) .. " " .. c.n end
