@@ -1,5 +1,5 @@
 -- Skins.lua : le décor de chaque thème. Des images blanches (dossier Media) posées en couches et teintées : ciel, montagnes,
--- arbres, tours... Rien ne bouge. Deux thèmes se recalculent : « Heure dynamique » (aurora) et « Région dynamique » (zone).
+-- arbres, tours... Rien ne bouge, sauf un fondu de trois secondes en changeant de région. Deux thèmes se recalculent : « Heure dynamique » (aurora) et « Région dynamique » (zone).
 local _, ns = ...
 local Sk = ns.Module("Skins")
 
@@ -260,6 +260,30 @@ local function dye(th, s, dark)
   th.dark, th.bg, th.panel = dark, s.near, s.near
 end
 
+-- Fondu d'un décor de région à l'autre : ciel et couleurs glissent, l'ancien décor s'efface pendant que le nouveau apparaît.
+local fade
+function Sk.StartFade(from, to)
+  local a, b = Sk.BIOMES[from], Sk.BIOMES[to]
+  fade = { a = a, b = b, mix = {}, scene = { sky = {}, layers = {}, name = to } }
+  for i, src in ipairs({ a, b }) do
+    for _, l in ipairs(src.layers) do
+      fade.scene.layers[#fade.scene.layers + 1] = setmetatable({ a = 0, full = l.a, new = i == 2 }, { __index = l })
+    end
+  end
+  Sk.SetFade(0)
+end
+
+-- k : 0 = ancien décor, 1 = nouveau.
+function Sk.SetFade(k)
+  local a, b, m = fade.a, fade.b, fade.mix
+  for _, c in ipairs({ "gold", "violet", "muted", "dark", "near" }) do m[c] = lerp(a[c], b[c], k) end
+  m.line = lerp(a.line or a.violet, b.line or b.violet, k)
+  fade.scene.sky[1], fade.scene.sky[2] = lerp(a.top, b.top, k), lerp(a.low, b.low, k)
+  for _, l in ipairs(fade.scene.layers) do l.a = l.full * (l.new and k or 1 - k) end
+end
+
+function Sk.StopFade() fade = nil end
+
 local biomeScenes = {}
 -- th : table de couleurs du thème, remplie sur place. what : heure ou décor imposé (aperçus, tests).
 function Sk.Paint(key, th, what)
@@ -268,6 +292,9 @@ function Sk.Paint(key, th, what)
     dye(th, s, { s.near[1] * 0.8, s.near[2] * 0.8, s.near[3] * 0.8 + 0.02 })
     th.line = C("dfe4ff")
     return scene
+  elseif key == "zone" and fade and not what then
+    dye(th, fade.mix, fade.mix.dark)
+    return fade.scene
   elseif key == "zone" then
     local name = what or Sk.Biome()
     local b = Sk.BIOMES[name]

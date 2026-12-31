@@ -1,3 +1,7 @@
+# 2.0.3
+
+- Dynamic Region: the scenery and colors now fade softly from one region to the next, over 3 seconds, instead of switching at once.
+
 # 2.0.2
 
 - Fixed: in a narrow window, the detail next to "Net" could overlap the title. It now gets shorter when space is missing.

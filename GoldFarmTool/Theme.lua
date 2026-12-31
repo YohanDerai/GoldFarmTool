@@ -580,7 +580,7 @@ local function paintLayers(f, a, panel)
   for i, l in ipairs(scene.layers) do
     local t = art[i]
     if not t then
-      t = f:CreateTexture(nil, "BACKGROUND", nil, i - 7) -- entre le fond (-8) et le contenu
+      t = f:CreateTexture(nil, "BACKGROUND", nil, math.min(7, i - 7)) -- entre le fond (-8) et le contenu ; 7 est le maximum du jeu
       art[i] = t
       if art.mask then t:AddMaskTexture(art.mask) end
     end
@@ -651,7 +651,7 @@ function T.Decorate(f, a, key, panel, what)
     tint(art.ring, th.line, (key == "modern" and 0.18 or key == "aurora" and 0.22 or 0.50) * math.min(1, a * 1.5))
     art.ring:Show()
   end
-  art.scene, art.dirty = scene, true
+  if art.scene ~= scene then art.scene, art.dirty = scene, true end
   paintLayers(f, a, panel)
   T.FitDecor(f)
   for k, extra in pairs(EXTRA) do
@@ -697,13 +697,45 @@ end
 function T.Init()
   T.SetTheme(ns.db.theme)
   -- Classe pas encore connue au chargement, ou nouveau lieu (Région dynamique) : repeint aussitôt.
+  local fader, FADE = _G.CreateFrame("Frame"), 3 -- durée du fondu, en secondes
+  local function stop()
+    T.fading = nil
+    Sk.StopFade()
+    fader:SetScript("OnUpdate", nil)
+  end
+  local function start(from, to)
+    local age, last = 0, 0
+    T.fading = to
+    Sk.StartFade(from, to)
+    fader:SetScript("OnUpdate", function(_, dt)
+      if T.key ~= "zone" then return stop() end -- autre thème choisi entre-temps
+      age = age + math.min(dt, 0.1)
+      if age >= FADE then
+        stop()
+        local now = Sk.Biome()
+        if now ~= to then return start(to, now) end -- encore changé de région pendant le fondu
+        return ns.UI.SetTheme("zone")
+      end
+      local k = age / FADE
+      Sk.SetFade(k * k * (3 - 2 * k)) -- départ et arrivée en douceur
+      if age - last >= 0.1 then last = age; ns.UI.SetTheme("zone") -- textes et boutons : dix fois par seconde suffisent
+      else setColors("zone"); ns.UI.ApplyStyle() end
+    end)
+  end
   local function check()
+    if T.fading then return end
+    if T.key == "zone" and T.Stale() and ns.UI and ns.UI.frame and ns.UI.frame:IsShown() then return start(T.sceneSig, Sk.Biome()) end
     local stale = T.key == "class" and T.THEMES.class.classFile ~= T.PlayerClass()
       or T.key == "faction" and T.THEMES.faction.faction ~= T.PlayerFaction() or T.Stale()
     if stale and ns.UI and ns.UI.SetTheme then ns.UI.SetTheme(T.key) end
   end
   T.Check = check
-  for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA" }) do ns.On(e, check) end
+  ns.On("ZONE_CHANGED_NEW_AREA", check)
+  -- Écran de chargement : personne ne voit le changement, donc pas de fondu.
+  ns.On("PLAYER_ENTERING_WORLD", function()
+    if T.fading then stop(); T.sceneSig = nil end
+    if T.key == "zone" and T.Stale() then ns.UI.SetTheme("zone") else check() end
+  end)
 end
 
 --------------------------------------------------------------------------------

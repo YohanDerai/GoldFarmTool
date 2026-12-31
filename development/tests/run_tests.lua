@@ -1409,7 +1409,7 @@ test("donjon : chrono au premier combat même après un Annuler, une pause ou un
   -- /gft etat : tout sur quelques lignes
   W.chat = {}; UI.cancelBtn.scripts.OnClick(); go(nil); ns.Commands.Handle("etat")
   local out = table.concat(W.chat, "\n")
-  assert(out:find("version 2.0.2", 1, true) and out:find("dehors", 1, true) and out:find("chrono Donjon : arrêté (bloqué par Annuler)", 1, true)
+  assert(out:find("version 2.0.3", 1, true) and out:find("dehors", 1, true) and out:find("chrono Donjon : arrêté (bloqué par Annuler)", 1, true)
     and out:find("démarrage auto", 1, true), out)
 end)
 
@@ -2567,10 +2567,19 @@ end)
 test("thème Région dynamique : décor selon la zone ou le donjon, repeint en changeant de lieu", function()
   _G.C_Map = { GetAreaInfo = function(id) return ({ [46] = "Steppes ardentes", [33] = "Vallée de Strangleronce", [1519] = "Hurlevent" })[id] end }
   local ns = boot({ db = { theme = "zone" } })
-  W.zone = "Steppes ardentes"; fire("ZONE_CHANGED_NEW_AREA")
   local T, Sk, UI = ns.Theme, ns.Skins, ns.UI
+  local function run(sec) for _ = 1, sec * 20 do for _, f in ipairs(W.frames) do if T.fading and f.scripts.OnUpdate and not f.parent then f.scripts.OnUpdate(f, 0.05) end end end end
+  W.zone = "Steppes ardentes"; fire("ZONE_CHANGED_NEW_AREA"); eq(T.fading, "lava"); run(4); eq(T.fading, nil)
   eq(Sk.Biome(), "lava"); eq(UI.frame.art.scene.name, "lava"); local gold = T.gold[2]
-  W.zone = "Vallée de Strangleronce"; fire("ZONE_CHANGED_NEW_AREA"); eq(UI.frame.art.scene.name, "jungle"); assert(T.gold[2] ~= gold, "couleurs du lieu")
+  local before, target = gold, Sk.BIOMES.jungle.gold[2]
+  W.zone = "Vallée de Strangleronce"; fire("ZONE_CHANGED_NEW_AREA"); eq(T.gold[2], gold, "rien ne saute au départ")
+  run(1.5); assert(T.gold[2] > before and T.gold[2] < target, "à mi-chemin"); eq(#UI.frame.art.scene.layers, #Sk.BIOMES.lava.layers + #Sk.BIOMES.jungle.layers, "les deux décors")
+  run(2); eq(T.fading, nil); eq(UI.frame.art.scene.name, "jungle"); eq(#UI.frame.art.scene.layers, #Sk.BIOMES.jungle.layers); eq(T.gold[2], target, "couleurs du lieu")
+  -- Encore changé pendant le fondu : le suivant s'enchaîne. Autre thème choisi : le fondu s'arrête.
+  W.zone = "Steppes ardentes"; fire("ZONE_CHANGED_NEW_AREA"); run(1); W.zone = "Vallée de Strangleronce"; fire("ZONE_CHANGED_NEW_AREA"); eq(T.fading, "lava"); run(2.5); eq(T.fading, "jungle"); run(4)
+  eq(T.fading, nil); eq(UI.frame.art.scene.name, "jungle")
+  W.zone = "Steppes ardentes"; fire("ZONE_CHANGED_NEW_AREA"); run(1); UI.SetTheme("modern"); run(1); eq(T.fading, nil); eq(ns.db.theme, "modern"); UI.SetTheme("zone"); eq(UI.frame.art.scene.name, "lava")
+  W.zone = "Vallée de Strangleronce"; fire("PLAYER_ENTERING_WORLD"); eq(T.fading, nil, "écran de chargement : direct"); eq(UI.frame.art.scene.name, "jungle")
   W.inst = { name = "Pic Rochenoire", map = 229 }; fire("PLAYER_ENTERING_WORLD"); eq(UI.frame.art.scene.name, "lava", "même décor que les Steppes ardentes")
   W.inst = { name = "Monastère écarlate", map = 189 }; eq(Sk.Biome(), "scarlet"); W.inst = { name = "Donjon inconnu", map = 99999 }; W.zone = "Ailleurs"; eq(Sk.Biome(), "cave")
   W.inst = nil; eq(Sk.Biome(), "forest")
