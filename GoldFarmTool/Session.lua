@@ -90,6 +90,20 @@ function S.Elapsed()
   return e
 end
 
+-- Courbe de l'or par heure : un point toutes les 10 s, puis de plus en plus espacés (40 points au plus, toute la session).
+function S.Sample()
+  local s, e = S.Get(), S.Elapsed()
+  if not s.running or e < 30 then return end
+  local c = s.curve or { step = 10 }
+  if c.at and e - c.at < c.step then return end
+  s.curve = c
+  c[#c + 1], c.at = math.floor(S.Stats().gph or 0), e
+  if #c < 40 then return end
+  for i = 1, 20 do c[i] = c[i * 2] end
+  for i = 40, 21, -1 do c[i] = nil end
+  c.step = c.step * 2
+end
+
 -- "stopped" (jamais démarré), "running", "paused"
 function S.State()
   local s = S.Get()

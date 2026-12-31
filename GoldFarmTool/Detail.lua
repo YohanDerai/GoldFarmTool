@@ -22,7 +22,7 @@ local COIN = "Interface\\Icons\\INV_Misc_Coin_01"
 local DETAIL_W, DETAIL_MAX = 310, 440
 local TREND_W, TREND_H = 310, 342
 local GRAPH_X, GRAPH_Y = 62, 82 -- coin haut gauche du graphique dans la fenêtre
-local GRAPH_W, GRAPH_H = TREND_W - GRAPH_X - 16, 118
+local GRAPH_W, GRAPH_H = TREND_W - GRAPH_X - 24, 118
 
 --------------------------------------------------------------------------------
 -- Conseil de vente : une phrase, en couleur (vert : vends, rouge : attends, or : PNJ).
@@ -48,7 +48,7 @@ local shown -- { row, data } : l'objet survolé
 local function newCard()
   local f = _G.CreateFrame("Frame", nil, _G.UIParent)
   f:SetFrameStrata("TOOLTIP")
-  f.bg = T.Fill(f, "BACKGROUND", T.dark, 0.97)
+  f.bg = T.Plate(f, "BACKGROUND", "card", T.dark, 0.97)
   f.bg:SetAllPoints(f)
   f.box = T.Box(f, "BORDER", 1)
   f.lines = {}
@@ -264,7 +264,7 @@ local function itemRow(r, indent)
     if not x then return MUTED .. "-|r" end
     return (r.s == nil or r.s == src) and M(x) or grey(M(x))
   end
-  return { icon = T.ItemIcon(r.id), h = 22, indent = indent, id = r.id, link = r.link, trend = true,
+  return { icon = T.ItemIcon(r.id), h = 22, indent = indent, id = r.id, link = r.link, quality = r.q, trend = true,
     left = MUTED .. r.n .. "×|r " .. T.ItemName(e), middle = col(ah, "ah"), right = col(vendor, "vendor"),
     click = function() UI.ItemClick(r) end }
 end
@@ -282,7 +282,7 @@ local function addUsed(rows, used, cost)
   if not used then return end
   rows[#rows + 1] = { left = L"Consommables utilisés", right = T.RED .. M(-(cost or 0)) .. "|r", fill = true, font = "GPHFontBold", h = 22 }
   for _, r in ipairs(used) do
-    rows[#rows + 1] = { icon = T.ItemIcon(r.id), h = 22, id = r.id, link = r.link, right = r.u > 0 and M(r.u * r.n) or MUTED .. L"sans prix|r",
+    rows[#rows + 1] = { icon = T.ItemIcon(r.id), h = 22, id = r.id, link = r.link, quality = r.q, right = r.u > 0 and M(r.u * r.n) or MUTED .. L"sans prix|r",
       left = MUTED .. r.n .. "×|r " .. T.ItemName({ id = r.id, link = r.link, quality = r.q }) }
   end
 end

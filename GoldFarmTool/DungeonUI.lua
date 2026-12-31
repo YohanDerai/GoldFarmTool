@@ -415,9 +415,10 @@ function UI.CreateDungeon(f)
   for i = 1, ns.Dungeon.MAX_RESETS do
     local c = _G.CreateFrame("Frame", nil, bar)
     c:SetHeight(14)
-    c.back = T.Fill(c, "BACKGROUND", T.dark, 0.85)
+    c.back = T.Plate(c, "BACKGROUND", "slot", T.dark, 0.85)
     c.back:SetAllPoints(c)
     c.fill = T.Fill(c, "ARTWORK", T.violet, 1)
+    T.Mask(c, c.fill, "slot")
     c.fill:SetPoint("TOPLEFT", 0, 0)
     c.fill:SetHeight(14)
     c.text = T.Text(c, "Tiny")
@@ -530,16 +531,16 @@ end
 function UI.LayoutDungeon(w, h, y)
   local bodyH = h - y - 26 - RESET_H - 8
   if h - y >= RESET_H + 6 then
-    local bar, slotW = UI.resetBar, math.floor((w - 24 - 72) / ns.Dungeon.MAX_RESETS)
+    local bar, slotW = UI.resetBar, math.floor((w - 24 - 78 + 4) / ns.Dungeon.MAX_RESETS)
     bar:ClearAllPoints()
     bar:SetPoint("TOPLEFT", 12, -(h - RESET_H - 6))
     bar:SetWidth(w - 24)
     for i, c in ipairs(bar.slots) do
       c:ClearAllPoints()
-      c:SetPoint("LEFT", 72 + (i - 1) * slotW, 0)
-      c:SetWidth(slotW - 3)
+      c:SetPoint("LEFT", 78 + (i - 1) * slotW, 0)
+      c:SetWidth(slotW - 4)
     end
-    bar.slotW = slotW - 3
+    bar.slotW = slotW - 4
     bar:Show()
   end
   UI.mode = bodyH >= 40 and "tabs" or "stats"
@@ -627,7 +628,7 @@ function UI.DrawResets()
     local wait = waits[i - (max - #waits)] -- disponibles à gauche, puis la plus proche
     local part = wait and 1 - wait / 3600 or 1
     local color = refused and not wait and T.red or i == current and green or T.violet
-    c.fill:SetColorTexture(color[1], color[2], color[3], wait and 0.35 or 0.9)
+    T.PaintBar(c.fill, color, wait and 0.45 or 0.95)
     c.fill:SetWidth(math.max(0.1, (bar.slotW or 40) * part))
     c.text:SetText(wait and clock(wait) or "")
   end
@@ -671,9 +672,9 @@ local function recentInfo()
 end
 
 local function spottedInfo(list)
-  if ns.Dungeon.unsure then return L"|cffff8000Rare mort : clique sur son portrait près du corps.|r" end
+  if ns.Dungeon.unsure then return L"|cffffc266Rare mort : clique sur son portrait près du corps.|r" end
   for _, e in ipairs(list.rares) do
-    if ns.Dungeon.spotted[e.id] then return L"|cffff8000Rare repéré ! Clique sur son portrait.|r" end
+    if ns.Dungeon.spotted[e.id] then return L"|cffffc266Rare repéré ! Clique sur son portrait.|r" end
   end
 end
 
@@ -681,7 +682,7 @@ end
 function UI.PlaceMessage()
   if UI.mode ~= "tabs" or not UI.bossPane:IsShown() or UI.bossPane.info:IsShown() then return nil end
   if not ns.char.inDungeon then return recentInfo() end
-  return recentInfo() or (spottedInfo(ns.Dungeon.List()) and (ns.Dungeon.unsure and L"|cffff8000Rare mort : lequel ?|r" or L"|cffff8000Rare repéré !|r"))
+  return recentInfo() or (spottedInfo(ns.Dungeon.List()) and (ns.Dungeon.unsure and L"|cffffc266Rare mort : lequel ?|r" or L"|cffffc266Rare repéré !|r"))
 end
 
 local function defaultInfo(list)
@@ -776,7 +777,7 @@ local function addLoot(rows, boss, indent)
     local entry = { id = id }
     ns.Prices.Refresh(entry)
     local ah = ns.Prices.AHUnit(entry)
-    rows[#rows + 1] = { icon = T.ItemIcon(id), h = 24, id = id, link = entry.link, indent = indent, trend = true,
+    rows[#rows + 1] = { icon = T.ItemIcon(id), h = 24, id = id, link = entry.link, quality = entry.quality, indent = indent, trend = true,
       click = function() UI.ItemClick({ id = id, link = entry.link, q = entry.quality, n = 1, ah = ah, v = entry.vendor }) end,
       left = (got[id] and GREEN .. L"reçu|r " or "") .. T.ItemName(entry, L"Objet " .. id),
       right = ah and MUTED .. L"HV" .. "|r " .. M(ah) or (entry.vendor or 0) > 0 and MUTED .. L"PNJ" .. "|r " .. M(entry.vendor) or MUTED .. "-|r" }

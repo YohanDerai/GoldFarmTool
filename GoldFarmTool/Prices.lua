@@ -476,8 +476,8 @@ Pr.GROUPS = {
   { key = "mats", label = "Blancs : matériaux", color = { 1, 1, 1 } },
   { key = "white", label = "Blancs : équipement", color = { 1, 1, 1 } },
   { key = "green", label = "Verts", color = { 0.12, 1, 0 } },
-  { key = "blue", label = "Bleus", color = { 0, 0.44, 0.87 } },
-  { key = "epic", label = "Violets", color = { 0.64, 0.21, 0.93 } },
+  { key = "blue", label = "Bleus", color = { 0.34, 0.66, 1 } },
+  { key = "epic", label = "Violets", color = { 0.78, 0.54, 1 } },
 }
 
 -- Groupe d'un objet (nil : gris ou qualité inconnue, toujours au prix vendeur).

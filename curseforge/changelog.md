@@ -1,3 +1,15 @@
+# 2.0.0
+
+- New look: rounded cards, clearer text, and one font everywhere (Outfit).
+- New theme, Aurora: the sky of the window follows the time of the game, from dawn to night, with soft transitions.
+- New theme, Ambience: the scenery follows the zone or dungeon you are in. Similar places share the same look.
+- Obsidian replaces the Holo theme. All the other themes have been redrawn. Modern stays plain.
+- The theme is now chosen from a menu in the options. There are ten.
+- New: a gold per hour curve, next to the number, in every theme.
+- Lighter: all moving backgrounds are gone.
+- Item names, messages and buttons are easier to read.
+- New files in the addon: restart the game after updating, /reload may not be enough.
+
 # 1.9.1
 
 - New: hovering an item in a Gold Farm Tool list opens two cards. Left: the item with the game's own lines only, nothing added by other addons and no comparison with your gear. Right: what it can disenchant into, with the average value in large text, the chances and whether disenchanting or selling is worth more.

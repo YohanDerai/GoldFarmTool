@@ -8,26 +8,28 @@ local W, H = 430, 340
 local TEXT = {
   fr = { theme = "Choisissez votre thème", later = "Langue et thème se changent à tout moment dans les options.",
     next = "Suivant", back = "Retour", tour = "Tutoriel", skip = "Passer", done = "C'est parti !",
-    modern = "Moderne", classic = "Classique", holo = "Hologramme", class = "Classe", faction = "Faction", murloc = "Murloc", goblin = "Gobelin", scourge = "Fléau",
-    modernTip = "Épuré et discret. Parfait sur fond transparent.",
+    modernTip = "Épuré, sans décor. Parfait sur fond transparent.",
+    auroraTip = "Le ciel suit l'heure du jeu : aube, plein jour, coucher de soleil, aurore boréale.",
+    zoneTip = "Le décor change avec la zone et le donjon : lave, jungle, désert, neige...",
+    holoTip = "Du verre volcanique taillé, des angles coupés et du cyan.",
     classicTip = "L'interface d'origine : pierre, métal et boutons rouges.",
-    holoTip = "Un hologramme gnome : verre bleu nuit et néons.",
     classTip = "Aux couleurs de votre classe : il suit le personnage que vous jouez.",
-    murlocTip = "Mrglglgl ! Fonds marins, bulles et un petit murloc qui danse.",
+    murlocTip = "Mrglglgl ! Fonds marins, algues et un petit murloc qui danse au clic.",
     factionTip = "Rouge et noir pour la Horde, bleu et or pour l'Alliance, avec le blason.",
-    goblinTip = "Le temps, c'est de l'argent ! Or, pièces qui tombent et un gobelin.",
-    scourgeTip = "Vert nécrotique, brume qui monte et une goule sur la fenêtre." },
+    goblinTip = "Le temps, c'est de l'argent ! Un tas d'or et un gobelin.",
+    scourgeTip = "Une nécropole dans la brume verte et une goule sur la fenêtre." },
   en = { theme = "Choose your theme", later = "Language and theme can be changed at any time in the options.",
     next = "Next", back = "Back", tour = "Tutorial", skip = "Skip", done = "Let's go!",
-    modern = "Modern", classic = "Classic", holo = "Hologram", class = "Class color", faction = "Faction", murloc = "Murloc", goblin = "Goblin", scourge = "Scourge",
-    modernTip = "Clean and discreet. Perfect on a transparent background.",
+    modernTip = "Clean, no scenery. Perfect on a transparent background.",
+    auroraTip = "The sky follows the in-game time: dawn, daylight, sunset, northern lights.",
+    zoneTip = "The scenery changes with the zone and the dungeon: lava, jungle, desert, snow...",
+    holoTip = "Cut volcanic glass, clipped corners and cyan.",
     classicTip = "The original interface: stone, metal and red buttons.",
-    holoTip = "A gnomish hologram: midnight blue glass and neon.",
     classTip = "In your class colors: it follows the character you play.",
-    murlocTip = "Mrglglgl! Deep sea, bubbles and a little dancing murloc.",
+    murlocTip = "Mrglglgl! Deep sea, kelp and a little murloc that dances when clicked.",
     factionTip = "Red and black for the Horde, blue and gold for the Alliance, with the crest.",
-    goblinTip = "Time is money! Gold, falling coins and a goblin.",
-    scourgeTip = "Necrotic green, rising mist and a ghoul on the window." },
+    goblinTip = "Time is money! A pile of gold and a goblin.",
+    scourgeTip = "A necropolis in green mist and a ghoul on the window." },
 }
 
 -- view : onglet du haut à montrer. at : ce qu'on entoure (caché, par exemple fenêtre trop petite : toute la fenêtre).
@@ -45,8 +47,8 @@ local STEPS = {
     fr = { "Reset", "Termine la session et l'enregistre dans l'historique. La suivante repart de zéro.\n\nÀ utiliser à la fin de chaque farm, pour comparer les zones entre elles." },
     en = { "Reset", "Ends the session and saves it to the history. The next one starts from zero.\n\nUse it at the end of every farm, to compare zones with each other." } },
   { view = "farm", at = function() return UI.gphCard, UI.totalCard end,
-    fr = { "Or / heure et Total", "Total : l'or ramassé, plus la valeur des objets, moins les consommables utilisés.\n\nOr / heure : ce que rapporterait une heure entière à ce rythme. Le prix d'un élixir y est réparti sur la durée de son effet. Plus la session est longue, plus le chiffre est fiable." },
-    en = { "Gold / hour and Total", "Total: looted gold, plus the value of the items, minus the consumables used.\n\nGold / hour: what a full hour would bring at this pace. An elixir's price is spread over how long it lasts. The longer the session, the more reliable the number." } },
+    fr = { "Or / heure et Total", "Total : l'or ramassé, plus la valeur des objets, moins les consommables utilisés.\n\nOr / heure : ce que rapporterait une heure entière à ce rythme. Le prix d'un élixir y est réparti sur la durée de son effet. La petite courbe montre son évolution depuis le début de la session." },
+    en = { "Gold / hour and Total", "Total: looted gold, plus the value of the items, minus the consumables used.\n\nGold / hour: what a full hour would bring at this pace. An elixir's price is spread over how long it lasts. The small curve shows how it has changed since the session started." } },
   { view = "farm", at = function() return UI.stats end,
     fr = { "Net HDV et Vente PNJ", "La valeur du butin à l'hôtel des ventes (net : les 5 % gardés par l'HV sont déduits), et chez un marchand.\n\nImportant : ouvrir l'hôtel des ventes une fois. Gold Farm Tool y relève les prix tout seul, sans aucun autre addon." },
     en = { "Net AH and vendor value", "What the loot is worth at the auction house (net: the 5% auction cut is taken off), and at a vendor.\n\nImportant: open the auction house once. Gold Farm Tool records the prices by itself, no other addon needed." } },
@@ -138,29 +140,30 @@ end
 local function themeCard(parent, key, x, y)
   local th = T.THEMES[key]
   local c = _G.CreateFrame("Button", nil, parent)
-  c:SetSize(96, 94)
+  c:SetSize(78, 90)
   c:SetPoint("TOPLEFT", x, y)
   c.box = T.Box(c, "OVERLAY", 2)
   local p = _G.CreateFrame("Frame", nil, c)
-  p:SetSize(86, 56)
-  p:SetPoint("TOP", 0, -10)
+  p:SetSize(68, 54)
+  p:SetPoint("TOP", 0, -8)
   p.bg = p:CreateTexture(nil, "BACKGROUND")
   p.bg:SetAllPoints(p)
   T.Decorate(p, 1, key)
-  local function text(size, color, str, y, font)
+  local function text(size, color, str, y)
     local fs = p:CreateFontString(nil, "OVERLAY", "GPHFontBold")
-    pcall(fs.SetFont, fs, T.FontFile(key, nil, font), size, "")
+    pcall(fs.SetFont, fs, T.FONT, size, "")
     fs:SetTextColor(color[1], color[2], color[3])
     fs:SetPoint("TOPLEFT", 6, y)
     fs:SetText(str)
   end
-  text(th.titles and 14 or 12, th.text, "01:24:36", -6, "GPHFontTimer")
-  text(10, th.green, "42 / h", -23)
+  text(13, th.text, "01:24:36", -5)
+  text(10, th.green, "42 / h", -21)
+  c.preview = p
   local b = T.Button(p, "Reset", 40, 15, key)
   b:SetPoint("BOTTOMLEFT", 6, 6)
   b:EnableMouse(false) -- le clic va à la carte
   c.name = T.Text(c, "Bold")
-  c.name:SetPoint("BOTTOM", 0, 7)
+  c.name:SetPoint("BOTTOM", 0, 8)
   c:SetScript("OnClick", function() UI.SetTheme(key) end)
   return c
 end
@@ -212,9 +215,9 @@ local function create()
   look:SetAllPoints(f)
   f.lookTitle = wrapped(look, "Big", T.gold, -26, true)
   f.cards = {}
-  for i, k in ipairs(T.KEYS) do -- deux rangées de quatre
-    local col, row = (i - 1) % 4, math.floor((i - 1) / 4)
-    f.cards[k] = themeCard(look, k, 17 + col * 100, -58 - row * 98)
+  for i, k in ipairs(T.KEYS) do -- deux rangées de cinq
+    local col, row = (i - 1) % 5, math.floor((i - 1) / 5)
+    f.cards[k] = themeCard(look, k, 16 + col * 80, -60 - row * 96)
   end
   f.lookTip = wrapped(look, "Body", nil, -258, true)
   f.lookLater = wrapped(look, "Tiny", T.muted, -280, true)
@@ -269,7 +272,7 @@ function UI.MarkWelcome()
   for k, b in pairs(f.lang) do b:SetTint(k == ns.Lang() and T.gold or nil) end
   for k, c in pairs(f.cards) do
     T.PaintBox(c.box, T.gold, k == T.key and 1 or 0)
-    c.name:SetText(tr(k))
+    c.name:SetText(ns.L(T.NAMES[k]))
     T.Color(c.name, k == T.key and T.gold or T.muted)
   end
   f.lookTitle:SetText(tr("theme"))

@@ -167,7 +167,7 @@ function UI.ApplyStyle()
   if UI.frame then T.Decorate(UI.frame, a) end
   for _, f in ipairs({ UI.lootFrame or false, UI.dungeons or false, UI.detail or false, UI.trend or false }) do if f then T.Decorate(f, a) end end
   for _, f in ipairs({ UI.options or false, UI.options2 or false, UI.welcome or false }) do if f then T.Decorate(f, 0.96, nil, true) end end
-  for _, c in ipairs(UI.cards or {}) do c.bg:SetColorTexture(T.line[1], T.line[2], T.line[3], math.min(0.07, a * 0.1)) end
+  for _, c in ipairs(UI.cards or {}) do T.PaintCard(c, a) end
 end
 
 -- a : 0..1
@@ -204,14 +204,11 @@ end
 --------------------------------------------------------------------------------
 -- Panneau d'options (clic droit sur la fenêtre, bouton engrenage ou /gft options)
 --------------------------------------------------------------------------------
-UI.THEME_NAMES = { modern = K"Moderne", classic = K"Classique", holo = "Holo", class = K"Classe", faction = "Faction",
-  murloc = "Murloc", goblin = K"Gobelin", scourge = K"Fléau" }
-
 function UI.CreateOptions()
   if UI.options then return UI.options end
   local o = _G.CreateFrame("Frame", "GPHOptions", _G.UIParent)
   UI.options = o
-  o:SetSize(230, 572)
+  o:SetSize(230, 494)
   o:SetFrameStrata("DIALOG")
   o:SetClampedToScreen(true)
   o:EnableMouse(true)
@@ -273,28 +270,24 @@ function UI.CreateOptions()
   local theme = T.Text(o, "Small", T.muted)
   theme:SetPoint("TOPLEFT", 14, -232)
   T.Say(theme, K"Thème")
-  UI.themeBtns = {}
-  for i, k in ipairs(T.KEYS) do
-    local col, row = (i - 1) % 3, math.floor((i - 1) / 3) -- trois par ligne
-    local b = T.Button(o, UI.THEME_NAMES[k], 64, 20)
-    b:SetPoint("TOPLEFT", 14 + col * 69, -248 - row * 26)
-    b:SetScript("OnClick", function() UI.SetTheme(k) end)
-    UI.themeBtns[k] = b
-  end
+  local names = {}
+  for i, k in ipairs(T.KEYS) do names[i] = { k, T.NAMES[k] } end
+  UI.themeMenu = T.Dropdown(o, 144, names, UI.SetTheme)
+  UI.themeMenu:SetPoint("TOPRIGHT", -14, -228)
+  UI.themeBtns = UI.themeMenu.items
   local goal = T.Text(o, "Small", T.muted)
-  goal:SetPoint("TOPLEFT", 14, -336)
+  goal:SetPoint("TOPLEFT", 14, -258)
   T.Say(goal, K"Objectif d'or (po)")
   local eb = _G.CreateFrame("EditBox", "GPHGoalBox", o)
   UI.goalBox = eb
   eb:SetSize(70, 20)
-  eb:SetPoint("TOPRIGHT", -14, -332)
+  eb:SetPoint("TOPRIGHT", -14, -254)
   eb:SetAutoFocus(false)
   eb:SetNumeric(true)
   eb:SetMaxLetters(7)
   eb:SetFontObject("GPHFontBold")
   eb:SetJustifyH("CENTER")
-  local back = T.Fill(eb, "BACKGROUND", T.dark, 0.85)
-  back:SetAllPoints(eb)
+  T.Plate(eb, "BACKGROUND", "card", T.dark, 0.85):SetAllPoints(eb)
   eb.box = T.Box(eb, "BORDER", 1)
   local function apply(self) UI.SetGoldGoal(tonumber(self:GetText()) or 0); self:ClearFocus() end
   eb:SetScript("OnEnterPressed", apply)
@@ -303,37 +296,37 @@ function UI.CreateOptions()
   UI.Tooltip(eb, K"Or à gagner pendant la session (Farming ou Donjon). Vide ou 0 : pas d'objectif.")
 
   local junk = T.Text(o, "Small", T.muted)
-  junk:SetPoint("TOPLEFT", 14, -364)
+  junk:SetPoint("TOPLEFT", 14, -286)
   T.Say(junk, K"Vendre les gris")
   UI.junkBtn = T.Button(o, "On", 70, 20)
-  UI.junkBtn:SetPoint("TOPRIGHT", -14, -360)
+  UI.junkBtn:SetPoint("TOPRIGHT", -14, -282)
   UI.junkBtn:SetScript("OnClick", function() UI.SetSellJunk(not ns.db.sellJunk) end)
   UI.Tooltip(UI.junkBtn, function() return L"Vend les objets gris en ouvrant un marchand (Maj : pas cette fois)." .. ns.Junk.OwnerText() end)
 
   -- Scan de l'HV par GFT lui-même : aucun autre addon nécessaire.
   local ah = T.Text(o, "Small", T.muted)
-  ah:SetPoint("TOPLEFT", 14, -420)
+  ah:SetPoint("TOPLEFT", 14, -342)
   T.Say(ah, K"Scanner l'HV")
   UI.scanBtn = T.Button(o, K"Maintenant", 80, 20)
-  UI.scanBtn:SetPoint("TOPRIGHT", -62, -416)
+  UI.scanBtn:SetPoint("TOPRIGHT", -62, -338)
   UI.scanBtn:SetScript("OnClick", function()
     local why = ns.Prices.Scan()
     if why then ns.Print(why) end
   end)
   UI.Tooltip(UI.scanBtn, function() return ns.Prices.ScanText() end)
   UI.autoScanBtn = T.Button(o, "Auto", 44, 20)
-  UI.autoScanBtn:SetPoint("TOPRIGHT", -14, -416)
+  UI.autoScanBtn:SetPoint("TOPRIGHT", -14, -338)
   UI.autoScanBtn:SetScript("OnClick", function() ns.db.autoScan = not ns.db.autoScan; UI.MarkChoices() end)
   UI.Tooltip(UI.autoScanBtn, K"Scanne tout l'HV à chaque ouverture (au plus toutes les 15 min). Coupé si Auctionator le fait déjà.")
 
   -- D'où viennent ces prix : Auctionator (pris tout seuls s'il est installé) ou GFT.
   local from = T.Text(o, "Small", T.muted)
-  from:SetPoint("TOPLEFT", 14, -392)
+  from:SetPoint("TOPLEFT", 14, -314)
   T.Say(from, K"Prix de l'HV")
   UI.sourceBtns = {}
   for i, k in ipairs({ "auctionator", "gft" }) do
     local b = T.Button(o, i == 1 and "Auctionator" or "GFT", i == 1 and 80 or 44, 20)
-    b:SetPoint("TOPRIGHT", i == 1 and -62 or -14, -388)
+    b:SetPoint("TOPRIGHT", i == 1 and -62 or -14, -310)
     b:SetScript("OnClick", function()
       if k == "auctionator" and not ns.Prices.HasAuctionator() then
         ns.Print(L"Auctionator n'est pas installé : les prix viennent de GFT.")
@@ -353,24 +346,24 @@ function UI.CreateOptions()
 
   -- Rares : le son qui prévient (clic : suivant, joué pour l'essayer) et la tête de mort au-dessus d'eux.
   local rs = T.Text(o, "Small", T.muted)
-  rs:SetPoint("TOPLEFT", 14, -448)
+  rs:SetPoint("TOPLEFT", 14, -370)
   T.Say(rs, K"Son des rares")
   UI.rareSoundBtn = T.Button(o, "", 120, 20)
-  UI.rareSoundBtn:SetPoint("TOPRIGHT", -14, -444)
+  UI.rareSoundBtn:SetPoint("TOPRIGHT", -14, -366)
   UI.rareSoundBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   UI.rareSoundBtn:SetScript("OnClick", function(_, btn) ns.Rares.Cycle(btn == "RightButton" and -1 or 1); UI.MarkChoices() end)
   UI.Tooltip(UI.rareSoundBtn, K"Joué quand un rare apparaît. Clic : son suivant (il est joué pour l'essayer). Clic droit : précédent.")
   local sk = T.Text(o, "Small", T.muted)
-  sk:SetPoint("TOPLEFT", 14, -476)
+  sk:SetPoint("TOPLEFT", 14, -398)
   T.Say(sk, K"Tête de mort sur les rares")
   UI.rareSkullBtn = T.Button(o, "On", 50, 20)
-  UI.rareSkullBtn:SetPoint("TOPRIGHT", -14, -472)
+  UI.rareSkullBtn:SetPoint("TOPRIGHT", -14, -394)
   UI.rareSkullBtn:SetScript("OnClick", function() ns.Rares.SetSkull(ns.db.rareSkull == false); UI.MarkChoices() end)
   local ds = T.Text(o, "Small", T.muted)
-  ds:SetPoint("TOPLEFT", 14, -504)
+  ds:SetPoint("TOPLEFT", 14, -426)
   T.Say(ds, K"Chrono de donjon")
   UI.dungeonStartBtn = T.Button(o, "", 88, 20)
-  UI.dungeonStartBtn:SetPoint("TOPRIGHT", -14, -500)
+  UI.dungeonStartBtn:SetPoint("TOPRIGHT", -14, -422)
   UI.dungeonStartBtn:SetScript("OnClick", function()
     ns.db.dungeonStart = ({ combat = "enter", enter = "manual" })[ns.db.dungeonStart or "combat"] or "combat"
     UI.MarkChoices()
@@ -381,7 +374,7 @@ function UI.CreateOptions()
   -- Second volet, collé au premier : prix, affichages à l'écran, minicarte.
   local p = _G.CreateFrame("Frame", "GPHOptions2", o)
   UI.options2 = p
-  p:SetSize(230, 572)
+  p:SetSize(230, 494)
   p:EnableMouse(true)
   p.bg = p:CreateTexture(nil, "BACKGROUND")
   p.bg:SetAllPoints(p)
@@ -395,8 +388,8 @@ function UI.CreateOptions()
   T.Say(src, K"Source")
   UI.modeBtns = {}
   for i, m in ipairs({ { "auto", "Auto" }, { "ah", K"HV" }, { "vendor", K"PNJ" } }) do
-    local b = T.Button(p, m[2], 40, 20)
-    b:SetPoint("TOPRIGHT", -14 - (3 - i) * 44, -40)
+    local b = T.Button(p, m[2], i == 3 and 52 or 40, 20) -- « Vendor » est plus long
+    b:SetPoint("TOPRIGHT", i == 3 and -14 or -70 - (2 - i) * 44, -40)
     b:SetScript("OnClick", function() ns.Prices.SetMode(m[1]); UI.MarkChoices() end)
     UI.modeBtns[m[1]] = b
   end
@@ -464,7 +457,7 @@ function UI.CreateOptions()
   reset:SetScript("OnClick", function() H.ResetPositions() end)
 
   UI.tutoBtn = T.Button(o, K"Revoir le tutoriel", 202, 22)
-  UI.tutoBtn:SetPoint("TOPLEFT", 14, -536)
+  UI.tutoBtn:SetPoint("TOPLEFT", 14, -458)
   UI.tutoBtn:SetScript("OnClick", function() o:Hide(); UI.StartTour() end)
 
   o:Hide()
@@ -564,7 +557,7 @@ end
 -- À droite de GFT, ou à gauche s'il n'y a pas la place.
 function UI.PlaceBeside(f, width)
   local right, screen = UI.frame:GetRight(), _G.UIParent:GetWidth()
-  local gap = T.key == "modern" and 6 or 18 -- place pour les bordures
+  local gap = T.key == "classic" and 18 or 6 -- place pour la bordure de métal
   f:ClearAllPoints()
   if type(right) == "number" and type(screen) == "number" and right * (ns.db.scale or 1) + width > screen then
     f:SetPoint("TOPRIGHT", UI.frame, "TOPLEFT", -gap, 0)
@@ -582,7 +575,8 @@ function UI.ToggleOptions()
   local side = UI.PlaceBeside(o, 236 + 234)
   local p = UI.options2
   p:ClearAllPoints()
-  if side == "left" then p:SetPoint("TOPRIGHT", o, "TOPLEFT", -4, 0) else p:SetPoint("TOPLEFT", o, "TOPRIGHT", 4, 0) end
+  local gap = T.key == "classic" and 14 or 4
+  if side == "left" then p:SetPoint("TOPRIGHT", o, "TOPLEFT", -gap, 0) else p:SetPoint("TOPLEFT", o, "TOPRIGHT", gap, 0) end
   o:Show()
 end
 
@@ -592,15 +586,20 @@ end
 -- Carte : petit titre gris, grande valeur.
 local function makeCard(parent, label, color)
   local c = _G.CreateFrame("Frame", nil, parent)
-  c.bg = c:CreateTexture(nil, "BACKGROUND")
+  c.bg, c.ring = T.Plate(c, "BACKGROUND", "card"), T.Plate(c, "BORDER", "card", nil, nil, true)
   c.bg:SetAllPoints(c)
+  c.ring:SetAllPoints(c)
+  c.side = T.Fill(c, "BORDER", T.line, 1) -- filet à gauche (Obsidienne)
+  c.side:SetPoint("TOPLEFT", 0, -6)
+  c.side:SetPoint("BOTTOMLEFT", 0, 0)
+  c.side:SetWidth(3)
   c.label = T.Text(c, "Tiny", T.muted)
-  c.label:SetPoint("TOPLEFT", 8, -4)
+  c.label:SetPoint("TOPLEFT", 9, -5)
   T.Say(c.label, label)
   c.value = T.Text(c, "Big", color)
-  c.value:SetPoint("TOPLEFT", 8, -16)
+  c.value:SetPoint("TOPLEFT", 9, -18)
   c.note = T.Text(c, "Tiny", T.muted) -- à droite du titre
-  c.note:SetPoint("TOPRIGHT", -8, -4)
+  c.note:SetPoint("TOPRIGHT", -9, -5)
   return c
 end
 
@@ -647,17 +646,20 @@ function UI.Create()
   f:SetScale(ns.db.scale or 1)
 
   -- Tout en haut : Farming | Donjon, puis l'engrenage et la croix
-  UI.views = { farm = T.Tab(f, "Farming", T.gold), dungeon = T.Tab(f, K"Donjon", T.violet) }
-  UI.views.farm:SetPoint("TOPLEFT", PAD, -4)
+  UI.views = { farm = T.Tab(f, "Farming", T.gold, true), dungeon = T.Tab(f, K"Donjon", T.violet, true) }
+  UI.viewBar = T.TabBar(f)
+  UI.viewBar:SetPoint("TOPLEFT", UI.views.farm, "TOPLEFT", 0, 0)
+  UI.viewBar:SetPoint("BOTTOMRIGHT", UI.views.dungeon, "BOTTOMRIGHT", 0, 0)
+  UI.views.farm:SetPoint("TOPLEFT", PAD, -6)
   UI.views.farm:SetWidth(64)
   UI.views.dungeon:SetPoint("LEFT", UI.views.farm, "RIGHT", 0, 0)
   UI.views.dungeon:SetWidth(64)
   UI.views.farm:SetScript("OnClick", function() UI.SetView("farm") end)
   UI.views.dungeon:SetScript("OnClick", function() UI.SetView("dungeon") end)
   UI.state = T.Text(f, "Small")
-  UI.state:SetPoint("LEFT", UI.views.dungeon, "RIGHT", 10, 1)
+  UI.state:SetPoint("LEFT", UI.views.dungeon, "RIGHT", 10, 0)
   local close = T.Close(f, function() UI.Hide() end)
-  close:SetPoint("TOPRIGHT", -7, -5)
+  close:SetPoint("TOPRIGHT", -8, -7)
   UI.closeBtn = close
   local gear = _G.CreateFrame("Button", nil, f)
   gear:SetSize(16, 16)
@@ -685,19 +687,19 @@ function UI.Create()
 
   -- Chrono + boutons
   UI.timer = T.Text(f, "Timer")
-  UI.timer:SetPoint("LEFT", f, "TOPLEFT", PAD, -41)
-  UI.resetBtn = T.Button(f, "Reset", 46, 20)
-  UI.resetBtn:SetPoint("TOPRIGHT", -PAD, -31)
+  UI.timer:SetPoint("LEFT", f, "TOPLEFT", PAD, -42)
+  UI.resetBtn = T.Button(f, "Reset", 44, 20)
+  UI.resetBtn:SetPoint("TOPRIGHT", -PAD, -32)
   UI.resetBtn:SetScript("OnClick", function() UI.ConfirmReset(UI.View(), UI.View() == "dungeon") end)
   UI.Tooltip(UI.resetBtn, function()
     return UI.View() == "dungeon" and L"Enregistre la session et réinitialise le donjon dans le jeu" or L"Termine et enregistre dans l'historique"
   end)
   -- Onglet Donjon : le même, sans toucher au donjon du jeu
-  UI.resetOnlyBtn = T.Button(f, "Reset GFT", 58, 16)
+  UI.resetOnlyBtn = T.Button(f, "Reset GFT", 68, 17)
   UI.resetOnlyBtn:SetPoint("RIGHT", arrow, "LEFT", -5, 0)
   UI.resetOnlyBtn:SetScript("OnClick", function() UI.ConfirmReset("dungeon") end)
   UI.Tooltip(UI.resetOnlyBtn, K"Enregistre la session, sans réinitialiser le donjon dans le jeu")
-  UI.cancelBtn = T.Button(f, K"Annuler", 56, 20)
+  UI.cancelBtn = T.Button(f, K"Annuler", 54, 20)
   UI.cancelBtn:SetPoint("RIGHT", UI.resetBtn, "LEFT", -4, 0)
   UI.cancelBtn:SetScript("OnClick", function() UI.ConfirmCancel(UI.View()) end)
   UI.Tooltip(UI.cancelBtn, K"Remet à zéro sans enregistrer")
@@ -706,25 +708,25 @@ function UI.Create()
   UI.startBtn:SetScript("OnClick", function() UI.ToggleTimer() end)
 
   -- Trait de progression : objectif de temps (Farming) ou boss tués (Donjon)
-  UI.track = T.Fill(f, "BORDER", T.line, 0.12)
-  UI.track:SetHeight(2)
-  UI.track:SetPoint("TOPLEFT", PAD, -55)
-  UI.track:SetPoint("TOPRIGHT", -PAD, -55)
-  UI.progress = T.Fill(f, "ARTWORK", T.gold, 1)
-  UI.progress:SetHeight(2)
-  UI.progress:SetPoint("TOPLEFT", PAD, -55)
+  UI.track, UI.progress = T.Bar(f, 4)
+  UI.track:SetPoint("TOPLEFT", PAD, -56)
+  UI.track:SetPoint("TOPRIGHT", -PAD, -56)
+  UI.pips = {} -- à la place du trait en Donjon, selon le thème : une case par boss
 
   -- Totaux : nom du donjon, deux cartes, puis les petites valeurs en colonnes
   local st = _G.CreateFrame("Frame", nil, f)
   UI.stats, UI.tiles, UI.tileData = st, {}, {}
   st:SetPoint("TOPLEFT", PAD, -(HEADER_H + 4))
   st.count = T.Text(st, "Bold", T.muted)
-  st.count:SetPoint("TOPRIGHT", -8, 0)
+  st.count:SetPoint("TOPRIGHT", -1, -1)
   st.place = T.Text(st, "Tab", T.violet)
-  st.place:SetPoint("TOPLEFT", 8, 0)
+  st.place:SetPoint("TOPLEFT", 1, 0)
   if st.place.SetWordWrap then st.place:SetWordWrap(false) end
   UI.gphCard, UI.totalCard = makeCard(st, K"Or / heure", T.green), makeCard(st, "Total")
   UI.cards = { UI.gphCard, UI.totalCard }
+  UI.spark = T.Spark(UI.gphCard) -- courbe de l'or par heure
+  UI.spark:SetPoint("TOPRIGHT", -8, -4)
+  UI.spark:SetHeight(14)
   -- Objectif d'or : texte, temps estimé, barre
   local g = _G.CreateFrame("Frame", nil, st)
   UI.goalRow = g
@@ -733,13 +735,9 @@ function UI.Create()
   g.text:SetPoint("TOPLEFT", 8, -1)
   g.eta = T.Text(g, "Tiny", T.muted)
   g.eta:SetPoint("TOPRIGHT", -8, -1)
-  g.track = T.Fill(g, "BORDER", T.line, 0.12)
-  g.track:SetHeight(4)
+  g.track, g.fill = T.Bar(g, 4)
   g.track:SetPoint("BOTTOMLEFT", 8, 3)
   g.track:SetPoint("BOTTOMRIGHT", -8, 3)
-  g.fill = T.Fill(g, "ARTWORK", T.gold, 1)
-  g.fill:SetHeight(4)
-  g.fill:SetPoint("BOTTOMLEFT", 8, 3)
   g:Hide()
   -- Résumé d'une ligne (fenêtre compacte)
   UI.mini = T.Text(f, "Bold")
@@ -749,8 +747,7 @@ function UI.Create()
   local lc = _G.CreateFrame("Button", nil, f)
   UI.lootCheck = lc
   lc:SetHeight(20)
-  local hl = T.Fill(lc, "HIGHLIGHT", T.line, 0.08)
-  hl:SetAllPoints(lc)
+  T.Plate(lc, "HIGHLIGHT", "small", T.line, 0.10):SetAllPoints(lc)
   lc.sign = T.Text(lc, "Tab", T.gold)
   lc.sign:SetPoint("CENTER", lc, "LEFT", 9, 0)
   lc.label = T.Text(lc, "Tab")
@@ -784,7 +781,7 @@ function UI.Create()
   UI.lootScroll = T.List(f, "GPHLootScroll", 72)
 
   -- Onglets du bas + liste
-  UI.tabs = {}
+  UI.tabs, UI.tabBar = {}, T.TabBar(f)
   for i, t in ipairs(TABS) do
     local b = T.Tab(f, t.label, T.gold)
     b:SetScript("OnClick", function() ns.db.tab = t.key; UI.Layout(); UI.Refresh() end)
@@ -823,7 +820,7 @@ local function showAll(list, show)
   for _, x in ipairs(list) do if show then x:Show() else x:Hide() end end
 end
 
-local CARD_H, TILE_H, PLACE_H = 38, 27, 18
+local CARD_H, TILE_H, PLACE_H = 43, 29, 20
 
 local function getTile(i)
   local t = UI.tiles[i]
@@ -832,7 +829,7 @@ local function getTile(i)
   t.label = T.Text(t, "Tiny", T.muted)
   t.label:SetPoint("TOPLEFT", 0, 0)
   t.value = T.Text(t, "Bold")
-  t.value:SetPoint("TOPLEFT", 0, -12)
+  t.value:SetPoint("TOPLEFT", 0, -13)
   UI.tiles[i] = t
   return t
 end
@@ -854,6 +851,7 @@ local function layoutStats(w)
     c:SetPoint("TOPLEFT", (i - 1) * (half + 6), -y)
     c:SetSize(half, CARD_H)
   end
+  UI.spark:SetWidth(math.max(40, math.min(160, half - 78)))
   y = y + CARD_H + 5
   local n = math.max(5, #UI.tileData)
   local cols = math.max(3, math.min(n, math.floor(w / 100)))
@@ -892,12 +890,12 @@ function UI.Layout()
   if not f or not UI.edges then return end
   local w, h = frameSize(f)
   local inner = w - 2 * PAD
-  local all = { UI.stats, UI.mini, UI.lootCheck, UI.lootScroll, UI.bottomScroll, UI.histScroll, UI.bossPane, UI.resetBar }
+  local all = { UI.stats, UI.mini, UI.lootCheck, UI.lootScroll, UI.bottomScroll, UI.histScroll, UI.bossPane, UI.resetBar, UI.tabBar }
   for _, b in ipairs(UI.dungeonTabs) do all[#all + 1] = b end
   for _, b in ipairs(UI.tabs) do all[#all + 1] = b end
   showAll(all, false)
   UI.mini:SetWidth(inner)
-  T.FitScan(f)
+  T.FitDecor(f)
   local top = HEADER_H + 4 + layoutStats(inner) + 4
   if h < top + 6 then
     UI.mode = "compact"
@@ -969,6 +967,10 @@ function UI.PlaceTabs(tabs, inner, y)
     b:SetPoint("TOPLEFT", PAD + (i - 1) * tabW, -y)
     b:Show()
   end
+  UI.tabBar:ClearAllPoints()
+  UI.tabBar:SetPoint("TOPLEFT", PAD, -y)
+  UI.tabBar:SetSize(#tabs * tabW, 22)
+  UI.tabBar:Show()
   return PAD + #tabs * tabW
 end
 
@@ -1112,7 +1114,7 @@ function UI.SourceRows()
         if it.rate and not mobs then
           r = it.rate < 1 and ("%.1f %%"):format(it.rate * 100) or ("%.1f / %s"):format(it.rate, unit)
         end
-        out[#out + 1] = { icon = T.ItemIcon(e.id), left = MUTED .. it.qty .. "×|r " .. T.ItemName(e), right = r,
+        out[#out + 1] = { icon = T.ItemIcon(e.id), left = MUTED .. it.qty .. "×|r " .. T.ItemName(e), right = r, quality = e.quality,
           id = e.id, link = e.link, indent = 8, h = 18 }
       end
     end
@@ -1168,7 +1170,7 @@ function UI.UsedRows()
     local e = it.entry
     local price = it.src and M(it.value) or MUTED .. L"sans prix|r"
     if it.src == "ah" and (e.ahAge or 0) >= ns.Prices.OLD then price = UI.Grey(price) end
-    out[#out + 1] = { icon = T.ItemIcon(e.id), left = MUTED .. e.qty .. "×|r " .. T.ItemName(e), right = price, id = e.id, link = e.link,
+    out[#out + 1] = { icon = T.ItemIcon(e.id), left = MUTED .. e.qty .. "×|r " .. T.ItemName(e), right = price, id = e.id, link = e.link, quality = e.quality,
       click = function() UI.ItemClick({ id = e.id, link = e.link, q = e.quality, n = e.qty, ah = ns.Prices.AHUnit(e), v = e.vendor }) end,
       del = function() put(e.id, -1) end, delTip = L"En retirer un" }
   end
@@ -1178,7 +1180,7 @@ function UI.UsedRows()
     local known = Su.Known()
     if #known == 0 then out[#out + 1] = { left = L"Aucun consommable dans les sacs.", muted = true, indent = 14, h = 18 } end
     for _, k in ipairs(known) do
-      out[#out + 1] = { icon = T.ItemIcon(k.id), left = T.ItemName(k), right = MUTED .. (L"%d en sac"):format(k.n) .. "|r", id = k.id, indent = 14, h = 20,
+      out[#out + 1] = { icon = T.ItemIcon(k.id), left = T.ItemName(k), right = MUTED .. (L"%d en sac"):format(k.n) .. "|r", id = k.id, quality = k.quality, indent = 14, h = 20,
         click = function() put(k.id, 1) end }
     end
   end
@@ -1196,7 +1198,7 @@ function UI.LootRows(titles)
       if titles and #out == 0 then out[1] = { left = L"Objet", middle = L"HV", right = L"PNJ", font = "GPHFontTiny", muted = true, h = 16 } end
       out[#out + 1] = { icon = T.ItemIcon(e.id), left = MUTED .. kept .. "×|r " .. T.ItemName(e),
         middle = ahUnit and ((e.ahAge or 0) >= ns.Prices.OLD and UI.Grey(M(ahUnit * kept)) or M(ahUnit * kept)) or MUTED .. "-|r",
-        right = (e.vendor or 0) > 0 and M(e.vendor * kept) or MUTED .. "-|r", id = e.id, link = e.link, trend = true,
+        right = (e.vendor or 0) > 0 and M(e.vendor * kept) or MUTED .. "-|r", id = e.id, link = e.link, quality = e.quality, trend = true,
         click = function() UI.ItemClick({ id = e.id, link = e.link, q = e.quality, n = kept, ah = ahUnit, v = e.vendor }) end }
     end
   end
@@ -1333,16 +1335,17 @@ local function drawStats(dungeon)
     end
   end
   UI.gphCard.value:SetText(st.gph and M(st.gph) or "-")
+  T.DrawSpark(UI.spark, ns.Session.Get().curve, T.green)
   UI.totalCard.value:SetText(M(st.total))
   -- Consommables utilisés : « Net   20po - 5po » au-dessus du résultat
   UI.totalCard.label:SetText(st.cost > 0 and "Net" or "Total")
   UI.totalCard.note:SetText(st.cost > 0 and M(st.gained) .. T.RED .. " - " .. M(st.cost) .. "|r" or "")
-  local done = st.goal > 0 and st.elapsed / st.goal or 0
+  local done, bosses, killed = st.goal > 0 and st.elapsed / st.goal or 0, 0, 0
   if dungeon then
     local name, p = UI.PlaceName(), UI.stats
     local n, m = 0, 0
     if name then n, m = ns.Dungeon.Progress() end
-    done = m > 0 and n / m or 0
+    done, bosses, killed = m > 0 and n / m or 0, m, n
     p.place:SetText(UI.PlaceMessage() or ns.ZoneText(name) or L"Aucun donjon en cours")
     local run = UI.RunText()
     p.count:SetText(run .. (m > 0 and (run ~= "" and T.SEP or "") .. (L"%d / %d boss"):format(n, m) or ""))
@@ -1351,8 +1354,28 @@ local function drawStats(dungeon)
   end
   if st.target then UI.DrawGoal(st) end
   local c = done >= 1 and T.green or dungeon and T.violet or T.gold
-  UI.progress:SetColorTexture(c[1], c[2], c[3], 1)
-  UI.progress:SetWidth(math.max(0.1, (frameSize(UI.frame) - 2 * PAD) * math.min(1, done)))
+  T.PaintBar(UI.progress, c)
+  local full = frameSize(UI.frame) - 2 * PAD
+  UI.progress:SetWidth(math.max(0.1, full * math.min(1, done)))
+  UI.DrawPips(T.style.pips and bosses <= 16 and bosses or 0, killed, full, c)
+end
+
+-- Une case penchée par boss (0 : le trait habituel).
+function UI.DrawPips(n, killed, full, c)
+  if n > 0 then UI.track:Hide() else UI.track:Show() end
+  local w = (full + 4) / math.max(1, n)
+  for i = 1, math.max(n, #UI.pips) do
+    local t = UI.pips[i]
+    if i <= n then
+      if not t then t = T.Plate(UI.frame, "BORDER", "slot"); UI.pips[i] = t end
+      local k = i <= killed and c or T.line
+      t:SetVertexColor(k[1], k[2], k[3], i <= killed and 1 or 0.16)
+      t:SetSize(w - 4, 5)
+      t:ClearAllPoints()
+      t:SetPoint("TOPLEFT", PAD + (i - 1) * w, -55)
+      t:Show()
+    elseif t then t:Hide() end
+  end
 end
 
 function UI.DrawGoal(st)
@@ -1361,7 +1384,7 @@ function UI.DrawGoal(st)
   g.text:SetText((L"Objectif %s / %s  %s%d %%|r"):format(M(st.total), M(st.target), reached and GREEN or T.GOLD, math.floor(st.targetDone * 100)))
   g.eta:SetText(reached and GREEN .. L"atteint !|r" or st.targetEta and (L"encore %s"):format(durationText(st.targetEta)) or "-")
   local c = reached and T.green or T.gold
-  g.fill:SetColorTexture(c[1], c[2], c[3], 1)
+  T.PaintBar(g.fill, c)
   g.fill:SetWidth(math.max(0.1, ((g:GetWidth() or 0) - 16) * st.targetDone))
 end
 
@@ -1441,6 +1464,8 @@ function UI.Init()
     tick = tick + 1
     ns.Alerts.CheckGoal()
     ns.Alerts.CheckTarget()
+    for _, m in ipairs({ "farm", "dungeon" }) do ns.Session.In(m, ns.Session.Sample) end
+    if T.Check and tick % 5 == 0 then T.Check() end -- l'heure avance (Aurore), le lieu change (Ambiance)
     -- Entrée ratée par les événements du jeu : rattrapée à la seconde suivante.
     if ns.Dungeon.inside then ns.Dungeon.Sync() elseif tick % 3 == 0 then ns.Dungeon.Check() end
     ns.Dungeon.CheckCombat()

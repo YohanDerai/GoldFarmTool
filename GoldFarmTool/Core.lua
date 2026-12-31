@@ -3,7 +3,7 @@ local ADDON_NAME, ns = ...
 ns = ns or {}
 _G.GoldFarmTool = ns
 
-ns.VERSION = "1.9.1"
+ns.VERSION = "2.0.0"
 ns.NAME = ADDON_NAME or "GoldFarmTool"
 
 -- Réglages communs à tous les personnages (GPHDB).
@@ -39,7 +39,7 @@ ns.DEFAULTS = {
   bgAlpha = 0.75,        -- opacité du fond : 0 = transparent, 1 = noir
   portraitSize = 28,     -- portraits des boss (onglet Donjon), en pixels
   lang = nil,            -- fr | en ; nil = celle du jeu
-  theme = "modern",      -- modern | classic | holo | class | faction | murloc | goblin | scourge
+  theme = "modern",      -- modern | aurora | zone | holo | classic | class | faction | murloc | goblin | scourge
   welcomed = false,      -- fenêtre de bienvenue déjà vue
   width = nil,           -- taille de la fenêtre (redimensionnable par les bords)
   height = nil,

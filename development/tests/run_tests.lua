@@ -65,7 +65,10 @@ local function newFrame(kind, name, parent, layer, font)
   function methods:StartSizing(point) self.sizing = point end
   function methods:StopMovingOrSizing() self.sizing = false; self.moving = false end
   function methods:CreateTexture(_, layer) return newFrame("Texture", nil, self, layer) end
-  function methods:SetColorTexture(r, g, b, a) self.color = { r, g, b, a } end
+  function methods:SetColorTexture(r, g, b, a) self.color, self.texture = { r, g, b, a }, nil end
+  function methods:SetVertexColor(r, g, b, a) self.vertex = { r, g, b, a } end
+  function methods:CreateMaskTexture() return newFrame("MaskTexture", nil, self, "MASK") end
+  function methods:CreateLine(_, layer) return newFrame("Line", nil, self, layer) end
   function methods:GetName() return self.name end
   function methods:SetTextColor(r, g, b) self.textColor = { r, g, b } end
   function methods:CreateAnimationGroup() return newFrame("AnimationGroup") end
@@ -934,7 +937,9 @@ test("onglets plats : partagent la largeur, ne dépassent jamais, l'actif est so
   end
   UI.tabs.sources.scripts.OnClick()
   eq(UI.tabs.sources.active, true); eq(UI.tabs.mobs.active, false); eq(UI.tabs.history.active, false)
-  eq(UI.tabs.sources.line.shown, true); eq(UI.tabs.mobs.line.shown, false)
+  eq(UI.tabs.sources.pill.shown, true); eq(UI.tabs.mobs.pill.shown, false) -- Moderne : pastille
+  UI.SetTheme("holo"); eq(UI.tabs.sources.pill.shown, false)
+  eq(UI.tabs.sources.line.shown, true); eq(UI.tabs.mobs.line.shown, false) -- Obsidienne : trait
 end)
 
 -- Historique réel du joueur (06/12/2026), réduit aux champs utiles
@@ -1404,7 +1409,7 @@ test("donjon : chrono au premier combat même après un Annuler, une pause ou un
   -- /gft etat : tout sur quelques lignes
   W.chat = {}; UI.cancelBtn.scripts.OnClick(); go(nil); ns.Commands.Handle("etat")
   local out = table.concat(W.chat, "\n")
-  assert(out:find("version 1.9.1", 1, true) and out:find("dehors", 1, true) and out:find("chrono Donjon : arrêté (bloqué par Annuler)", 1, true)
+  assert(out:find("version 2.0.0", 1, true) and out:find("dehors", 1, true) and out:find("chrono Donjon : arrêté (bloqué par Annuler)", 1, true)
     and out:find("démarrage auto", 1, true), out)
 end)
 
@@ -2396,10 +2401,10 @@ test("langue : donjons, ailes et boss suivent la langue de l'addon, le ciblage g
   for _, d in ipairs(ns.DUNGEONS) do for _, b in ipairs(d.bosses) do if b.fr then eq(D.BossLabel(b), b.fr) end end end
 end)
 
-test("thèmes : huit thèmes, changés en direct, gardés après un /reload", function()
+test("thèmes : dix thèmes, changés en direct, gardés après un /reload", function()
   local ns = boot()
   local UI, T = ns.UI, ns.Theme
-  eq(T.key, "modern"); eq(#T.KEYS, 8)
+  eq(T.key, "modern"); eq(#T.KEYS, 10)
   for _, k in ipairs(T.KEYS) do
     for c, v in pairs(T.THEMES.modern) do assert(type(T.THEMES[k][c]) == "table" and #T.THEMES[k][c] == #v, k .. " " .. c) end
     for _, c in ipairs({ "text", "muted", "label", "gold", "violet", "green" }) do -- lisible sur fond sombre
@@ -2410,10 +2415,10 @@ test("thèmes : huit thèmes, changés en direct, gardés après un /reload", fu
   UI.themeBtns.classic.scripts.OnClick(); eq(ns.db.theme, "classic"); eq(T.gold, gold, "même table"); eq(T.gold[2], 0.82)
   assert(UI.frame.bg.texture:find("Rock", 1, true)); eq(UI.frame.metal.shown, true); assert(UI.resetBtn.back.texture:find("UI-Panel-Button", 1, true))
   UI.SetBgAlpha(0); eq(UI.frame.metal.alpha, 0, "transparent : pas de bordure"); UI.SetBgAlpha(0.75)
-  UI.themeBtns.holo.scripts.OnClick(); eq(UI.frame.metal.shown, false); eq(UI.frame.holo.shown, true); eq(UI.frame.bg.color[4], 0.75)
-  eq(UI.views.farm.label.textColor[1], 0.25, "onglet repeint"); UI.SetSize("mini"); UI.SetSize("normal"); UI.SetView("dungeon"); UI.SetView("farm")
-  ns = boot({ db = ns.db, t = W.t }); eq(ns.Theme.key, "holo"); eq(ns.UI.frame.holo.shown, true)
-  ns.Commands.Handle("theme moderne"); eq(ns.db.theme, "modern"); eq(ns.UI.frame.holo.shown, false); ns.Commands.Handle("theme nimporte"); eq(ns.db.theme, "modern")
+  UI.themeBtns.holo.scripts.OnClick(); eq(UI.frame.metal.shown, false); eq(UI.frame.art[2].texture, "Interface\\AddOns\\GoldFarmTool\\Media\\facets.png"); eq(UI.frame.bg.color[4], 0.75)
+  eq(UI.views.farm.label.textColor[1], 0.37, "onglet repeint"); UI.SetSize("mini"); UI.SetSize("normal"); UI.SetView("dungeon"); UI.SetView("farm")
+  ns = boot({ db = ns.db, t = W.t }); eq(ns.Theme.key, "holo"); eq(ns.UI.frame.art[2].shown, true)
+  ns.Commands.Handle("theme moderne"); eq(ns.db.theme, "modern"); eq(ns.UI.frame.art[2].shown, false, "Moderne : aucun décor"); ns.Commands.Handle("theme nimporte"); eq(ns.db.theme, "modern")
   eq(boot({ db = { theme = "inconnu" } }).Theme.key, "modern")
 end)
 
@@ -2445,21 +2450,21 @@ test("thème couleur de classe : suit la classe du personnage joué, lisible mê
   eq(boot({ db = { theme = "class" } }).Theme.key, "class", "classe inconnue : thème quand même")
 end)
 
-test("thème murloc : bulles, petit murloc qui danse au clic, rien sur les autres fenêtres", function()
+test("thème murloc : fonds marins sans animation, petit murloc qui danse au clic, rien sur les autres fenêtres", function()
   local ns = boot({ db = { theme = "murloc" } })
   local UI, T = ns.UI, ns.Theme
   eq(T.key, "murloc")
-  local d = UI.frame.murlocDeco
-  eq(d.shown, true); eq(#d.bubbles, 7); eq(d.mascot.shown, true)
-  eq(d.mascot.model.kind, "PlayerModel")
-  UI.SetBgAlpha(0); eq(d.bubbles[1].shown, false, "fond transparent : pas de bulles"); eq(d.mascot.shown, true, "le murloc reste")
-  UI.SetBgAlpha(0.8); eq(d.bubbles[1].shown, true); eq(d.bubbles[1].anim.playing, true)
+  local d, art = UI.frame.murlocDeco, UI.frame.art
+  eq(d.shown, true); eq(d.mascot.shown, true); eq(d.mascot.model.kind, "PlayerModel")
+  assert(art[3].texture:find("kelp", 1, true)); eq(art[3].shown, true)
+  UI.SetBgAlpha(0); eq(art[3].shown, false, "fond transparent : pas de décor"); eq(d.mascot.shown, true, "le murloc reste")
+  UI.SetBgAlpha(0.8); eq(art[3].shown, true)
   local anim
   d.mascot.model.SetAnimation = function(_, a) anim = a end
   d.mascot.scripts.OnClick(d.mascot); eq(anim, 69, "il danse")
   W.afters[#W.afters](); eq(anim, 0, "puis se calme")
   UI.ToggleOptions(); eq(UI.options.murlocDeco.mascot, nil, "un seul murloc")
-  ns.Commands.Handle("theme modern"); eq(d.shown, false); eq(d.mascot.shown, false); eq(d.bubbles[1].anim.playing, false)
+  ns.Commands.Handle("theme modern"); eq(d.shown, false); eq(d.mascot.shown, false); eq(art[3].shown, false)
   ns.Commands.Handle("theme murloc"); eq(ns.db.theme, "murloc"); eq(d.mascot.shown, true)
 end)
 
@@ -2469,14 +2474,14 @@ test("thème faction : Horde rouge, Alliance bleu et or, blason ; scènes gobeli
   local ns = boot({ db = { theme = "faction" } })
   local T = ns.Theme
   eq(T.key, "faction"); eq(T.line[1], 0.62, "rouge Horde, pas trop vif")
-  local e = ns.UI.frame.factionDeco.emblem
+  local e = ns.UI.frame.art.emblem
   eq(e.shown, true); eq(e.texture, "Interface\\Timer\\Horde-Logo"); eq(e.alpha, 0.22 * 0.75, "suit le fond")
   ns.UI.SetBgAlpha(0); eq(e.shown, false, "fond transparent : pas de blason"); ns.UI.SetBgAlpha(0.75)
   eq(ns.UI.frame.factionDeco.shown, true); eq(ns.UI.frame.factionDeco.crest.texture, "Interface\\TargetingFrame\\UI-PVP-Horde")
   faction = "Alliance"
   ns = boot({ db = ns.db, t = W.t }); T = ns.Theme
   eq(T.line[3], 1, "bleu Alliance"); eq(T.gold[2], 0.82, "et or"); eq(ns.UI.frame.factionDeco.crest.texture, "Interface\\TargetingFrame\\UI-PVP-Alliance")
-  eq(ns.UI.frame.factionDeco.emblem.texture, "Interface\\Timer\\Alliance-Logo")
+  eq(ns.UI.frame.art.emblem.texture, "Interface\\Timer\\Alliance-Logo")
   for name, f in pairs(T.FACTIONS) do
     for _, c in ipairs({ "gold", "violet", "label" }) do
       local v = f[c]; assert(0.3 * v[1] + 0.59 * v[2] + 0.11 * v[3] > 0.55, name .. " " .. c .. " trop sombre")
@@ -2488,12 +2493,11 @@ test("thème faction : Horde rouge, Alliance bleu et or, blason ; scènes gobeli
   eq(T.key, "faction"); eq(T.line[1], 1); eq(ns.UI.frame.factionDeco.crest.shown, false)
   faction = "Horde"; fire("PLAYER_ENTERING_WORLD"); eq(T.line[1], 0.62); eq(ns.UI.frame.factionDeco.crest.shown, true)
   _G.UnitFactionGroup = nil
-  -- Gobelin : pièces d'or qui tombent du haut, un gobelin qui s'active au clic
+  -- Gobelin : un tas d'or, un gobelin qui s'active au clic
   ns = boot({ db = { theme = "goblin" } })
   local UI = ns.UI
   local d = UI.frame.goblinDeco
-  eq(d.shown, true); eq(#d.bubbles, 11, "5 pièces et 6 étincelles"); eq(d.bubbles[6].group.twinkle, true); eq(d.gilt ~= nil, true, "bordure dorée"); eq(d.bubbles[1].texture, "Interface\\MoneyFrame\\UI-GoldIcon")
-  eq(d.bubbles[1].points[1][1], "TOPLEFT", "les pièces partent du haut")
+  eq(d.shown, true); assert(UI.frame.art[4].texture:find("coins", 1, true), "tas d'or")
   local anim
   d.mascot.model.SetAnimation = function(_, a) anim = a end
   d.mascot.model.HasAnimation = function(_, a) return a == 62 or a == 49 end -- comme le gobelin en jeu
@@ -2503,27 +2507,100 @@ test("thème faction : Horde rouge, Alliance bleu et or, blason ; scènes gobeli
   d.mascot.scripts.OnClick(d.mascot); eq(anim, 62)
   d.mascot.model.HasAnimation = function(_, a) return a == 61 end; d.mascot.anims = nil
   d.mascot.scripts.OnClick(d.mascot); eq(anim, 61, "aucune prévue : une animation de secours")
-  eq(d.chest.kind, "PlayerModel"); eq(d.chest.shown, true, "coffre au trésor dans le fond")
-  eq(d.back.strata, "BACKGROUND", "coffre derrière le contenu"); eq(d.back.bg.color[4], 0.75, "le fond passe sous le coffre"); eq(UI.frame.bg.color[4], 0)
-  UI.SetBgAlpha(0); eq(d.chest.shown, false, "fond transparent : pas de coffre"); UI.SetBgAlpha(0.75)
-  UI.ToggleOptions(); eq(UI.options.goblinDeco.mascot, nil, "un seul gobelin"); eq(UI.options.goblinDeco.chest, nil)
-  -- Fléau : brume qui monte, une goule qui rugit ; l'autre mascotte disparaît
+  UI.ToggleOptions(); eq(UI.options.goblinDeco.mascot, nil, "un seul gobelin")
+  -- Fléau : cercle runique, nécropole, une goule ; l'autre mascotte disparaît
   ns.Commands.Handle("theme fléau"); eq(ns.db.theme, "scourge")
   local g = UI.frame.scourgeDeco
   eq(g.shown, true); eq(d.shown, false); eq(d.mascot.shown, false); eq(g.mascot.shown, true)
-  eq(#g.bubbles, 6, "gouttes de sang et crânes"); eq(g.emblem.shown, true); eq(g.emblem.texture, 195094)
-  eq(g.bubbles[1].points[1][1], "TOPLEFT", "les gouttes tombent"); eq(g.bubbles[1].group.color[1], 0.55, "rouge sang")
-  eq(g.bubbles[4].texture, "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"); eq(g.bubbles[1].waiting, true, "la première goutte attend son tour")
-  g.clock = 0; g.scripts.OnUpdate(g, 1); assert(g.emblem.alpha > 0.35 * 0.75, "le cercle s'allume")
-  g.scripts.OnUpdate(g, 2); assert(g.emblem.alpha < 0.35 * 0.75, "puis s'éteint")
-  eq(d.shown, false, "le coffre part avec le gobelin"); eq(g.back, nil, "rien d'autre que le cercle")
-  ns.Commands.Handle("theme fléau"); eq(g.emblem.alpha, 0.35 * 0.75, "suit le fond")
+  eq(UI.frame.art[2].texture, 195094, "cercle runique"); assert(UI.frame.art[3].texture:find("spires", 1, true), "nécropole")
   g.mascot.model.SetAnimation = function(_, a) anim = a end
   g.mascot.scripts.OnClick(g.mascot); eq(anim, 61, "la goule dévore")
   ns.Commands.Handle("theme gobelin"); eq(ns.db.theme, "goblin"); eq(g.mascot.shown, false); eq(d.mascot.shown, true)
-  ns.Commands.Handle("theme moderne"); eq(UI.frame.bg.color[4], 0.75, "fond normal hors des scènes 3D"); ns.Commands.Handle("theme gobelin")
   ns.Commands.Handle("theme faction"); eq(ns.db.theme, "faction"); eq(d.mascot.shown, false)
-  ns.Commands.Handle("theme moderne"); eq(UI.frame.factionDeco.emblem.shown, false)
+  ns.Commands.Handle("theme moderne"); eq(UI.frame.factionDeco.shown, false); for i = 1, #UI.frame.art do eq(UI.frame.art[i].shown, false) end
+end)
+
+test("thème Aurore : le ciel suit l'heure du jeu, en fondu ; les textes restent lisibles", function()
+  local hour, minute = 12, 0
+  _G.GetGameTime = function() return hour, minute end
+  local ns = boot({ db = { theme = "aurora" } })
+  local T, Sk, UI = ns.Theme, ns.Skins, ns.UI
+  local function lit(c) return 0.3 * c[1] + 0.59 * c[2] + 0.11 * c[3] end
+  local noon = lit(T.Scene("aurora").sky[1]); hour = 0
+  assert(noon > 2 * lit(T.Scene("aurora").sky[1]), "midi plus clair que minuit")
+  eq(Sk.Sky(0).stars, 0.95); eq(Sk.Sky(12).stars, 0); assert(Sk.Sky(18.5).glowa > Sk.Sky(12).glowa, "le soir rougeoie")
+  -- Fondu : jamais de saut d'une minute à l'autre, y compris à minuit ; accents et textes toujours clairs
+  local before = Sk.Sky(24 - 1 / 60)
+  for m = 0, 24 * 60 - 1 do
+    local s = Sk.Sky(m / 60)
+    for _, k in ipairs({ "top", "low", "far", "near", "glow" }) do for i = 1, 3 do assert(math.abs(s[k][i] - before[k][i]) < 0.02, k .. " saute à " .. m / 60) end end
+    for _, k in ipairs({ "gold", "violet", "muted" }) do assert(lit(s[k]) > 0.55, k .. " trop sombre à " .. m / 60) end
+    before = s
+  end
+  -- L'heure avance : la fenêtre se repeint toute seule, sans changer de thème
+  hour = 12; T.Check(); local day = UI.frame.art.scene; T.Check(); eq(UI.frame.art.scene, day, "même heure : rien à refaire")
+  hour = 19; T.Check(); assert(UI.frame.art.scene ~= day, "repeinte"); eq(ns.db.theme, "aurora")
+  _G.GetGameTime = nil
+end)
+
+test("thème Ambiance : décor selon la zone ou le donjon, repeint en changeant de lieu", function()
+  _G.C_Map = { GetAreaInfo = function(id) return ({ [46] = "Steppes ardentes", [33] = "Vallée de Strangleronce", [1519] = "Hurlevent" })[id] end }
+  local ns = boot({ db = { theme = "zone" } })
+  W.zone = "Steppes ardentes"; fire("ZONE_CHANGED_NEW_AREA")
+  local T, Sk, UI = ns.Theme, ns.Skins, ns.UI
+  eq(Sk.Biome(), "lava"); eq(UI.frame.art.scene.name, "lava"); local gold = T.gold[2]
+  W.zone = "Vallée de Strangleronce"; fire("ZONE_CHANGED_NEW_AREA"); eq(UI.frame.art.scene.name, "jungle"); assert(T.gold[2] ~= gold, "couleurs du lieu")
+  W.inst = { name = "Pic Rochenoire", map = 229 }; fire("PLAYER_ENTERING_WORLD"); eq(UI.frame.art.scene.name, "lava", "même décor que les Steppes ardentes")
+  W.inst = { name = "Monastère écarlate", map = 189 }; eq(Sk.Biome(), "scarlet"); W.inst = { name = "Donjon inconnu", map = 99999 }; W.zone = "Ailleurs"; eq(Sk.Biome(), "cave")
+  W.inst = nil; eq(Sk.Biome(), "forest")
+  for name in pairs(Sk.BIOMES) do
+    T.Scene("zone", name)
+    for _, c in ipairs({ "gold", "violet", "muted" }) do local v = T.THEMES.zone[c]; assert(0.3 * v[1] + 0.59 * v[2] + 0.11 * v[3] > 0.55, name .. " " .. c .. " trop sombre") end
+  end
+  _G.C_Map = nil
+end)
+
+test("décors : chaque image existe, aucune animation de fond", function()
+  local ns = boot()
+  local Sk, T, seen = ns.Skins, ns.Theme, {}
+  local function look(scene) for _, l in ipairs(scene.layers) do if type(l.file) == "string" and not l.file:find("\\", 1, true) then seen[l.file .. ".png"] = true end end end
+  for name in pairs(Sk.BIOMES) do look(T.Scene("zone", name)) end
+  for h = 0, 23 do look(T.Scene("aurora", h)) end
+  for _, k in ipairs({ "holo", "classic", "murloc", "goblin", "scourge" }) do look(T.Scene(k)) end
+  look(Sk.Tinted({ 1, 0, 0 })); look(Sk.Faction("Horde")); look(Sk.Faction("Alliance"))
+  local made = 0
+  local create = _G.CreateFrame
+  _G.CreateFrame = function(...) local f = create(...); f.CreateAnimationGroup = function() made = made + 1 end; return f end
+  for _, k in ipairs(T.KEYS) do ns.UI.SetTheme(k) end
+  _G.CreateFrame = create
+  eq(made, 0, "aucune animation créée par un thème")
+  local n = 0
+  for file in pairs(seen) do n = n + 1; local h = io.open(here .. "/../../GoldFarmTool/Media/" .. file, "rb"); assert(h, "image absente : " .. file); h:close() end
+  assert(n > 20)
+end)
+
+test("options : le thème se choisit dans un menu déroulant", function()
+  local ns = boot()
+  local UI, T = ns.UI, ns.Theme
+  UI.ToggleOptions(); local d = UI.themeMenu
+  eq(d.menu.shown, false); d.scripts.OnClick(d); eq(d.menu.shown, true)
+  for _, k in ipairs(T.KEYS) do assert(d.items[k], k) end
+  d.items.aurora.scripts.OnClick(d.items.aurora); eq(ns.db.theme, "aurora"); eq(d.menu.shown, false, "se referme")
+  eq(d.text, "Aurore"); ns.Commands.Handle("theme obsidienne"); eq(ns.db.theme, "holo"); eq(d.text, "Obsidienne")
+  ns.Commands.Handle("theme ambiance"); eq(ns.db.theme, "zone")
+end)
+
+test("courbe d'or par heure : un point toutes les 10 s, 40 au plus sur toute la session, gardée après /reload", function()
+  local ns = boot()
+  local S, UI = ns.Session, ns.UI
+  S.Start(); S.AddMoney(100000, { cat = "mobs" })
+  wait(20); UI.onTick(); eq(S.Get().curve, nil, "trop tôt : le chiffre ne veut rien dire")
+  for _ = 1, 1200 do wait(5); UI.onTick() end
+  local c = S.Get().curve
+  assert(#c >= 20 and #c < 40, #c); eq(c.step, 160); assert(c[1] > c[#c], "l'or par heure baisse quand on ne gagne rien")
+  S.Pause(); local n = #c; for _ = 1, 100 do wait(10); UI.onTick() end; eq(#c, n, "en pause : rien")
+  ns = boot({ db = ns.db, charDB = ns.char, t = W.t }); eq(#ns.Session.Get().curve, n)
+  ns.Session.Reset(); eq(ns.Session.Get().curve, nil, "nouvelle session"); eq(ns.char.history[1].curve, nil)
 end)
 
 test("objectif d'or : barre, temps estimé, annoncé une fois, réglé par /gft cible ou les options", function()

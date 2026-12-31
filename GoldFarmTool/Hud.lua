@@ -94,12 +94,12 @@ local function itemIcon(id)
   return "Interface\\Icons\\INV_Misc_QuestionMark"
 end
 
-local QUALITY = { [0] = "9d9d9d", "ffffff", "1eff00", "0070dd", "a335ee", "ff8000" }
+local QUALITY = { [0] = "9d9d9d", "ffffff", "1eff00", "6fb6ff", "c68aff", "ff8000" }
 
 local function newRow(parent)
   local r = _G.CreateFrame("Frame", nil, parent)
   r:SetSize(parent:GetWidth(), ROW_H)
-  r.bg = T.Fill(r, "BACKGROUND", T.dark, 1)
+  r.bg = T.Plate(r, "BACKGROUND", "card", T.dark, 1)
   r.bg:SetAllPoints(r)
   r.icon = r:CreateTexture(nil, "ARTWORK")
   r.icon:SetSize(ROW_H - 4, ROW_H - 4)

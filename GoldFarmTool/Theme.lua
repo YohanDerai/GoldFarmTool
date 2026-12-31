@@ -1,51 +1,57 @@
--- Theme.lua : l'apparence de GFT. Huit thèmes, polices, couleurs, et les briques de l'interface
--- (boutons plats, onglets soulignés, curseurs, listes en colonnes avec barre de défilement fine).
+-- Theme.lua : l'apparence de GFT. Dix thèmes, une police, les couleurs, et les briques de l'interface
+-- (fenêtres et boutons aux coins ronds ou coupés, onglets, curseurs, menus, courbe, listes en colonnes). Décors : Skins.lua.
 local _, ns = ...
 local L = ns.L
 local T = ns.Module("Theme")
+local Sk = ns.Skins
 
 local ROCK, BORDER = "Interface\\FrameGeneral\\UI-Background-Rock", "Interface\\DialogFrame\\UI-DialogBox-Border"
 local BUTTON, GLOW = "Interface\\Buttons\\UI-Panel-Button-Up", "Interface\\Buttons\\UI-Panel-Button-Highlight"
+local FOLDER = "Interface\\AddOns\\" .. ns.NAME .. "\\"
+local MEDIA = FOLDER .. "Media\\"
 
 -- Thèmes. Couleurs : rouge, vert, bleu de 0 à 1. gold = accent Farming, violet = accent Donjon, label = texte des boutons,
 -- line = traits et survols, dark = fond des boutons, bg = fond de la fenêtre, panel = fond des options.
-T.KEYS = { "modern", "classic", "holo", "class", "faction", "murloc", "goblin", "scourge" }
+T.KEYS = { "modern", "aurora", "zone", "holo", "classic", "class", "faction", "murloc", "goblin", "scourge" }
+T.NAMES = { modern = ns.K"Moderne", aurora = ns.K"Aurore", zone = ns.K"Ambiance", holo = ns.K"Obsidienne", classic = ns.K"Classique", class = ns.K"Classe",
+  faction = "Faction", murloc = "Murloc", goblin = ns.K"Gobelin", scourge = ns.K"Fléau" }
+local COLORS = { "gold", "violet", "green", "red", "text", "muted", "label", "line", "dark", "bg", "panel" }
 T.THEMES = {
+  -- Le plus simple : un fond uni, rien de plus
   modern = { gold = { 1, 0.79, 0.30 }, violet = { 0.72, 0.60, 1 }, green = { 0.36, 0.89, 0.56 }, red = { 1, 0.42, 0.42 },
-    text = { 0.95, 0.95, 0.97 }, muted = { 0.76, 0.79, 0.85 }, label = { 0.95, 0.95, 0.97 }, line = { 1, 1, 1 },
-    dark = { 0.09, 0.10, 0.13 }, bg = { 0, 0, 0 }, panel = { 0.04, 0.045, 0.06 } },
+    text = { 0.95, 0.95, 0.97 }, muted = { 0.70, 0.73, 0.80 }, label = { 0.95, 0.95, 0.97 }, line = { 1, 1, 1 },
+    dark = { 0.13, 0.14, 0.18 }, bg = { 0, 0, 0 }, panel = { 0.055, 0.06, 0.078 } },
+  aurora = {}, zone = {}, -- remplis par Sk.Paint : heure du jeu, lieu
+  -- Obsidienne : facettes de verre volcanique, angles coupés, cyan
+  holo = { gold = { 0.37, 0.88, 0.90 }, violet = { 0.37, 0.88, 0.90 }, green = { 0.44, 0.94, 0.69 }, red = { 1, 0.49, 0.53 },
+    text = { 0.92, 0.96, 0.97 }, muted = { 0.62, 0.73, 0.78 }, label = { 0.92, 0.96, 0.97 }, line = { 0.37, 0.88, 0.90 },
+    dark = { 0.05, 0.10, 0.13 }, bg = { 0.045, 0.085, 0.115 }, panel = { 0.045, 0.085, 0.115 } },
   -- L'interface d'origine de WoW : pierre, bordure de métal, boutons rouges, texte doré
   classic = { gold = { 1, 0.82, 0 }, violet = { 0.80, 0.56, 1 }, green = { 0.25, 1, 0.25 }, red = { 1, 0.30, 0.25 },
-    text = { 1, 1, 1 }, muted = { 0.86, 0.78, 0.62 }, label = { 1, 0.82, 0 }, line = { 1, 0.90, 0.70 },
-    dark = { 0.10, 0.07, 0.05 }, bg = { 0.5, 0.46, 0.42 }, panel = { 0.5, 0.46, 0.42 }, game = true },
-  -- Hologramme gnome : verre bleu nuit, cyan et magenta, coins lumineux, ligne qui balaie la fenêtre
-  holo = { gold = { 0.25, 0.93, 1 }, violet = { 1, 0.45, 0.88 }, green = { 0.35, 1, 0.72 }, red = { 1, 0.38, 0.48 },
-    text = { 0.88, 0.98, 1 }, muted = { 0.56, 0.80, 0.90 }, label = { 0.70, 0.96, 1 }, line = { 0.35, 0.90, 1 },
-    dark = { 0.01, 0.10, 0.16 }, bg = { 0.005, 0.045, 0.09 }, panel = { 0.01, 0.06, 0.11 } },
-  -- Couleur de classe : rempli par classTheme() avec la couleur de la classe du personnage joué
-  class = {},
-  -- Murloc : fonds marins, vert murloc, nageoires orange, bulles et un petit murloc sur la fenêtre. Mrglglgl !
-  murloc = { gold = { 0.52, 0.96, 0.38 }, violet = { 1, 0.60, 0.28 }, green = { 0.38, 1, 0.78 }, red = { 1, 0.42, 0.36 },
-    text = { 0.90, 1, 0.94 }, muted = { 0.62, 0.86, 0.80 }, label = { 0.82, 1, 0.76 }, line = { 0.36, 0.95, 0.86 },
-    dark = { 0.02, 0.17, 0.16 }, bg = { 0.01, 0.07, 0.09 }, panel = { 0.015, 0.09, 0.10 }, titles = "Fonts\\SKURRI.TTF" },
-  -- Faction : rempli par factionTheme(), rouge et noir pour la Horde, bleu et or pour l'Alliance, avec le blason
-  faction = {},
-  -- Gobelin : or, vert billet, pièces qui tombent et un gobelin qui compte ses sous. Le temps, c'est de l'argent !
-  goblin = { gold = { 1, 0.82, 0.18 }, violet = { 0.42, 0.90, 0.40 }, green = { 0.45, 0.95, 0.40 }, red = { 1, 0.40, 0.32 },
-    text = { 1, 0.96, 0.84 }, muted = { 0.86, 0.76, 0.50 }, label = { 1, 0.85, 0.38 }, line = { 1, 0.76, 0.12 },
-    dark = { 0.16, 0.11, 0.03 }, bg = { 0.07, 0.045, 0.01 }, panel = { 0.10, 0.065, 0.015 }, titles = "Fonts\\MORPHEUS.TTF" },
-  -- Fléau : vert peste, jaune pus et rouge sang, cercle runique des nécropoles en fond, une goule sur la fenêtre
-  scourge = { gold = { 0.70, 0.80, 0.32 }, violet = { 0.85, 0.48, 0.42 }, green = { 0.55, 0.90, 0.40 }, red = { 1, 0.36, 0.36 },
-    text = { 0.90, 0.90, 0.82 }, muted = { 0.72, 0.70, 0.55 }, label = { 0.86, 0.78, 0.40 }, line = { 0.45, 0.55, 0.15 },
-    dark = { 0.08, 0.06, 0.03 }, bg = { 0.025, 0.02, 0.01 }, panel = { 0.04, 0.03, 0.015 }, titles = "Fonts\\MORPHEUS.TTF" },
+    text = { 1, 1, 1 }, muted = { 0.86, 0.78, 0.62 }, label = { 1, 0.82, 0 }, line = { 1, 0.80, 0.48 },
+    dark = { 0.10, 0.07, 0.05 }, bg = { 0.5, 0.46, 0.42 }, panel = { 0.5, 0.46, 0.42 } },
+  class = {}, -- rempli par classTheme() avec la couleur de la classe du personnage joué
+  faction = {}, -- rempli par factionTheme() : rouge et noir pour la Horde, bleu et or pour l'Alliance, avec le blason
+  -- Murloc : fonds marins, vert murloc, nageoires orange, algues et un petit murloc sur la fenêtre. Mrglglgl !
+  murloc = { gold = { 0.62, 0.98, 0.48 }, violet = { 1, 0.68, 0.38 }, green = { 0.42, 1, 0.78 }, red = { 1, 0.50, 0.44 },
+    text = { 0.92, 1, 0.96 }, muted = { 0.66, 0.88, 0.84 }, label = { 0.90, 1, 0.94 }, line = { 0.36, 0.95, 0.86 },
+    dark = { 0.01, 0.14, 0.15 }, bg = { 0.01, 0.10, 0.12 }, panel = { 0.01, 0.10, 0.12 } },
+  -- Gobelin : un tas d'or, vert billet et un gobelin qui compte ses sous. Le temps, c'est de l'argent !
+  goblin = { gold = { 1, 0.82, 0.22 }, violet = { 0.55, 0.93, 0.44 }, green = { 0.52, 0.96, 0.44 }, red = { 1, 0.48, 0.38 },
+    text = { 1, 0.97, 0.88 }, muted = { 0.88, 0.79, 0.56 }, label = { 1, 0.90, 0.56 }, line = { 1, 0.78, 0.20 },
+    dark = { 0.15, 0.10, 0.02 }, bg = { 0.09, 0.06, 0.012 }, panel = { 0.09, 0.06, 0.012 } },
+  -- Fléau : nécropole dans la brume verte, cercle runique, une goule sur la fenêtre
+  scourge = { gold = { 0.80, 0.90, 0.40 }, violet = { 0.93, 0.56, 0.48 }, green = { 0.60, 0.93, 0.42 }, red = { 1, 0.42, 0.40 },
+    text = { 0.93, 0.95, 0.86 }, muted = { 0.74, 0.76, 0.60 }, label = { 0.90, 0.93, 0.70 }, line = { 0.62, 0.80, 0.26 },
+    dark = { 0.06, 0.08, 0.03 }, bg = { 0.04, 0.055, 0.02 }, panel = { 0.04, 0.055, 0.02 } },
 }
 
 -- Couleurs de faction : accent, accent Donjon, texte des boutons, traits, fonds.
 T.FACTIONS = {
-  Horde = { gold = { 0.93, 0.47, 0.38 }, violet = { 0.95, 0.64, 0.32 }, label = { 0.95, 0.80, 0.74 }, line = { 0.62, 0.13, 0.10 },
-    dark = { 0.12, 0.045, 0.04 }, bg = { 0.035, 0.005, 0.005 }, panel = { 0.06, 0.02, 0.02 } },
-  Alliance = { gold = { 1, 0.82, 0.25 }, violet = { 0.48, 0.70, 1 }, label = { 0.80, 0.88, 1 }, line = { 0.25, 0.50, 1 },
-    dark = { 0.05, 0.07, 0.15 }, bg = { 0, 0.01, 0.05 }, panel = { 0.02, 0.03, 0.08 } },
+  Horde = { gold = { 1, 0.62, 0.40 }, violet = { 1, 0.70, 0.36 }, label = { 1, 0.90, 0.84 }, line = { 0.62, 0.13, 0.10 },
+    dark = { 0.14, 0.03, 0.025 }, bg = { 0.08, 0.015, 0.015 }, panel = { 0.08, 0.015, 0.015 } },
+  Alliance = { gold = { 1, 0.82, 0.25 }, violet = { 0.56, 0.76, 1 }, label = { 0.88, 0.93, 1 }, line = { 0.25, 0.50, 1 },
+    dark = { 0.03, 0.06, 0.16 }, bg = { 0.015, 0.035, 0.11 }, panel = { 0.015, 0.035, 0.11 } },
 }
 
 -- Couleurs de classe de WoW Forever (table ChrClasses du jeu), si le jeu ne donne pas RAID_CLASS_COLORS.
@@ -78,6 +84,13 @@ local function readable(c, min)
   return mix(c, { 1, 1, 1 }, t)
 end
 
+-- Décor en cours de chaque thème (voir Skins.lua). what : heure ou lieu imposé.
+local scenes = {}
+function T.Scene(key, what)
+  if key == "aurora" or key == "zone" then return Sk.Paint(key, T.THEMES[key], what) end
+  return scenes[key] or Sk.Paint(key)
+end
+
 -- Remplit le thème « classe » sur place (les aperçus gardent la même table).
 local function classTheme(c)
   local th, base = T.THEMES.class, T.THEMES.modern
@@ -86,8 +99,10 @@ local function classTheme(c)
   th.violet = th.gold -- Farming et Donjon : la même couleur, celle de la classe
   th.label, th.line = readable(mix(c, { 1, 1, 1 }, 0.55), 0.75), c
   th.dark = mix({ 0.07, 0.075, 0.09 }, c, 0.16)
-  th.bg, th.panel = mix({ 0, 0, 0 }, c, 0.07), mix({ 0.03, 0.035, 0.045 }, c, 0.09)
+  th.bg = mix({ 0.03, 0.03, 0.04 }, c, 0.08)
+  th.panel = th.bg
   th.classFile = T.PlayerClass()
+  scenes.class = Sk.Tinted(c, 0.5 - 0.22 * light(c)) -- couleurs claires : ciel plus sombre, pour garder un texte lisible
 end
 classTheme(T.ClassColor())
 
@@ -104,10 +119,12 @@ local function factionTheme(faction)
   for k, v in pairs(T.THEMES.modern) do th[k] = v end
   for k, v in pairs(T.FACTIONS[faction] or {}) do th[k] = v end
   th.faction = T.FACTIONS[faction] and faction or nil
+  scenes.faction = Sk.Faction(th.faction)
 end
 factionTheme(T.PlayerFaction())
+T.Scene("aurora"); T.Scene("zone")
 T.key = "modern"
-for k in pairs(T.THEMES.modern) do T[k] = {} end -- mêmes tables pour tous les thèmes : seules les valeurs changent
+for _, k in ipairs(COLORS) do T[k] = {} end -- mêmes tables pour tous les thèmes : seules les valeurs changent
 
 local function hex(c)
   local function b(v) return math.floor(v * 255 + 0.5) end
@@ -116,32 +133,35 @@ end
 
 local function setColors(key)
   T.key = T.THEMES[key] and key or "modern"
-  -- Le personnage a pu changer depuis le chargement
+  T.style = Sk.STYLE[T.key]
+  -- Le personnage a pu changer depuis le chargement ; l'heure et le lieu aussi
   if T.key == "class" then classTheme(T.ClassColor()) end
   if T.key == "faction" then factionTheme(T.PlayerFaction()) end
-  for k, c in pairs(T.THEMES[T.key]) do if type(c) == "table" then for i = 1, 3 do T[k][i] = c[i] end end end
+  T.Scene(T.key)
+  T.sceneSig = Sk.Signature(T.key)
+  for _, k in ipairs(COLORS) do for i = 1, 3 do T[k][i] = T.THEMES[T.key][k][i] end end
   T.MUTED, T.TEXT, T.GREEN, T.RED, T.GOLD = hex(T.muted), hex(T.text), hex(T.green), hex(T.red), hex(T.gold)
   T.SEP = T.MUTED .. " · |r"
 end
 setColors("modern")
 
+-- Aurore et Ambiance : vrai si l'heure ou le lieu demande un autre décor.
+function T.Stale() return Sk.Signature(T.key) ~= T.sceneSig end
+
 -- Tout ce qui est peint ou écrit, pour changer de thème ou de langue en direct.
-local painted, filled, buttons, said, listeners = {}, {}, {}, {}, {}
+local painted, filled, shaped, buttons, tabs, said, listeners = {}, {}, {}, {}, {}, {}, {}
 
 --------------------------------------------------------------------------------
--- Polices : Inter (licence libre OFL, dossier Fonts). Thème classique : celle du jeu. Secours : Arial Narrow du jeu.
+-- Police : Outfit (licence libre OFL, dossier Fonts), la même partout. Alphabets qu'elle n'a pas (russe, chinois, coréen) :
+-- la police du jeu.
 --------------------------------------------------------------------------------
-local MEDIUM, BOLD = "Interface\\AddOns\\" .. ns.NAME .. "\\Fonts\\Inter-Medium.ttf", "Interface\\AddOns\\" .. ns.NAME .. "\\Fonts\\Inter-SemiBold.ttf"
-local FONTS = { GPHFontTiny = { MEDIUM, 10 }, GPHFontSmall = { MEDIUM, 11 }, GPHFontBody = { MEDIUM, 12 }, GPHFontBold = { BOLD, 11 },
-  GPHFontTab = { BOLD, 12 }, GPHFontBig = { BOLD, 17 }, GPHFontTimer = { BOLD, 20 }, GPHFontClose = { MEDIUM, 18 } }
-
--- titles : police des gros textes (chrono, titres) pour les thèmes qui en ont une.
-local TITLES = { GPHFontTimer = true, GPHFontBig = true }
-function T.FontFile(key, file, name)
-  local th = T.THEMES[key]
-  if th.game then return _G.STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF" end
-  return th.titles and TITLES[name] and th.titles or file or BOLD
-end
+local OTHER = { ruRU = true, zhCN = true, zhTW = true, koKR = true }
+local own = not OTHER[ns.Call("GetLocale") or ""]
+local MEDIUM = own and FOLDER .. "Fonts\\Outfit-Medium.ttf" or _G.STANDARD_TEXT_FONT
+local BOLD = own and FOLDER .. "Fonts\\Outfit-SemiBold.ttf" or _G.STANDARD_TEXT_FONT
+local FONTS = { GPHFontTiny = { MEDIUM, 11 }, GPHFontSmall = { MEDIUM, 12 }, GPHFontBody = { MEDIUM, 13 }, GPHFontBold = { BOLD, 12 },
+  GPHFontTab = { BOLD, 13 }, GPHFontBig = { BOLD, 19 }, GPHFontTimer = { BOLD, 24 }, GPHFontClose = { MEDIUM, 20 } }
+T.FONT = BOLD
 
 -- outline : contour noir autour des lettres, quand il n'y a pas (ou peu) de fond derrière.
 T.fonts = {}
@@ -154,12 +174,12 @@ function T.ApplyFonts(outline)
     if not f then
       f = _G.CreateFont(name)
       T.fonts[name] = f
-      f:SetShadowColor(0, 0, 0, 0.9)
+      f:SetShadowColor(0, 0, 0, 0.75)
       f:SetShadowOffset(1, -1)
     end
     f:SetTextColor(T.text[1], T.text[2], T.text[3])
-    pcall(f.SetFont, f, "Fonts\\ARIALN.TTF", d[2] + 1, flags)
-    pcall(f.SetFont, f, T.FontFile(T.key, d[1], name), d[2] + (T.THEMES[T.key].titles and TITLES[name] and 3 or 0), flags)
+    pcall(f.SetFont, f, "Fonts\\ARIALN.TTF", d[2], flags)
+    pcall(f.SetFont, f, d[1], d[2], flags)
   end
 end
 T.ApplyFonts(false)
@@ -193,39 +213,116 @@ function T.Fill(parent, layer, c, a)
 end
 
 --------------------------------------------------------------------------------
--- Boutons et onglets
+-- Formes : images blanches de Media, étirées sans déformer leurs coins, puis teintées.
 --------------------------------------------------------------------------------
--- Cadre fait de 4 traits.
-function T.Box(parent, layer, size)
-  local box = {}
-  for i, p in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
-    local t = parent:CreateTexture(nil, layer)
-    t:SetPoint(i < 3 and p .. "LEFT" or "TOP" .. p, 0, 0)
-    t:SetPoint(i < 3 and p .. "RIGHT" or "BOTTOM" .. p, 0, 0)
-    if i < 3 then t:SetHeight(size) else t:SetWidth(size) end
-    box[i] = t
-  end
-  return box
+-- { image, coin gauche/droite, coin haut/bas } par taille : fenêtre, carte, bouton, icône, barre, case de reset.
+local ROUND = { win = { "round12", 12 }, card = { "round8", 8 }, small = { "round6", 6 }, mini = { "round4", 4 }, bar = { "round2", 2 }, slot = { "round6", 6 },
+  bold = { "round8bold", 8 }, icon = { "icon" } } -- icon : image entière étirée, la découpe en neuf rate sur les icônes du jeu
+local SLANT = { "slant", 6, 0 }
+local SHAPES = {
+  round = ROUND,
+  cut = { win = { "cut12", 12 }, card = { "cut6", 6 }, small = { "cut6", 6 } },
+  game = { win = { "round4", 4 }, card = { "round6", 6 }, small = { "round6", 6 } },
+}
+local function shapeOf(kind, key)
+  local st = Sk.STYLE[key]
+  if kind == "slot" and st.slot == "slant" then return SLANT end
+  return SHAPES[st.shape][kind] or ROUND[kind]
+end
+
+-- Donne à une texture (ou un masque) sa forme. Client sans découpe en neuf : rectangle plein, sans contour.
+local function applyShape(t, d, key)
+  local s = shapeOf(d.kind, key)
+  if type(t.SetTextureSliceMargins) ~= "function" then t:SetColorTexture(1, 1, 1, d.ring and 0 or 1); return end
+  local file = MEDIA .. s[1] .. (d.ring and "ring" or "") .. ".tga"
+  if d.mask then t:SetTexture(file, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE") else t:SetTexture(file) end
+  if not s[2] then return end
+  t:SetTextureSliceMargins(s[2], s[3] or s[2], s[2], s[3] or s[2])
+  t:SetTextureSliceMode(0) -- étiré
+end
+
+local function tint(t, c, a) t:SetVertexColor(c[1], c[2], c[3], a) end
+
+-- Fond ou contour (ring) à la forme du thème, de la couleur c. lock : toujours ce thème (aperçus).
+function T.Plate(parent, layer, kind, c, a, ring, lock)
+  local t = parent:CreateTexture(nil, layer)
+  shaped[t] = { kind = kind, ring = ring, lock = lock }
+  applyShape(t, shaped[t], lock or T.key)
+  if c then filled[t] = { c, a }; tint(t, c, a) end
+  return t
+end
+
+-- Découpe region à la forme voulue, aux dimensions de frame.
+function T.Mask(frame, region, kind)
+  if not frame.CreateMaskTexture then return end
+  local m = frame:CreateMaskTexture()
+  if not m or not region.AddMaskTexture then return end
+  m:SetAllPoints(frame)
+  shaped[m] = { kind = kind, mask = true }
+  applyShape(m, shaped[m], T.key)
+  region:AddMaskTexture(m)
+  return m
+end
+
+-- Contour. size 2 : épais.
+function T.Box(parent, layer, size, lock)
+  local t = T.Plate(parent, layer, size == 2 and "bold" or "card", nil, nil, size ~= 2, lock)
+  t:SetAllPoints(parent)
+  return { t }
 end
 
 function T.PaintBox(box, c, a)
   for _, t in ipairs(box) do
-    if a > 0 then t:SetColorTexture(c[1], c[2], c[3], a); t:Show() else t:Hide() end
+    if a > 0 then tint(t, c, a); t:Show() else t:Hide() end
   end
 end
 
+-- Dégradé : du bas vers le haut, ou de gauche à droite (across). Sinon couleur moyenne.
+local function gradient(t, lo, la, hi, ha, across)
+  local C = _G.CreateColor
+  if C and pcall(t.SetGradient, t, across and "HORIZONTAL" or "VERTICAL", C(lo[1], lo[2], lo[3], la), C(hi[1], hi[2], hi[3], ha)) then return end
+  local m = mix(lo, hi, 0.5)
+  t:SetVertexColor(m[1], m[2], m[3], (la + ha) / 2)
+end
+
+-- Barre de progression : rail arrondi, remplissage en dégradé (T.PaintBar). Rend le rail et le remplissage.
+function T.Bar(parent, h)
+  local rail = _G.CreateFrame("Frame", nil, parent)
+  rail:SetHeight(h)
+  T.Plate(rail, "BACKGROUND", "bar", T.line, 0.14):SetAllPoints(rail)
+  local fill = rail:CreateTexture(nil, "ARTWORK")
+  fill:SetPoint("TOPLEFT", 0, 0)
+  fill:SetHeight(h)
+  T.Mask(rail, fill, "bar")
+  return rail, fill
+end
+
+local GREY = { 0.62, 0.62, 0.62 }
+function T.PaintBar(t, c, a)
+  t:SetColorTexture(c[1], c[2], c[3], a or 1)
+  gradient(t, GREY, 1, { 1, 1, 1 }, 1, true)
+end
+
+--------------------------------------------------------------------------------
+-- Boutons et onglets
+--------------------------------------------------------------------------------
 local function skinButton(b)
   local key = b.lock or T.key
-  local th = T.THEMES[key]
-  if th.game then
+  local th, game = T.THEMES[key], Sk.STYLE[key].shape == "game"
+  if game then
+    for _, t in ipairs({ b.back, b.glow }) do if t.ClearTextureSlice then t:ClearTextureSlice() end end
     b.back:SetTexture(BUTTON)
     b.glow:SetTexture(GLOW)
+    b.back:SetVertexColor(1, 1, 1, 1)
+    b.glow:SetVertexColor(1, 1, 1, 1)
   else
-    b.back:SetColorTexture(th.dark[1], th.dark[2], th.dark[3], 0.85) -- visible même sur fond transparent
-    b.glow:SetColorTexture(th.line[1], th.line[2], th.line[3], 0.12)
+    applyShape(b.back, b.plate, key)
+    applyShape(b.glow, b.plate, key)
+    tint(b.back, th.dark, 0.80) -- visible même sur fond transparent
+    tint(b.glow, th.line, 0.14)
   end
-  b.glow:SetBlendMode(th.game and "ADD" or "BLEND")
-  for _, t in ipairs({ b.back, b.glow }) do t:SetTexCoord(0, th.game and 0.625 or 1, 0, th.game and 0.6875 or 1) end
+  b.glow:SetBlendMode(game and "ADD" or "BLEND")
+  for _, t in ipairs({ b.back, b.glow }) do t:SetTexCoord(0, game and 0.625 or 1, 0, game and 0.6875 or 1) end
   b:SetTint(b.tinted)
 end
 
@@ -234,9 +331,12 @@ function T.Button(parent, text, w, h, lock)
   local b = _G.CreateFrame("Button", nil, parent)
   b:SetSize(w, h)
   b.lock = lock
-  b.back, b.tint, b.glow = b:CreateTexture(nil, "BACKGROUND"), b:CreateTexture(nil, "BORDER"), b:CreateTexture(nil, "HIGHLIGHT")
-  for _, t in ipairs({ b.back, b.tint, b.glow }) do t:SetAllPoints(b) end
-  b.box = T.Box(b, "ARTWORK", 1)
+  local kind = h >= 18 and "card" or "small"
+  b.plate = { kind = kind }
+  b.back, b.glow = b:CreateTexture(nil, "BACKGROUND"), b:CreateTexture(nil, "HIGHLIGHT")
+  b.tint, b.ring = T.Plate(b, "BORDER", kind, nil, nil, nil, lock), T.Plate(b, "ARTWORK", kind, nil, nil, true, lock)
+  for _, t in ipairs({ b.back, b.tint, b.glow, b.ring }) do t:SetAllPoints(b) end
+  b.box = { b.ring }
   b.label = T.Text(b, "Bold")
   b.label:SetJustifyH("CENTER")
   b.label:SetPoint("CENTER", 0, 0)
@@ -245,10 +345,9 @@ function T.Button(parent, text, w, h, lock)
   b.SetTint = function(self, c)
     self.tinted = c
     local key = self.lock or T.key
-    local th = T.THEMES[key]
-    local k = c or th.line
-    self.tint:SetColorTexture(k[1], k[2], k[3], th.game and (c and 0.22 or 0) or c and 0.28 or 0.07)
-    T.PaintBox(self.box, c or th.line, key == "holo" and (c and 1 or 0.55) or 0)
+    local th, game = T.THEMES[key], Sk.STYLE[key].shape == "game"
+    tint(self.tint, c or th.line, game and (c and 0.22 or 0) or c and 0.26 or 0.07)
+    T.PaintBox(self.box, c or th.line, game and 0 or c and 0.75 or 0.16)
     T.Color(self.label, c or self.lock and th.label or T.label)
   end
   buttons[b] = true
@@ -269,18 +368,34 @@ function T.Close(parent, onClick)
   return b
 end
 
--- Onglet : texte gris ; actif : couleur + trait dessous.
-function T.Tab(parent, label, color)
+-- Onglet. Trait : texte gris ; actif : couleur + trait dessous. Pastille : actif sur un fond arrondi, plein de couleur si strong.
+local INK = { 0.06, 0.06, 0.10 } -- texte sur une pastille de couleur
+local function paintTab(b)
+  local on, pill = b.active, T.style.tabs == "pill"
+  T.Color(b.label, not on and T.muted or pill and (b.strong and INK or T.text) or b.color)
+  -- Texte foncé sur pastille claire : l'ombre noire le salirait.
+  b.label:SetShadowColor(0, 0, 0, on and pill and b.strong and 0 or 0.75)
+  if on and not pill then b.line:Show() else b.line:Hide() end
+  if pill then b.base:Hide() else b.base:Show() end
+  if on and pill then b.pill:Show() else b.pill:Hide() end
+end
+
+function T.Tab(parent, label, color, strong)
   local b = _G.CreateFrame("Button", nil, parent)
   b:SetHeight(22)
-  b.color = color
+  b.color, b.strong = color, strong
+  b.pill = T.Plate(b, "BACKGROUND", "card", strong and color or T.line, strong and 1 or 0.18)
+  b.pill:SetPoint("TOPLEFT", 2, -2)
+  b.pill:SetPoint("BOTTOMRIGHT", -2, 2)
   b.label = T.Text(b, "Tab")
   b.label:SetJustifyH("CENTER")
-  b.label:SetPoint("LEFT", 2, 1)
-  b.label:SetPoint("RIGHT", -2, 1)
+  b.label:SetPoint("LEFT", 2, 0)
+  b.label:SetPoint("RIGHT", -2, 0)
   T.Say(b.label, label)
-  T.Fill(b, "HIGHLIGHT", T.line, 0.10):SetAllPoints(b)
-  b.base = T.Fill(b, "BACKGROUND", T.line, 0.12)
+  local hl = T.Plate(b, "HIGHLIGHT", "card", T.line, 0.10)
+  hl:SetPoint("TOPLEFT", 2, -2)
+  hl:SetPoint("BOTTOMRIGHT", -2, 2)
+  b.base = T.Fill(b, "BACKGROUND", T.line, 0.14)
   b.line = T.Fill(b, "ARTWORK", color, 1)
   for t, h in pairs({ [b.base] = 1, [b.line] = 2 }) do
     t:SetHeight(h)
@@ -289,134 +404,70 @@ function T.Tab(parent, label, color)
   end
   b:SetScript("OnEnter", function(self) if not self.active then T.Color(self.label, T.text) end end)
   b:SetScript("OnLeave", function(self) if not self.active then T.Color(self.label, T.muted) end end)
+  tabs[b] = true
+  paintTab(b)
   return b
 end
 
 function T.SetTab(b, active)
   if b.active == active then return end -- redessiné chaque seconde : ne pas effacer le survol
   b.active = active
-  T.Color(b.label, active and b.color or T.muted)
-  if active then b.line:Show() else b.line:Hide() end
+  paintTab(b)
 end
 
---------------------------------------------------------------------------------
--- Décor d'une fenêtre (f.bg = son fond). Tout est à l'extérieur : la disposition ne change pas.
---------------------------------------------------------------------------------
-local function holoDecor(f, c)
-  local h = _G.CreateFrame("Frame", nil, f)
-  h:SetAllPoints(f)
-  h.corners = {}
-  for _, p in ipairs({ "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT" }) do
-    for _, size in ipairs({ { 16, 2 }, { 2, 16 } }) do
-      local t = h:CreateTexture(nil, "OVERLAY")
-      t:SetColorTexture(c[1], c[2], c[3], 1)
-      t:SetSize(size[1], size[2])
-      t:SetPoint(p, p:find("LEFT") and -3 or 3, p:find("TOP") and 3 or -3)
-      table.insert(h.corners, t)
-    end
-  end
-  h.box = T.Box(h, "BORDER", 1)
-  h.scan = h:CreateTexture(nil, "BACKGROUND")
-  h.scan:SetColorTexture(c[1], c[2], c[3], 0.22)
-  h.scan:SetHeight(2)
-  h.scan:SetPoint("TOPLEFT", 0, 0)
-  h.scan:SetPoint("TOPRIGHT", 0, 0)
-  h.anim = h.scan:CreateAnimationGroup()
-  h.anim:SetLooping("REPEAT")
-  h.move = h.anim:CreateAnimation("Translation")
-  h.move:SetDuration(6)
-  return h
+-- Bandeau sombre derrière un groupe d'onglets en pastilles (invisible avec les onglets à trait).
+local bars = {}
+function T.TabBar(parent)
+  local t = T.Plate(parent, "BORDER", "card")
+  bars[t] = true
+  T.PaintTabBar(t)
+  return t
 end
+function T.PaintTabBar(t) tint(t, { 0, 0, 0 }, T.style.tabs == "pill" and 0.32 or 0) end
 
--- Blason (Classe, Faction) : liseré et barre du haut à la couleur du thème, blason dans le coin de la fenêtre.
+--------------------------------------------------------------------------------
+-- Décor d'une fenêtre (f.bg = son fond) : couches d'images de Skins.lua, découpées à la forme de la fenêtre. Rien n'est animé.
+--------------------------------------------------------------------------------
+-- Blason (Classe, Faction) dans le coin de la fenêtre.
+local CLASS_ICONS = "Interface\\TargetingFrame\\UI-Classes-Circles"
+local FACTION_CRESTS = { Horde = { 0.08, 0.58, 0.045, 0.545 }, Alliance = { 0.07, 0.58, 0.06, 0.57 } }
+
 local function crestDecor(f)
   local d = _G.CreateFrame("Frame", nil, f)
   d:SetAllPoints(f)
-  d.box = T.Box(d, "BORDER", 1)
-  d.bar = d:CreateTexture(nil, "BORDER")
-  d.bar:SetHeight(2)
-  d.bar:SetPoint("TOPLEFT", 0, 0)
-  d.bar:SetPoint("TOPRIGHT", 0, 0)
   if f.isMain then
     d.ring = T.Circle(d, "ARTWORK", 24)
     d.crest = d:CreateTexture(nil, "OVERLAY")
-    d.crest:SetPoint("CENTER", f, "TOPLEFT", -1, 1)
+    d.crest:SetPoint("CENTER", f, "TOPLEFT", 1, -1)
     d.ring:SetPoint("CENTER", d.crest, "CENTER", 0, 0)
   end
   return d
 end
 
--- crest : texture, coordonnées, taille, anneau coloré autour ou non.
-local function paintCrest(d, th, a, crest)
-  local c = th.line
-  T.PaintBox(d.box, c, a > 0 and 0.55 or 0)
-  d.bar:SetColorTexture(c[1], c[2], c[3], a > 0 and 0.9 or 0)
+local function paintCrest(d, th)
   if not d.crest then return end
-  if crest then
-    d.crest:SetTexture(crest.file)
-    local tc = crest.coords
+  local class = th.classFile and _G.CLASS_ICON_TCOORDS and _G.CLASS_ICON_TCOORDS[th.classFile]
+  local tc = class or th.faction and FACTION_CRESTS[th.faction]
+  if tc then
+    d.crest:SetTexture(class and CLASS_ICONS or "Interface\\TargetingFrame\\UI-PVP-" .. th.faction)
     d.crest:SetTexCoord(tc[1], tc[2], tc[3], tc[4])
-    d.crest:SetSize(crest.size, crest.size)
-    d.ring:SetColorTexture(c[1], c[2], c[3], 1)
+    d.crest:SetSize(class and 20 or 30, class and 20 or 30)
+    d.ring:SetColorTexture(th.line[1], th.line[2], th.line[3], 1)
     d.crest:Show()
-    if crest.ring then d.ring:Show() else d.ring:Hide() end
   else
-    d.crest:Hide(); d.ring:Hide()
+    d.crest:Hide()
   end
+  if class then d.ring:Show() else d.ring:Hide() end
 end
 
-local CLASS_ICONS = "Interface\\TargetingFrame\\UI-Classes-Circles"
--- Grand blason de la faction dans le fond de la fenêtre, d'autant plus visible que le fond est opaque.
-local FACTION_LOGOS = { Horde = "Interface\\Timer\\Horde-Logo", Alliance = "Interface\\Timer\\Alliance-Logo" }
-local FACTION_CRESTS = { Horde = { 0.08, 0.58, 0.045, 0.545 }, Alliance = { 0.07, 0.58, 0.06, 0.57 } }
-
-local function classCrest(th)
-  local tc = th.classFile and _G.CLASS_ICON_TCOORDS and _G.CLASS_ICON_TCOORDS[th.classFile]
-  return tc and { file = CLASS_ICONS, coords = { tc[1], tc[2], tc[3], tc[4] }, size = 20, ring = true }
-end
-
-local function factionCrest(th)
-  local tc = th.faction and FACTION_CRESTS[th.faction]
-  return tc and { file = "Interface\\TargetingFrame\\UI-PVP-" .. th.faction, coords = tc, size = 30 }
-end
-
--- Scènes (Murloc, Gobelin, Fléau) : lueur, particules qui montent ou tombent, mascotte en 3D sur la fenêtre.
-local DOT = "Interface\\CharacterFrame\\TempPortraitAlphaMask" -- disque blanc aux bords doux
--- { position (part de la largeur), taille, durée du trajet, départ décalé }
-local DRIFT = { { 0.08, 4, 7, 0 }, { 0.21, 6, 9, 2.5 }, { 0.37, 3, 6, 4 }, { 0.55, 5, 8, 1 }, { 0.68, 3, 7, 5.5 }, { 0.83, 7, 10, 3 }, { 0.93, 4, 6, 1.8 } }
-local COINS = { { 0.12, 9, 5, 0 }, { 0.3, 7, 6, 2.2 }, { 0.48, 10, 4.5, 3.6 }, { 0.66, 8, 5.5, 1.1 }, { 0.86, 9, 5, 4.4 } }
-local DRIPS = { { 0.2, 4, 2.2, 1 }, { 0.47, 5, 2.6, 4.5 }, { 0.74, 4, 2.4, 7.5 } }
--- étincelles : { x, taille, durée d'un scintillement, départ décalé, y } (parts de la fenêtre)
-local SPARKS = { { 0.22, 18, 3, 0.3, 0.30 }, { 0.70, 14, 3.5, 1.6, 0.62 }, { 0.45, 22, 4, 2.8, 0.18 },
-  { 0.85, 16, 3.2, 0.9, 0.35 }, { 0.12, 12, 3.8, 2.2, 0.70 }, { 0.58, 15, 3.4, 3.6, 0.48 } }
-local SKULLS = { { 0.16, 11, 7, 2 }, { 0.52, 9, 8, 6.5 }, { 0.88, 10, 7.5, 10 } }
-
--- display : modèle du jeu (CreatureDisplayInfo). cam, z, y : cadrage réglé en jeu.
+-- Mascottes : modèles du jeu (CreatureDisplayInfo), posés sur le bord du haut. cam, z, y : cadrage réglé en jeu.
 -- anims : jouées à tour de rôle à chaque clic, seulement celles que le modèle a (vu en jeu : le gobelin 1140
 -- bricole 62 et tire 49, la goule 137 dévore 61, griffe 16 et incante 54 ; ni l'un ni l'autre n'a 68, 69, 70 ou 74).
-T.SCENES = {
-  murloc = { display = 15394, icon = "Interface\\Icons\\INV_Misc_Head_Murloc_01", cam = 1.15, z = 0, y = -52, size = 110, -- danse sans être coupé
-    anims = { 69, 68 },
-    dots = { file = DOT, color = { 0.75, 1, 0.95, 0.6 }, list = DRIFT, up = true }, glow = 0.16 },
-  -- models : objets du jeu en 3D dans le fond (fichier, transparence, distance de la caméra, rotation)
-  goblin = { display = 1140, icon = "Interface\\Icons\\INV_Misc_Coin_01", cam = 0.75, z = 0.2, y = -19,
-    anims = { 62, 49, 68, 70 },
-    dots = { { file = "Interface\\MoneyFrame\\UI-GoldIcon", color = { 1, 1, 1, 0.85 }, list = COINS },
-      { file = "Interface\\Cooldown\\star4", color = { 1, 0.85, 0.35, 0.9 }, list = SPARKS, twinkle = true } }, -- étincelles
-    glow = 0.28, gilt = "Interface\\DialogFrame\\UI-DialogBox-Gold-Border", -- bordure dorée des fenêtres
-    models = { { key = "chest", id = 219372, alpha = 0.3, cam = 1.6, rot = -0.5 } } }, -- alpha : 1 - voile
-  -- emblem : grande image au centre du fond, teintée (ici le cercle runique du Fléau)
-  scourge = { display = 137, icon = "Interface\\Icons\\Spell_Shadow_RaiseDead", cam = 1.15, z = 0.1, y = -19, size = 90,
-    anims = { 61, 16, 54, 74 },
-    emblem = { file = 195094, color = { 0.62, 0.85, 0.25 }, alpha = 0.35, pulse = 4 }, glow = 0, -- G_CastingCircle, respire en 4 s
-    -- plusieurs groupes de particules. drift : dérive sur le côté ; fade : part du trajet où ça s'efface ;
-    -- splash : s'écrase à l'arrivée ; pause : attente avant de recommencer ; spin : tourne en tombant (degrés)
-    dots = {
-      { file = DOT, color = { 0.55, 0.02, 0.03, 0.9 }, list = DRIPS, drop = true, fade = 0, splash = true, pause = 5 }, -- gouttes de sang
-      { file = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8", color = { 0.80, 0.90, 0.65, 0.55 }, list = SKULLS,
-        spin = 120, pause = 6 } } }, -- crânes
+T.MASCOTS = {
+  murloc = { display = 15394, icon = "Interface\\Icons\\INV_Misc_Head_Murloc_01", cam = 1.15, z = 0, y = -16, size = 110, anims = { 69, 68 } },
+  goblin = { display = 1140, icon = "Interface\\Icons\\INV_Misc_Coin_01", cam = 0.75, z = 0.2, y = -19, anims = { 62, 49, 68, 70 } },
+  scourge = { display = 137, icon = "Interface\\Icons\\Spell_Shadow_RaiseDead", cam = 1.15, z = 0.1, y = -19, size = 90, anims = { 61, 16, 54, 74 } },
 }
-
 local FALLBACK = { 61, 62, 49, 16, 17, 54, 53, 32, 60 } -- si le modèle n'a aucune des animations prévues
 
 local function mascotPlay(m)
@@ -469,264 +520,113 @@ local function mascot(f, sc)
   return m
 end
 
-local function sceneDecor(f, sc)
-  local d = _G.CreateFrame("Frame", nil, f)
-  d:SetAllPoints(f)
-  d.scene, d.owner = sc, f
-  d.glow = d:CreateTexture(nil, "BACKGROUND")
-  d.glow:SetPoint(sc.top and "TOPLEFT" or "BOTTOMLEFT", 0, 0)
-  d.glow:SetPoint(sc.top and "TOPRIGHT" or "BOTTOMRIGHT", 0, 0)
-  d.glow:SetHeight(90)
-  if f.isMain and sc.emblem then
-    d.emblem = d:CreateTexture(nil, "BACKGROUND", nil, 1)
-    d.emblem:SetTexture(sc.emblem.file)
-    pcall(d.emblem.SetDesaturated, d.emblem, true)
-    local c = sc.emblem.color
-    d.emblem:SetVertexColor(c[1], c[2], c[3])
-  end
-  if f.isMain and sc.models then
-    -- Calque du fond : les modèles 3D se dessinent au-dessus des textures d'un cadre, alors fond et modèles
-    -- passent dans un cadre de la strate BACKGROUND, derrière tout le contenu de la fenêtre.
-    local back = _G.CreateFrame("Frame", nil, d)
-    back:SetAllPoints(f)
-    back:SetFrameStrata("BACKGROUND")
-    back.bg = back:CreateTexture(nil, "BACKGROUND")
-    back.bg:SetAllPoints(back)
-    -- Voile couleur fond posé sur les modèles (la transparence ne marche pas sur un modèle 3D, vu en jeu).
-    back.veil = _G.CreateFrame("Frame", nil, back)
-    back.veil:SetAllPoints(f)
-    back.veil.tex = back.veil:CreateTexture(nil, "BACKGROUND")
-    back.veil.tex:SetAllPoints(back.veil)
-    d.back, d.models = back, {}
-    for _, md in ipairs(sc.models) do
-      local ok, m = pcall(_G.CreateFrame, "PlayerModel", nil, back)
-      if ok and m and m.SetModel then
-        local function pose()
-          pcall(m.SetPortraitZoom, m, 0)
-          pcall(m.SetCamDistanceScale, m, md.cam)
-          pcall(m.SetRotation, m, md.rot or 0)
-        end
-        m:SetScript("OnModelLoaded", pose)
-        pcall(m.SetModel, m, md.id)
-        pose()
-        m:EnableMouse(false)
-        m.def = md
-        d.models[#d.models + 1] = m
-        d[md.key] = m
-      end
-    end
-  end
-  d.bubbles = {}
-  local groups = sc.dots and (sc.dots.list and { sc.dots } or sc.dots) or {}
-  for _, g in ipairs(groups) do
-    for _, b in ipairs(g.list) do
-      local t = d:CreateTexture(nil, "BACKGROUND")
-      t:SetSize(b[2], g.drop and b[2] * 1.6 or b[2]) -- une goutte est plus haute que large
-      t:SetTexture(g.file)
-      local c = g.color
-      t:SetVertexColor(c[1], c[2], c[3], c[4])
-      t.at, t.delay, t.group = b[1], b[4], g
-      t.anim = t:CreateAnimationGroup()
-      t.anim:SetLooping("REPEAT")
-      if g.twinkle then
-        t.y = b[5]
-        pcall(t.SetBlendMode, t, "ADD") -- brille
-        local on = t.anim:CreateAnimation("Alpha")
-        on:SetFromAlpha(0); on:SetToAlpha(1); on:SetDuration(0.35); on:SetOrder(1)
-        local turn = t.anim:CreateAnimation("Rotation")
-        if turn then turn:SetDegrees(90); turn:SetDuration(0.8); turn:SetOrder(1) end
-        local off = t.anim:CreateAnimation("Alpha")
-        off:SetFromAlpha(1); off:SetToAlpha(0); off:SetDuration(0.45); off:SetOrder(2)
-        local wait = t.anim:CreateAnimation("Alpha")
-        wait:SetFromAlpha(0); wait:SetToAlpha(0); wait:SetDuration(b[3]); wait:SetOrder(3)
-      else
-      t.move = t.anim:CreateAnimation("Translation")
-      t.move:SetDuration(b[3])
-      local part = g.fade or 0.35
-      if part > 0 then -- s'efface au bout du trajet
-        local fade = t.anim:CreateAnimation("Alpha")
-        fade:SetFromAlpha(1)
-        fade:SetToAlpha(0)
-        fade:SetDuration(b[3] * part)
-        if fade.SetStartDelay then fade:SetStartDelay(b[3] * (1 - part)) end
-      end
-      if g.spin then
-        local turn = t.anim:CreateAnimation("Rotation")
-        if turn then turn:SetDegrees(g.spin); turn:SetDuration(b[3]) end
-      end
-      local order = 2
-      if g.splash then -- à l'arrivée : s'écrase et s'étale, puis disparaît
-        local squash = t.anim:CreateAnimation("Scale")
-        if squash then
-          pcall(squash.SetScaleTo, squash, 3, 0.35)
-          if not squash.SetScaleTo then pcall(squash.SetScale, squash, 3, 0.35) end
-          pcall(squash.SetOrigin, squash, "BOTTOM", 0, 0)
-          squash:SetDuration(0.3)
-          squash:SetOrder(order)
-        end
-        local gone = t.anim:CreateAnimation("Alpha")
-        gone:SetFromAlpha(1)
-        gone:SetToAlpha(0)
-        gone:SetDuration(0.3)
-        gone:SetOrder(order)
-        order = order + 1
-      end
-      if g.pause then -- invisible un moment avant le trajet suivant : pas de pluie continue
-        local wait = t.anim:CreateAnimation("Alpha")
-        wait:SetFromAlpha(0)
-        wait:SetToAlpha(0)
-        wait:SetDuration(g.pause)
-        wait:SetOrder(order)
-      end
-      end
-      t:Hide()
-      d.bubbles[#d.bubbles + 1] = t
-    end
-  end
-  if sc.gilt then
-    d.gilt = _G.CreateFrame("Frame", nil, d, "BackdropTemplate")
-    d.gilt:SetPoint("TOPLEFT", f, "TOPLEFT", -6, 6)
-    d.gilt:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 6, -6)
-    if d.gilt.SetBackdrop then d.gilt:SetBackdrop({ edgeFile = sc.gilt, edgeSize = 20 }) end
-    d.gilt:EnableMouse(false)
-  end
-  if f.isMain and sc.emblem and sc.emblem.pulse then -- le cercle s'allume et s'éteint doucement
-    d.clock = 0
-    d:SetScript("OnUpdate", function(self, dt)
-      self.clock = (self.clock + dt) % sc.emblem.pulse
-      local k = 0.5 + 0.5 * math.sin(self.clock / sc.emblem.pulse * 2 * math.pi)
-      self.emblem:SetAlpha(sc.emblem.alpha * (self.alpha or 1) * (0.45 + 0.75 * k))
-    end)
-  end
-  if f.isMain then d.mascot = mascot(f, sc) end
-  return d
+-- En plus du décor : f[clé .. "Deco"], sur la fenêtre principale pour les mascottes.
+local EXTRA = { class = { make = crestDecor, paint = paintCrest }, faction = { make = crestDecor, paint = paintCrest } }
+for key, sc in pairs(T.MASCOTS) do
+  EXTRA[key] = { paint = function() end, make = function(f)
+    local d = _G.CreateFrame("Frame", nil, f)
+    d:SetAllPoints(f)
+    if f.isMain then d.mascot = mascot(f, sc) end
+    return d
+  end }
 end
 
--- Dégradé vertical (de la couleur du bas vers celle du haut), sinon couleur unie.
-local function gradient(t, lo, hi, a)
-  t:SetColorTexture(1, 1, 1, 1)
-  local C = _G.CreateColor
-  local ok = C and pcall(t.SetGradient, t, "VERTICAL", C(lo[1], lo[2], lo[3], lo[4] * a), C(hi[1], hi[2], hi[3], hi[4] * a))
-  if not ok then t:SetColorTexture(lo[1], lo[2], lo[3], (lo[4] + hi[4]) / 2 * a) end
-end
-
-local function paintScene(d, th, a)
-  local sc, c = d.scene, th.line
-  local strong, none = { c[1], c[2], c[3], sc.glow }, { c[1], c[2], c[3], 0 }
-  gradient(d.glow, sc.top and none or strong, sc.top and strong or none, a)
-  d.alpha = a
-  if d.gilt then d.gilt:SetAlpha(math.min(1, a * 2)) end -- fond transparent : plus de bordure
-  if d.emblem then
-    d.emblem:SetAlpha(sc.emblem.alpha * a)
-    if a > 0 then d.emblem:Show() else d.emblem:Hide() end
-  end
-  if d.back then -- le fond de la fenêtre passe sous les modèles
-    local f, bg = d.owner, th.bg
-    -- La fenêtre impose sa strate à tous ses enfants quand on la change : on remet le calque du fond derrière.
-    d.back:SetFrameStrata("BACKGROUND")
-    d.back.bg:SetColorTexture(bg[1], bg[2], bg[3], a)
-    f.bg:SetColorTexture(bg[1], bg[2], bg[3], 0)
-    -- Ordre dans la strate du fond : couleur, modèles, voile ; tout le contenu de la fenêtre reste au-dessus.
-    local level, veil = d.back:GetFrameLevel() or 1, 0
-    for _, m in ipairs(d.models) do
-      m:SetFrameStrata("BACKGROUND")
-      m:SetFrameLevel(level + 1)
-      veil = math.max(veil, 1 - m.def.alpha)
-      if a >= 0.2 then m:Show() else m:Hide() end
-    end
-    d.back.veil:SetFrameStrata("BACKGROUND")
-    d.back.veil:SetFrameLevel(level + 10) -- bien au-dessus du modèle, sinon il passe devant (vu en jeu)
-    d.back.veil.tex:SetColorTexture(bg[1], bg[2], bg[3], veil)
-    if a >= 0.2 then d.back.veil:Show() else d.back.veil:Hide() end
-  end
-  d.on = a >= 0.2
-  for _, t in ipairs(d.bubbles) do
-    if not d.on then
-      t.anim:Stop(); t:Hide()
-    elseif not t.anim:IsPlaying() and not t.waiting then
-      -- Départs décalés une seule fois ; ensuite chaque particule fait son trajet en boucle, sans attente.
-      local function go() t.waiting = nil; if d.on and d:IsShown() then t:Show(); t.anim:Play() end end
-      if t.delay > 0 and _G.C_Timer then t.waiting = true; _G.C_Timer.After(t.delay, go) else go() end
-    end
-  end
-  if d.mascot then d.mascot:Show() end
-end
-
--- Décor de chaque thème : f[clé .. "Deco"].
-local DECOR = {
-  class = { make = crestDecor, paint = function(d, th, a) paintCrest(d, th, a, classCrest(th)) end },
-  faction = { make = function(f)
-      local d = crestDecor(f)
-      if f.isMain then -- sur la fenêtre elle-même : juste au-dessus du fond, sous tout le reste
-        d.emblem = f:CreateTexture(nil, "BACKGROUND", nil, 1)
-        d.emblem:SetPoint("CENTER", f, "CENTER", 0, 0)
-      end
-      return d
-    end, paint = function(d, th, a)
-      paintCrest(d, th, a, factionCrest(th))
-      local e = d.emblem
-      if not e then return end
-      local logo = th.faction and FACTION_LOGOS[th.faction]
-      if logo and a > 0 then
-        e:SetTexture(logo)
-        e:SetAlpha(0.22 * a)
-        e:Show()
-      else
-        e:Hide()
-      end
-    end },
-}
-for key, sc in pairs(T.SCENES) do
-  DECOR[key] = { make = function(f) return sceneDecor(f, sc) end, paint = paintScene }
-end
-
--- La ligne (holo) et les particules (scènes) parcourent toute la hauteur de la fenêtre.
-function T.FitScan(f)
-  local height = f:GetHeight()
-  if type(height) ~= "number" then return end
-  local h = f.holo
-  if h and h.height ~= height then
-    h.height = height
-    h.anim:Stop()
-    h.move:SetOffset(0, 2 - height)
-    h.anim:Play()
-  end
-  local width = f:GetWidth() or height
-  local side = math.floor(math.min(height, width) * 0.8)
-  local fd = f.factionDeco
-  if fd and fd.emblem then fd.emblem:SetSize(side, side); fd.emblem:SetPoint("CENTER", f, "CENTER", 0, 0) end
-  local gd = f.goblinDeco
-  if gd and gd.chest then gd.chest:SetSize(side, side); gd.chest:ClearAllPoints(); gd.chest:SetPoint("CENTER", f, "CENTER", 0, -10) end
-  local sd = f.scourgeDeco
-  if sd and sd.emblem then sd.emblem:SetSize(side, side); sd.emblem:SetPoint("CENTER", f, "CENTER", 0, 0) end
-  for key in pairs(T.SCENES) do
-    local d = f[key .. "Deco"]
-    if d and d.height ~= height then
-      d.height = height
-      local width = f:GetWidth() or 200
-      for _, t in ipairs(d.bubbles) do
-        local up = t.group.up
-        t:ClearAllPoints()
-        if t.group.twinkle then
-          t:SetPoint("CENTER", f, "BOTTOMLEFT", math.floor(width * t.at), math.floor(height * t.y))
-        else
-          t:SetPoint(up and "BOTTOMLEFT" or "TOPLEFT", math.floor(width * t.at), up and 2 or -2)
-          t.move:SetOffset(t.group.drift or 0, up and height - 10 or 10 - height)
-        end
-        if t.anim:IsPlaying() then t.anim:Stop(); t.anim:Play() end
-      end
+-- Place les couches selon la taille de la fenêtre : rien n'est écrasé, ce qui dépasse est coupé.
+function T.FitDecor(f)
+  local art = f.art
+  local w, h = f:GetWidth(), f:GetHeight()
+  if not art or type(w) ~= "number" or type(h) ~= "number" or w < 1 or h < 1 then return end
+  if art.w == w and art.h == h and not art.dirty then return end
+  art.w, art.h, art.dirty = w, h, nil
+  local zoom = math.min(1.5, math.max(w, h * 0.6) / 340)
+  for i, l in ipairs(art.scene.layers) do
+    local t = art[i]
+    t:ClearAllPoints()
+    if l.at == "cover" then
+      local side = math.max(w, h)
+      t:SetTexCoord(0, w / side, 0, h / side)
+      t:SetAllPoints(f)
+    elseif l.at == "bottom" or l.at == "top" then
+      local ratio = l.file == "peaks" and 1 or 0.5 -- hauteur / largeur de l'image
+      local high = math.max(1, math.min(w * ratio * l.k, h * 0.9))
+      local part = math.min(1, w * ratio / high)
+      t:SetTexCoord(0.5 - part / 2, 0.5 + part / 2, 0, 1)
+      local side = l.at:upper()
+      t:SetPoint(side .. "LEFT", f, side .. "LEFT", 0, 0)
+      t:SetPoint(side .. "RIGHT", f, side .. "RIGHT", 0, 0)
+      t:SetHeight(high)
+    elseif l.at == "spot" then
+      t:SetTexCoord(0, 1, 0, 1)
+      t:SetSize(l.w * zoom, l.h * zoom)
+      t:SetPoint("CENTER", f, "TOPLEFT", w * l.x, -h * l.y)
+    elseif l.at == "center" then
+      local side = math.floor(math.min(w, h) * 0.8)
+      t:SetTexCoord(0, 1, 0, 1)
+      t:SetSize(side, side)
+      t:SetPoint("CENTER", f, "CENTER", 0, 0)
+    else -- voile : les trois quarts du bas
+      t:SetTexCoord(0, 1, 0, 1)
+      t:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
+      t:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+      t:SetHeight(math.max(1, h * 0.78))
     end
   end
 end
 
--- a : opacité du fond. panel : fond des petites fenêtres.
-function T.Decorate(f, a, key, panel)
+local SKY_BODY = { moon = true, disc = true } -- lune, soleil : un seul, sur la fenêtre principale
+local function paintLayers(f, a, panel)
+  local art = f.art
+  local scene = art.scene
+  for i, l in ipairs(scene.layers) do
+    local t = art[i]
+    if not t then
+      t = f:CreateTexture(nil, "BACKGROUND", nil, i - 7) -- entre le fond (-8) et le contenu
+      art[i] = t
+      if art.mask then t:AddMaskTexture(art.mask) end
+    end
+    local alpha = panel and SKY_BODY[l.file] and 0 or l.a * a
+    if l.emblem then art.emblem = t end
+    if alpha < 0.01 then t:Hide()
+    elseif l.at == "veil" then
+      t:SetAlpha(1)
+      t:SetColorTexture(1, 1, 1, 1)
+      gradient(t, l.c, alpha, l.c, 0)
+      t:Show()
+    else
+      local game = type(l.file) == "number" or l.file:find("\\", 1, true) -- image du jeu
+      t:SetTexture(game and l.file or MEDIA .. l.file .. ".png")
+      t:SetDesaturated(type(l.file) == "number")
+      local c = l.c or { 1, 1, 1 }
+      t:SetVertexColor(c[1], c[2], c[3], 1)
+      t:SetAlpha(alpha)
+      t:Show()
+    end
+  end
+  for i = #scene.layers + 1, #art do art[i]:Hide() end
+end
+
+-- a : opacité du fond. panel : fond des petites fenêtres. what : heure ou lieu imposé.
+function T.Decorate(f, a, key, panel, what)
   key = key or T.key
-  local th = T.THEMES[key]
+  local scene = T.Scene(key, what) -- avant les couleurs : Aurore et Ambiance les remplissent
+  local th, game = T.THEMES[key], Sk.STYLE[key].shape == "game"
+  local art = f.art
+  if not art then
+    art = {}
+    f.art = art
+    f.bg:SetDrawLayer("BACKGROUND", -8)
+    if f.CreateMaskTexture then
+      art.mask = f:CreateMaskTexture()
+      if art.mask then art.mask:SetAllPoints(f); f.bg:AddMaskTexture(art.mask) end
+    end
+    art.ring = f:CreateTexture(nil, "BORDER")
+    art.ring:SetAllPoints(f)
+  end
+  if art.mask then applyShape(art.mask, { kind = "win", mask = true }, key) end
   local c = panel and th.panel or th.bg
-  f.bg:SetHorizTile(th.game or false)
-  f.bg:SetVertTile(th.game or false)
-  if th.game then
+  f.bg:SetHorizTile(game)
+  f.bg:SetVertTile(game)
+  if game then
     f.bg:SetTexture(ROCK, "REPEAT", "REPEAT")
     f.bg:SetVertexColor(c[1], c[2], c[3], a)
     if not f.metal then
@@ -737,39 +637,44 @@ function T.Decorate(f, a, key, panel)
     end
     f.metal:SetAlpha(math.min(1, a * 2)) -- fond transparent : plus de bordure
     f.metal:Show()
+    art.ring:Hide()
   else
     f.bg:SetVertexColor(1, 1, 1, 1)
-    f.bg:SetColorTexture(c[1], c[2], c[3], a)
+    if scene.sky then
+      f.bg:SetColorTexture(1, 1, 1, a)
+      gradient(f.bg, scene.sky[2], 1, scene.sky[1], 1)
+    else
+      f.bg:SetColorTexture(c[1], c[2], c[3], a)
+    end
     if f.metal then f.metal:Hide() end
+    applyShape(art.ring, { kind = "win", ring = true }, key)
+    tint(art.ring, th.line, (key == "modern" and 0.12 or key == "aurora" and 0.22 or 0.50) * math.min(1, a * 1.5))
+    art.ring:Show()
   end
-  if key == "holo" then
-    f.holo = f.holo or holoDecor(f, th.gold)
-    T.PaintBox(f.holo.box, th.gold, a > 0 and 0.3 or 0)
-    if a >= 0.2 then f.holo.scan:Show() else f.holo.scan:Hide() end
-    f.holo:Show()
-    T.FitScan(f)
-    f.holo.anim:Play()
-  elseif f.holo then
-    f.holo.anim:Stop()
-    f.holo:Hide()
-  end
-  for k, dec in pairs(DECOR) do
+  art.scene, art.dirty = scene, true
+  paintLayers(f, a, panel)
+  T.FitDecor(f)
+  for k, extra in pairs(EXTRA) do
     local d = f[k .. "Deco"]
     if key == k then
-      d = d or dec.make(f)
+      d = d or extra.make(f)
       f[k .. "Deco"] = d
       d:Show()
-      dec.paint(d, th, a)
+      extra.paint(d, th)
+      if d.mascot then d.mascot:Show() end
     elseif d then
       d:Hide()
-      d.on = false
-      for _, t in ipairs(d.bubbles or {}) do t.anim:Stop(); t:Hide() end
       if d.mascot then d.mascot:Hide() end
-      if d.emblem then d.emblem:Hide() end
-      if d.chest then d.chest:Hide() end
     end
   end
-  T.FitScan(f)
+end
+
+-- Fond d'une carte (c.bg, c.ring, c.side) : verre clair ou sombre selon le thème, d'autant plus net que la fenêtre est opaque.
+function T.PaintCard(c, a)
+  local dark = T.style.card == "dark"
+  tint(c.bg, dark and { 0, 0, 0 } or T.line, dark and math.min(0.42, a * 0.5) or math.min(0.09, a * 0.12))
+  tint(c.ring, T.line, T.style.side and 0 or math.min(0.20, a * 0.25))
+  if T.style.side then c.side:Show() else c.side:Hide() end
 end
 
 -- fn est rappelé à chaque changement de thème (textes de couleur gardés par les autres fichiers).
@@ -778,20 +683,117 @@ function T.OnTheme(fn) listeners[#listeners + 1] = fn; fn() end
 function T.SetTheme(key)
   setColors(key)
   T.ApplyFonts(T.flags == "OUTLINE")
+  for t, d in pairs(shaped) do applyShape(t, d, d.lock or T.key) end
   for fs, c in pairs(painted) do fs:SetTextColor(c[1], c[2], c[3]) end
-  for t, d in pairs(filled) do t:SetColorTexture(d[1][1], d[1][2], d[1][3], d[2]) end
+  for t, d in pairs(filled) do
+    if shaped[t] then tint(t, d[1], d[2]) else t:SetColorTexture(d[1][1], d[1][2], d[1][3], d[2]) end
+  end
   for b in pairs(buttons) do skinButton(b) end
+  for b in pairs(tabs) do paintTab(b) end
+  for t in pairs(bars) do T.PaintTabBar(t) end
   for _, fn in ipairs(listeners) do fn() end
 end
 
 function T.Init()
   T.SetTheme(ns.db.theme)
-  -- Classe pas encore connue au chargement : repeint dès l'arrivée en jeu.
-  ns.On("PLAYER_ENTERING_WORLD", function()
+  -- Classe pas encore connue au chargement, ou nouveau lieu (Ambiance) : repeint aussitôt.
+  local function check()
     local stale = T.key == "class" and T.THEMES.class.classFile ~= T.PlayerClass()
-      or T.key == "faction" and T.THEMES.faction.faction ~= T.PlayerFaction()
+      or T.key == "faction" and T.THEMES.faction.faction ~= T.PlayerFaction() or T.Stale()
     if stale and ns.UI and ns.UI.SetTheme then ns.UI.SetTheme(T.key) end
-  end)
+  end
+  T.Check = check
+  for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA" }) do ns.On(e, check) end
+end
+
+--------------------------------------------------------------------------------
+-- Menu déroulant : un bouton, la liste s'ouvre dessous. items : { clé, texte }. pick(clé) au clic.
+--------------------------------------------------------------------------------
+function T.Dropdown(parent, w, items, pick)
+  local b = T.Button(parent, "", w, 20)
+  local arrow = b:CreateTexture(nil, "OVERLAY")
+  arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
+  arrow:SetSize(11, 11)
+  arrow:SetPoint("RIGHT", -6, 0)
+  pcall(arrow.SetRotation, arrow, -math.pi / 2) -- vers le bas
+  local m = _G.CreateFrame("Frame", nil, b)
+  b.menu, b.items = m, {}
+  m:SetFrameStrata("FULLSCREEN_DIALOG")
+  m:SetPoint("TOPRIGHT", b, "BOTTOMRIGHT", 0, -3)
+  m:SetSize(w, #items * 20 + 8)
+  m:EnableMouse(true)
+  T.Plate(m, "BACKGROUND", "card", T.dark, 0.98):SetAllPoints(m)
+  T.Plate(m, "BORDER", "card", T.line, 0.35, true):SetAllPoints(m)
+  for i, it in ipairs(items) do
+    local o = _G.CreateFrame("Button", nil, m)
+    b.items[it[1]] = o
+    o:SetSize(w - 8, 20)
+    o:SetPoint("TOPLEFT", 4, -4 - (i - 1) * 20)
+    T.Plate(o, "HIGHLIGHT", "small", T.line, 0.14):SetAllPoints(o)
+    o.on = T.Plate(o, "BACKGROUND", "small", T.gold, 0.22)
+    o.on:SetAllPoints(o)
+    o.label = T.Text(o, "Small")
+    o.label:SetPoint("LEFT", 8, 0)
+    T.Say(o.label, it[2])
+    o.SetTint = function(self, c)
+      if c then self.on:Show() else self.on:Hide() end
+      T.Color(self.label, c or T.text)
+      if c then T.Say(b, it[2]) end
+    end
+    o:SetScript("OnClick", function() m:Hide(); pick(it[1]) end)
+  end
+  m:Hide()
+  b:SetScript("OnClick", function() if m:IsShown() then m:Hide() else m:Show() end end)
+  parent:HookScript("OnHide", function() m:Hide() end)
+  return b
+end
+
+--------------------------------------------------------------------------------
+-- Courbe : l'or par heure au fil de la session. Une ligne, et des colonnes pâles dessous.
+--------------------------------------------------------------------------------
+function T.Spark(parent)
+  local s = _G.CreateFrame("Frame", nil, parent)
+  s.lines, s.cols = {}, {}
+  return s
+end
+
+-- points : valeurs de la plus ancienne à la plus récente. Redessinée seulement si quelque chose a changé.
+function T.DrawSpark(s, points, c)
+  local n, w, h = points and #points or 0, s:GetWidth() or 0, s:GetHeight() or 0
+  if n < 2 or w < 10 then s:Hide(); s.sig = nil; return end
+  local sig = table.concat({ n, points[1], points[n], points.step or 0, points.at or 0, w, c[1], c[2], c[3] }, "|")
+  s:Show()
+  if s.sig == sig then return end
+  s.sig = sig
+  local lo, hi = points[1], points[1]
+  for i = 2, n do lo, hi = math.min(lo, points[i]), math.max(hi, points[i]) end
+  local function Y(v) return hi > lo and 2 + (v - lo) / (hi - lo) * (h - 4) or h / 2 end
+  local cols = math.floor(w / 2)
+  for i = 1, cols do
+    local t = s.cols[i]
+    if not t then
+      t = s:CreateTexture(nil, "BACKGROUND")
+      s.cols[i] = t
+      t:SetPoint("BOTTOMLEFT", (i - 1) * 2, 0)
+    end
+    local at = 1 + (i - 0.5) / cols * (n - 1)
+    local k = math.min(n - 1, math.floor(at))
+    t:SetSize(2, math.max(1, Y(points[k]) + (Y(points[k + 1]) - Y(points[k])) * (at - k)))
+    t:SetColorTexture(c[1], c[2], c[3], 0.20)
+    t:Show()
+  end
+  for i = cols + 1, #s.cols do s.cols[i]:Hide() end
+  for i = 1, n - 1 do
+    local l = s.lines[i] or s.CreateLine and s:CreateLine(nil, "ARTWORK")
+    if not l then break end
+    s.lines[i] = l
+    l:SetThickness(1.5)
+    l:SetColorTexture(c[1], c[2], c[3], 1)
+    l:SetStartPoint("BOTTOMLEFT", s, (i - 1) * w / (n - 1), Y(points[i]))
+    l:SetEndPoint("BOTTOMLEFT", s, i * w / (n - 1), Y(points[i + 1]))
+    l:Show()
+  end
+  for i = n, #s.lines do s.lines[i]:Hide() end
 end
 
 --------------------------------------------------------------------------------
@@ -811,12 +813,12 @@ function T.Slider(parent, name, text, y, min, max, step)
   s:SetValueStep(step)
   if s.SetObeyStepOnDrag then s:SetObeyStepOnDrag(true) end
   s:EnableMouse(true)
-  local track = T.Fill(s, "BACKGROUND", T.line, 0.2)
-  track:SetHeight(3)
+  local track = T.Plate(s, "BACKGROUND", "bar", T.line, 0.22)
+  track:SetHeight(4)
   track:SetPoint("LEFT", 0, 0)
   track:SetPoint("RIGHT", 0, 0)
-  local thumb = T.Fill(s, "OVERLAY", T.gold, 1)
-  thumb:SetSize(8, 14)
+  local thumb = T.Plate(s, "OVERLAY", "mini", T.gold, 1)
+  thumb:SetSize(9, 14)
   s:SetThumbTexture(thumb)
   return s, value
 end
@@ -865,12 +867,17 @@ local function getRow(s, i)
   local row = s.rows[i]
   if row then return row end
   row = _G.CreateFrame("Button", nil, s.child)
-  row.fill = T.Fill(row, "BACKGROUND", T.line, 0.06)
+  row.fill = T.Plate(row, "BACKGROUND", "small", T.line, 0.09)
   row.fill:SetPoint("TOPLEFT", 0, -1)
   row.fill:SetPoint("BOTTOMRIGHT", 0, 1)
-  local hl = T.Fill(row, "HIGHLIGHT", T.line, 0.08)
-  hl:SetAllPoints(row)
-  row.icon = row:CreateTexture(nil, "ARTWORK")
+  T.Plate(row, "HIGHLIGHT", "small", T.line, 0.10):SetAllPoints(row)
+  -- Icône aux coins ronds, contour de la couleur de qualité
+  local at = _G.CreateFrame("Frame", nil, row)
+  row.icon, row.iconAt = at:CreateTexture(nil, "ARTWORK"), at
+  row.icon:SetAllPoints(at)
+  T.Mask(at, row.icon, "icon")
+  row.edge = T.Plate(at, "OVERLAY", "mini", nil, nil, true)
+  row.edge:SetAllPoints(at)
   row.sign = T.Text(row, "Tab", T.muted)
   row.sign:SetPoint("CENTER", row, "LEFT", 9, 0)
   row.right = T.Text(row, "Small")
@@ -920,7 +927,7 @@ function T.List(parent, name, col)
   bar:SetMinMaxValues(0, 0)
   bar:SetValueStep(1)
   bar:EnableMouse(true)
-  bar.thumb = T.Fill(bar, "OVERLAY", T.muted, 0.7)
+  bar.thumb = T.Plate(bar, "OVERLAY", "bar", T.muted, 0.7)
   bar.thumb:SetSize(4, 30)
   bar:SetThumbTexture(bar.thumb)
   bar:SetScript("OnValueChanged", function(_, v) s:SetVerticalScroll(v) end)
@@ -1000,14 +1007,21 @@ function T.SetRows(s, list, empty)
       end
       if icon.gx ~= x or icon.gh ~= h then
         icon.gx, icon.gh = x, h
-        icon:SetSize(h - 4, h - 4)
-        icon:ClearAllPoints()
-        icon:SetPoint("LEFT", x - 2, 0)
+        row.iconAt:SetSize(h - 4, h - 4)
+        row.iconAt:ClearAllPoints()
+        row.iconAt:SetPoint("LEFT", x - 2, 0)
       end
-      show(icon, true)
+      local q = d.quality or 1
+      if icon.gq ~= q then
+        icon.gq = q
+        local colors = _G.ITEM_QUALITY_COLORS
+        local qc = type(colors) == "table" and colors[q]
+        if qc and qc.r then row.edge:SetVertexColor(qc.r, qc.g, qc.b, q > 1 and 0.95 or 0.35) else row.edge:SetVertexColor(1, 1, 1, 0.30) end
+      end
+      show(row.iconAt, true)
       x = x + h + 2
     else
-      show(icon, false)
+      show(row.iconAt, false)
     end
     local edge = d.del and 20 or 4
     show(row.del, d.del and true or false)
@@ -1049,9 +1063,11 @@ function T.ItemIcon(id)
   return icon
 end
 
+-- Gris, bleu et violet du jeu, éclaircis : les vrais se lisent mal sur un ciel ou une forêt.
+T.CLEAR = { [0] = "|cffb2b2b8", [3] = "|cff6fb6ff", [4] = "|cffc68aff" }
 function T.ItemName(e, name)
   local colors = _G.ITEM_QUALITY_COLORS
   local c = type(colors) == "table" and colors[e.quality or 1]
   name = type(e.link) == "string" and e.link:match("|h%[(.-)%]|h") or e.name or name or (L"objet " .. tostring(e.id))
-  return (c and c.hex or T.TEXT) .. name .. "|r"
+  return (T.CLEAR[e.quality or 1] or c and c.hex or T.TEXT) .. name .. "|r"
 end
