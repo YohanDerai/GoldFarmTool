@@ -834,6 +834,21 @@ local function getTile(i)
   return t
 end
 
+-- Case « Net » : gagné - consommables, à droite du titre. Fenêtre étroite : sans les pièces d'argent, puis le coût seul, puis rien.
+local function gold(c) return ns.FormatMoney(c >= 10000 and math.floor(c / 10000) * 10000 or c, true) end
+function UI.FitNet(gained, cost)
+  local c = UI.totalCard
+  if gained then c.gained, c.cost = gained, cost end
+  gained, cost = c.gained, c.cost or 0
+  if cost <= 0 then c.note:SetText(""); return end
+  local minus = T.RED .. " - "
+  local room = (c:GetWidth() or 0) - 26 - (c.label:GetStringWidth() or 0)
+  for _, text in ipairs({ ns.FormatMoney(gained, true) .. minus .. ns.FormatMoney(cost, true) .. "|r", gold(gained) .. minus .. gold(cost) .. "|r", T.RED .. "- " .. gold(cost) .. "|r", "" }) do
+    c.note:SetText(text)
+    if (c.note:GetStringWidth() or 0) <= room then return end
+  end
+end
+
 -- Place les totaux, renvoie leur hauteur.
 local function layoutStats(w)
   local st = UI.stats
@@ -852,6 +867,7 @@ local function layoutStats(w)
     c:SetSize(half, CARD_H)
   end
   UI.spark:SetWidth(math.max(40, math.min(160, half - 78)))
+  UI.FitNet()
   y = y + CARD_H + 5
   local n = math.max(5, #UI.tileData)
   local cols = math.max(3, math.min(n, math.floor(w / 100)))
@@ -1339,7 +1355,7 @@ local function drawStats(dungeon)
   UI.totalCard.value:SetText(M(st.total))
   -- Consommables utilisés : « Net   20po - 5po » au-dessus du résultat
   UI.totalCard.label:SetText(st.cost > 0 and "Net" or "Total")
-  UI.totalCard.note:SetText(st.cost > 0 and M(st.gained) .. T.RED .. " - " .. M(st.cost) .. "|r" or "")
+  UI.FitNet(st.gained, st.cost)
   local done, bosses, killed = st.goal > 0 and st.elapsed / st.goal or 0, 0, 0
   if dungeon then
     local name, p = UI.PlaceName(), UI.stats

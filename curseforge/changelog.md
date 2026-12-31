@@ -1,3 +1,7 @@
+# 2.0.2
+
+- Fixed: in a narrow window, the detail next to "Net" could overlap the title. It now gets shorter when space is missing.
+
 # 2.0.1
 
 - Two themes have clearer names. Aurora is now Dynamic Time: the sky follows the time of the game. Ambience is now Dynamic Region: the scenery follows where you are. Your chosen theme is kept.

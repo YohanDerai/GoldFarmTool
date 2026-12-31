@@ -1409,7 +1409,7 @@ test("donjon : chrono au premier combat même après un Annuler, une pause ou un
   -- /gft etat : tout sur quelques lignes
   W.chat = {}; UI.cancelBtn.scripts.OnClick(); go(nil); ns.Commands.Handle("etat")
   local out = table.concat(W.chat, "\n")
-  assert(out:find("version 2.0.1", 1, true) and out:find("dehors", 1, true) and out:find("chrono Donjon : arrêté (bloqué par Annuler)", 1, true)
+  assert(out:find("version 2.0.2", 1, true) and out:find("dehors", 1, true) and out:find("chrono Donjon : arrêté (bloqué par Annuler)", 1, true)
     and out:find("démarrage auto", 1, true), out)
 end)
 
@@ -2399,6 +2399,19 @@ test("langue : donjons, ailes et boss suivent la langue de l'addon, le ciblage g
   ns.db.lang = "fr"
   eq(ns.ZoneText("Deadmines"), "Mortemines"); eq(ns.ZoneText("Blackrock Spire - inférieur"), "Pic Rochenoire - inférieur")
   for _, d in ipairs(ns.DUNGEONS) do for _, b in ipairs(d.bosses) do if b.fr then eq(D.BossLabel(b), b.fr) end end end
+end)
+
+test("case Net : fenêtre étroite, le détail raccourcit au lieu de chevaucher le titre", function()
+  local ns = boot(); local UI = ns.UI; UI.Refresh(); local c = UI.totalCard
+  local w = 160
+  c.GetWidth = function() return w end
+  for _, fs in ipairs({ c.label, c.note }) do fs.GetStringWidth = function(self) return 6 * #plain(self.text or "") end end
+  c.label:SetText("Net")
+  UI.FitNet(845200, 116200); eq(plain(c.note.text), "84po - 11po", "sans les pièces d'argent")
+  w = 300; UI.FitNet(); eq(plain(c.note.text), "84po 52pa - 11po 62pa", "large : tout")
+  w = 90; UI.FitNet(); eq(plain(c.note.text), "- 11po", "très étroit : le coût seul")
+  w = 50; UI.FitNet(); eq(c.note.text, "", "plus de place")
+  w = 300; UI.FitNet(845200, 6200); eq(plain(c.note.text), "84po 52pa - 62pa"); UI.FitNet(845200, 0); eq(c.note.text, "")
 end)
 
 -- Moderne : seulement des lueurs et un voile, aucun dessin
