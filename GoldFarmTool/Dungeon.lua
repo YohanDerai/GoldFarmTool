@@ -199,6 +199,8 @@ end
 -- Cadavre fouillé : reconnaît les rares, qui n'ont souvent pas d'événement de boss.
 function D.OnLootSource(guid)
   if not ns.char.inDungeon then return end
+  -- Dans un donjon, le numéro de copie (5e champ) est faux et change à chaque cadavre (constaté le 01/01/2027) : il ne
+  -- dit rien sur un reset. Seul le numéro du monstre est vrai.
   local npc = tonumber(guid:match("^%a+%-%d+%-%d+%-%d+%-%d+%-(%d+)"))
   local e = npc and D.List().byNpc[npc]
   if e then D.MarkKilled(e.kill) end
@@ -208,11 +210,12 @@ end
 function D.Sync()
   local inst = D.Instance()
   if not inst or not D.inside then return end
+  if D.seat then D.CheckSeat(); inst = D.Instance() end
   local key = B.Find(inst.map)
   if key and key ~= inst.key then
     -- Sorti puis rentré par la porte d'une autre aile : autre run.
     if inst.key and B.byKey[inst.key] and inst.back and ns.now() - inst.back < OTHER_DOOR and next(inst.killed) then
-      D.Split(); inst = D.Instance()
+      D.Split(true); inst = D.Instance()
     end
     inst.key = key
     ns.Fire("GPH_UPDATE")
@@ -461,13 +464,21 @@ function D.CloseRun()
 end
 
 -- On s'aperçoit après coup que l'instance est neuve : l'ancien run s'arrête à la dernière sortie.
-function D.Split()
+-- Dehors moins de 30 min : le jeu ne l'a pas réinitialisée seul, quelqu'un l'a fait, et ça prend une place.
+-- door : seulement une autre aile, pas la preuve d'un reset. at : heure du reset, si on la connaît.
+function D.Split(door, at)
   local inst, s = D.Instance(), ns.Session.In("dungeon", ns.Session.Get)
   local same, later = s.created <= inst.back, {} -- un Reset depuis le retour : le run repart déjà de zéro
   for id, k in pairs(inst.killed) do if k.t >= inst.back then later[id] = k end end
   for id in pairs(later) do inst.killed[id] = nil end
   if same then s.lapEnd = inst.outElapsed; D.CloseRun() end
   newInstance(inst.map, inst.name, inst.back)
+  local old = lastEntry(inst.map)
+  if old and not door then 
+    old.left = old.left or inst.back
+    D.fresh = { e = old, from = inst.out or inst.back, to = inst.back } -- heure exacte : donnée par l'autre compte
+    markReset(old, at or inst.back)
+  end
   addEntry(inst.map, inst.name, inst.back, inst.raid)
   ns.char.instance.raid, ns.char.instance.killed = inst.raid, later
   if same then
@@ -489,7 +500,8 @@ function D.Enter(map, name, raid)
   S.In("dungeon", function()
     local s = S.Get()
     if inst and inst.map == map and now - (inst.leftAt or now) < OUTSIDE_MAX then
-      if inst.leftAt then
+      if inst.leftAt and not D.reloading then -- un /reload n'est pas une sortie
+        inst.out = inst.leftAt
         inst.back, inst.outElapsed, inst.backElapsed, inst.lapStart = now, s.lapEnd or S.Elapsed(), S.Elapsed(), s.lapStart
         s.lapEnd = nil
       end
@@ -540,6 +552,39 @@ function D.Check()
   if ns.char.inDungeon and not ns.Call("UnitIsDeadOrGhost", "player") then D.Leave() end
 end
 
+local function room()
+  local a, b = ns.Call("GetMinimapZoneText"), ns.Call("GetSubZoneText")
+  a, b = not ns.IsSecret(a) and a or "", not ns.IsSecret(b) and b or ""
+  return a .. b ~= "" and a .. "/" .. b or nil
+end
+
+-- On se reconnecte là où l'on s'est déconnecté. Dans une autre salle : le jeu nous a remis à l'entrée, l'instance est
+-- neuve (constaté le 01/01/2027 : le deuxième compte réinitialise, le druide réapparaît dans le donjon, à l'entrée).
+-- Le nom de la salle peut arriver un peu après l'écran de chargement : relu pendant 3 secondes.
+function D.CheckSeat()
+  local seat, now = D.seat, room()
+  if now or ns.now() > seat.to then D.seat = nil end
+  local inst = D.Instance()
+  if now and now ~= seat.room and inst and inst.back then D.Split() end
+end
+
+-- Connexion (pas un /reload). Dedans : même salle qu'à la déconnexion ? Dehors, déconnecté dedans il y a moins de 30 min :
+-- quelqu'un du groupe a réinitialisé pendant l'absence et le jeu n'en dit rien : run fini, place prise.
+-- Un raid verrouillé ne se réinitialise pas ; mort dehors en fantôme : on ne peut pas savoir.
+function D.OnLogin()
+  local e, inside, inst = lastEntry(), ns.char.inDungeon, D.Instance()
+  local seat = inside and inst and inst.room
+  D.Check()
+  if inside then D.AskResets() end
+  if D.inside and seat and D.Instance() == inst then D.seat = { room = seat, to = ns.now() + 3 }; D.Sync() end
+  if not inside or ns.char.inDungeon or not e or e.reset or e.saved then return end
+  if not e.left or ns.now() - e.left >= OUTSIDE_MAX then return end
+  if D.Instance() and inst.map == e.map then D.CloseRun() end
+  D.fresh = { e = e, from = e.left, to = ns.now() }
+  markReset(e, ns.now())
+  ns.Fire("GPH_UPDATE")
+end
+
 -- Dehors depuis trop longtemps : le run est fini.
 function D.CheckTimeout()
   local inst = D.Instance()
@@ -553,6 +598,26 @@ local function says(text, fmt, name)
   fmt = lower(fmt)
   local a, b = (fmt or ""):find("%%%d?%$?s")
   return a ~= nil and text == fmt:sub(1, a - 1) .. (lower(name) or "") .. fmt:sub(b + 1)
+end
+
+-- Le nom du donjon dans « Zul'Farrak a été réinitialisé. », nil si c'est un autre message.
+local function resetName(msg)
+  local fmt = _G.INSTANCE_RESET_SUCCESS or "%s has been reset."
+  local a, b = fmt:find("%%%d?%$?s")
+  if not a then return end
+  local before, after = fmt:sub(1, a - 1), fmt:sub(b + 1)
+  local name = msg:sub(#before + 1, #msg - #after)
+  return name ~= "" and msg == before .. name .. after and name or nil
+end
+
+-- Reset fait pour le groupe par un personnage qui n'est pas entré dans ce donjon (deuxième compte, chef resté dehors) :
+-- aucune instance connue à marquer, le reset compte quand même.
+local function addReset(name)
+  if ns.Call("IsInGroup") and not ns.Call("UnitIsGroupLeader", "player") then return end
+  local now = ns.now()
+  local e = { name = name, t = now, left = now, mine = true } -- mine : reset vu par ce personnage
+  table.insert(entries(), e)
+  markReset(e, now)
 end
 
 -- « Zul'Farrak a été réinitialisé. », ou le refus : joueurs encore dedans, hors ligne, en train d'entrer.
@@ -570,15 +635,60 @@ function D.OnSystemMessage(msg)
   if inst and is(inst.name) then
     D.CloseRun()
   end
-  local list = entries()
+  local list, known = entries(), false
   for i = #list, 1, -1 do
     local e = list[i]
-    if is(e.name) then
+    if is(e.name) and not (e.reset and ns.now() - (resetTime(e) or 0) > 10) then -- moins de 10 s : le même reset
       markReset(e, ns.now())
+      known, e.mine = true, true
       break
     end
   end
+  local name = not known and resetName(msg)
+  if name then addReset(name) end
   ns.Fire("GPH_UPDATE")
+end
+
+--------------------------------------------------------------------------------
+-- Entre GFT du même groupe : celui qui se reconnecte demande les resets faits pendant son absence (« Q »), celui qui
+-- en a fait répond « R|secondes écoulées|donjon ». Messages d'addon, invisibles dans le chat.
+--------------------------------------------------------------------------------
+local PREFIX = "GFTRESET"
+local function send(msg)
+  local C = _G.C_ChatInfo
+  if not C or not C.SendAddonMessage or not ns.Call("IsInGroup") then return end
+  pcall(C.SendAddonMessage, PREFIX, msg, ns.Call("IsInRaid") and "RAID" or "PARTY")
+end
+
+-- Dès la connexion. Le groupe n'est pas toujours connu tout de suite : redemandé jusqu'à la réponse, 10 secondes au plus.
+function D.AskResets()
+  D.answered, D.askEnd = nil, ns.now() + 12
+  send("Q")
+  if not _G.C_Timer then return end
+  for _, sec in ipairs({ 0.5, 1, 2, 4, 7, 10 }) do _G.C_Timer.After(sec, function() if not D.answered then send("Q") end end) end
+end
+
+function D.OnAddonMessage(prefix, msg, channel)
+  if channel ~= "PARTY" and channel ~= "RAID" then return end -- le groupe seulement
+  if ns.IsSecret(prefix) or ns.IsSecret(msg) or prefix ~= PREFIX then return end
+  local now = ns.now()
+  if msg == "Q" then
+    for _, e in ipairs(entries()) do
+      if e.mine and e.resetAt and now - e.resetAt < OUTSIDE_MAX then send(("R|%d|%s"):format(now - e.resetAt, e.name)) end
+    end
+    return
+  end
+  local sec, name = msg:match("^R|(%d+)|(.+)$")
+  -- Seulement la réponse à ma propre question : le reset d'un inconnu invité ensuite ne me concerne pas.
+  if not sec or not D.askEnd or now > D.askEnd then return end
+  local at, inst, fresh = now - tonumber(sec), D.Instance(), D.fresh
+  if fresh and lower(name) == lower(fresh.e.name) and at >= fresh.from - 2 and at <= fresh.to + 2 then -- déjà vu : l'heure exacte
+    fresh.e.resetAt, D.answered = at, true
+    ns.Fire("GPH_UPDATE")
+    return
+  end
+  if not inst or not inst.back or not inst.out or lower(name) ~= lower(inst.name) then return end
+  if at >= inst.out - 2 and at <= inst.back + 2 then D.answered = true; D.Split(nil, at) end -- réinitialisé entre la sortie et le retour
 end
 
 -- Le chrono part au premier combat (l'attente du groupe à l'entrée ne compte pas, sauf option), et repart s'il était en pause
@@ -613,13 +723,26 @@ function D.CheckCombat()
 end
 
 function D.Init()
-  for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_ALIVE", "PLAYER_UNGHOST", "ZONE_CHANGED_NEW_AREA" }) do
+  -- Jusqu'à la 2.0.4, une instance trouvée neuve moins de 30 min après la sortie n'était pas comptée comme un reset.
+  local list = entries()
+  for i, e in ipairs(list) do
+    local n = list[i + 1]
+    if e.reset and e.manual == false and not e.resetAt and n and n.map == e.map and n.t == e.left then e.resetAt = e.left end
+  end
+  if _G.C_ChatInfo and _G.C_ChatInfo.RegisterAddonMessagePrefix then pcall(_G.C_ChatInfo.RegisterAddonMessagePrefix, PREFIX) end
+  ns.On("CHAT_MSG_ADDON", function(_, prefix, msg, channel) D.OnAddonMessage(prefix, msg, channel) end)
+  ns.On("PLAYER_ENTERING_WORLD", function(_, login, reload)
+    D.reloading = reload == true
+    if login == true then D.OnLogin() else D.Check() end
+    D.reloading = nil
+  end)
+  for _, e in ipairs({ "PLAYER_ALIVE", "PLAYER_UNGHOST", "ZONE_CHANGED_NEW_AREA" }) do
     ns.On(e, function() D.Check() end)
   end
   ns.On("PLAYER_LOGOUT", function()
     local inst = D.Instance()
     if inst and ns.char.inDungeon then
-      inst.leftAt = ns.now()
+      inst.leftAt, inst.room = ns.now(), D.inside and room() or nil
       trackLeave()
     end
   end)

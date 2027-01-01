@@ -1409,7 +1409,7 @@ test("donjon : chrono au premier combat même après un Annuler, une pause ou un
   -- /gft etat : tout sur quelques lignes
   W.chat = {}; UI.cancelBtn.scripts.OnClick(); go(nil); ns.Commands.Handle("etat")
   local out = table.concat(W.chat, "\n")
-  assert(out:find("version 2.0.3", 1, true) and out:find("dehors", 1, true) and out:find("chrono Donjon : arrêté (bloqué par Annuler)", 1, true)
+  assert(out:find("version 2.0.4", 1, true) and out:find("dehors", 1, true) and out:find("chrono Donjon : arrêté (bloqué par Annuler)", 1, true)
     and out:find("démarrage auto", 1, true), out)
 end)
 
@@ -1665,6 +1665,75 @@ test("donjon : beaucoup de boss = taille des portraits fixe, molette, jamais hor
   for _, k in ipairs({ "loot", "history", "bosses" }) do UI.dungeonTabs[k].scripts.OnClick(); eq(UI.DungeonTab(), k); eq(UI.bossPane.shown, k == "bosses") end
   eq(#UI.tileData, 6, "toujours 6 valeurs"); eq(UI.stats.count.text, "0 / 15 boss")
   for _, c in ipairs({ "farming", "donjon", "debug" }) do ns.Commands.Handle(c) end
+end)
+
+test("resets : fait par le deuxième compte pendant que le principal est déconnecté", function()
+  local LBRS = { name = "Pic Rochenoire", map = 229 }
+  local RESET = "Pic Rochenoire a été réinitialisé."
+  _G.INSTANCE_RESET_SUCCESS = "%s a été réinitialisé."
+  -- Le principal : déconnecté dedans, reconnecté devant l'entrée.
+  local ns = boot(); go(LBRS); fire("PLAYER_REGEN_DISABLED"); wait(700); fire("PLAYER_LOGOUT")
+  local function relog(sec, inst) W.inst = inst; ns = boot({ db = ns.db, charDB = ns.char, t = W.t + sec }); W.inst = inst; fire("PLAYER_LOGIN"); fire("PLAYER_ENTERING_WORLD", true, false) end
+  local saved = ns.char
+  relog(60, nil)
+  eq(ns.char, saved, "même personnage"); eq(ns.Dungeon.ResetsLeft(), 4, "place prise"); eq(ns.Dungeon.Instance(), nil, "run fini")
+  eq(#ns.Session.In("dungeon", ns.Session.Get).runs, 1); eq(ns.Dungeon.CurrentEntry(), nil)
+  go(LBRS); eq(#ns.char.entries, 2, "instance neuve"); eq(ns.Dungeon.ResetsLeft(), 4)
+  -- Reconnecté dedans, /reload, ou plus de 30 min : rien n'est compté.
+  fire("PLAYER_LOGOUT"); relog(60, LBRS); eq(ns.Dungeon.ResetsLeft(), 4); eq(#ns.char.entries, 2)
+  go(nil); eq(ns.Dungeon.ResetsLeft(), 4, "simple sortie")
+  go(LBRS); fire("PLAYER_LOGOUT"); relog(1900, nil); eq(ns.Dungeon.ResetsLeft(), 4, "le jeu l'a réinitialisé seul")
+  -- Le mage : jamais entré, chef du groupe.
+  ns = boot(); local group, leader = true, true
+  _G.IsInGroup, _G.UnitIsGroupLeader = function() return group end, function() return leader end
+  eq(ns.Dungeon.ResetsLeft(), 5); fire("CHAT_MSG_SYSTEM", RESET); eq(ns.Dungeon.ResetsLeft(), 4); eq(ns.Dungeon.ResetList()[1].name, "Pic Rochenoire")
+  ns.UI.Refresh(); wait(600); fire("CHAT_MSG_SYSTEM", RESET); eq(ns.Dungeon.ResetsLeft(), 3)
+  fire("CHAT_MSG_SYSTEM", "Kim a rejoint le groupe."); eq(ns.Dungeon.ResetsLeft(), 3)
+  leader = false; wait(600); fire("CHAT_MSG_SYSTEM", RESET); eq(ns.Dungeon.ResetsLeft(), 3, "pas chef, jamais entré : ne le concerne pas")
+  wait(2401); eq(ns.Dungeon.ResetsLeft(), 4, "rendue une heure après")
+  _G.IsInGroup, _G.UnitIsGroupLeader = nil, nil
+end)
+
+test("resets : même copie ou non, par la salle, le boss ou le message du deuxième compte", function()
+  local LBRS = { name = "Pic Rochenoire", map = 229 }
+  _G.INSTANCE_RESET_SUCCESS = "%s a été réinitialisé."
+  local sub, ns = "Antre d'Halycon", nil
+  _G.GetMinimapZoneText = function() return sub end
+  _G.GetSubZoneText = function() return sub end
+  local function relog(sec, login, after)
+    fire("PLAYER_LOGOUT"); if after then sub = after end
+    ns = boot({ db = ns.db, charDB = ns.char, t = W.t + sec }); W.inst = LBRS; fire("PLAYER_LOGIN"); fire("PLAYER_ENTERING_WORLD", login, not login)
+  end
+  local function corpse(copy) ns.Dungeon.OnLootSource(("Creature-0-5250-229-%d-99999-0000000001"):format(copy)) end
+  local function start() sub = "Antre d'Halycon"; ns = boot(); go(LBRS); fire("PLAYER_REGEN_DISABLED"); corpse(25741); wait(600); bossKill(275, "Overlord Wyrmthalak"); wait(20) end
+  local function left() return ns.Dungeon.ResetsLeft() end
+  start(); relog(15, true, "Entrée"); eq(left(), 4, "autre salle"); eq(#ns.char.entries, 2)
+  corpse(39009); wait(60); bossKill(275, "Overlord Wyrmthalak"); eq(left(), 4, "une seule fois")
+  -- Même salle, même copie : rien. Un /reload non plus. Nom de salle pas encore là : on attend.
+  start(); relog(15, true); corpse(39009); corpse(8911653); eq(left(), 5, "numéros de copie brouillés par le jeu"); eq(#ns.char.entries, 1)
+  relog(3, false, "Entrée"); ns.Dungeon.Sync(); eq(left(), 5, "/reload")
+  start(); relog(15, true, ""); eq(left(), 5); sub = "Entrée"; wait(1); ns.Dungeon.Sync(); eq(left(), 4, "nom arrivé après")
+  start(); relog(15, true, ""); wait(5); ns.Dungeon.Sync(); sub = "Entrée"; ns.Dungeon.Sync(); eq(left(), 5, "trop tard : on a pu marcher")
+  -- Un /reload après la reconnexion ne décale pas l'heure du reset.
+  start(); relog(15, true); local back = W.t; wait(120); relog(3, false); wait(60); bossKill(275, "Overlord Wyrmthalak"); eq(left(), 4); eq(ns.char.entries[1].resetAt, back)
+  start(); relog(15, true); wait(300); bossKill(275, "Overlord Wyrmthalak"); eq(left(), 4, "boss qui remeurt")
+  -- Le deuxième compte répond à la question du druide.
+  local sent = {}
+  _G.C_ChatInfo = { SendAddonMessage = function(_, m, ch) sent[#sent + 1] = m .. "@" .. ch end, RegisterAddonMessagePrefix = noop }
+  _G.IsInGroup, _G.UnitIsGroupLeader = function() return true end, function() return true end
+  ns = boot(); fire("CHAT_MSG_SYSTEM", "Pic Rochenoire a été réinitialisé."); wait(12); fire("CHAT_MSG_ADDON", "GFTRESET", "Q", "PARTY", "X"); eq(sent[1], "R|12|Pic Rochenoire@PARTY")
+  sent = {}; start(); relog(30, true); eq(sent[1], "Q@PARTY", "dès la connexion"); flushAfters(); wait(5)
+  fire("CHAT_MSG_ADDON", "GFTRESET", "R|2000|Pic Rochenoire", "PARTY"); fire("CHAT_MSG_ADDON", "GFTRESET", "R|20|Zul'Farrak", "PARTY"); fire("CHAT_MSG_ADDON", "AUTRE", "R|20|Pic Rochenoire", "PARTY"); fire("CHAT_MSG_ADDON", "GFTRESET", "R|20|Pic Rochenoire", "WHISPER"); eq(left(), 5)
+  fire("CHAT_MSG_ADDON", "GFTRESET", "R|20|Pic Rochenoire", "PARTY"); fire("CHAT_MSG_ADDON", "GFTRESET", "R|20|Pic Rochenoire", "PARTY"); eq(left(), 4); eq(#ns.char.entries, 2)
+  eq(ns.char.entries[1].resetAt, W.t - 20, "heure exacte du mage")
+  -- Déjà vu par la salle : le message donne l'heure exacte, et on arrête de demander.
+  start(); relog(50, true, "Entrée"); eq(left(), 4); sent = {}; wait(1); fire("CHAT_MSG_ADDON", "GFTRESET", "R|31|Pic Rochenoire", "PARTY")
+  eq(left(), 4); eq(ns.char.entries[1].resetAt, W.t - 31); flushAfters(); eq(#sent, 0)
+  -- Deux inconnus groupés après leurs donjons : le reset de l'un ne touche pas l'autre, même donjon ou pas.
+  ns = boot(); fire("PLAYER_ENTERING_WORLD", true, false); fire("CHAT_MSG_ADDON", "GFTRESET", "R|20|Pic Rochenoire", "PARTY"); eq(left(), 5, "jamais entré")
+  sub = "Entrée"; start(); go(nil); wait(60); go(LBRS); wait(30); fire("CHAT_MSG_ADDON", "GFTRESET", "R|60|Pic Rochenoire", "PARTY"); eq(left(), 5, "sorti et revenu, rien demandé")
+  _G.C_ChatInfo, _G.IsInGroup, _G.UnitIsGroupLeader = nil, nil, nil
+  _G.GetMinimapZoneText, _G.GetSubZoneText = nil, nil
 end)
 
 test("donjon : 5 resets par heure tous donjons confondus ; entrer ne coûte rien ; refus du jeu", function()

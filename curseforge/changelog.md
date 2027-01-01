@@ -1,3 +1,9 @@
+# 2.0.4
+
+- Resets made by another character of your group while you were logged out are now counted. When you log back in, GFT notices that the dungeon is a new copy (you are back at the entrance, or a boss you already killed dies again), ends the run and takes one reset.
+- If that other character also runs GFT, both addons tell each other about the reset, so it shows as soon as you log in, with the exact time.
+- The group leader who resets a dungeon without having entered it (second account) now sees that reset counted too.
+
 # 2.0.3
 
 - Dynamic Region: the scenery and colors now fade softly from one region to the next, over 3 seconds, instead of switching at once.

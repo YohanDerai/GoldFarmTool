@@ -20,7 +20,7 @@ Le dossier des addons de WoW Forever est
 2. L'ouvrir : il contient un dossier `GoldFarmTool-main`.
 3. Copier le dossier `GoldFarmTool` qui est **dedans** vers le dossier `AddOns` (le reste ne sert pas au jeu).
 
-**Option 2 : avec le zip de l'addon** (par exemple `GoldFarmTool-2.0.3.zip` reçu d'un ami)
+**Option 2 : avec le zip de l'addon** (par exemple `GoldFarmTool-2.0.4.zip` reçu d'un ami)
 
 1. Clic droit sur le zip, « Extraire tout… », et choisir le dossier `AddOns` comme destination.
 2. C'est tout : le zip contient directement le dossier `GoldFarmTool`.
@@ -150,6 +150,9 @@ Ailes (Monastère, Stratholme, Pic Rochenoire, Hache-tripes) : reconnues par la 
   Survol : quel donjon a pris chaque place et quand elle revient. Le chat rappelle combien il en reste après chaque reset,
   et prévient quand un reset revient après un blocage. Compté par personnage.
   Raids compris (constaté le 30/12/2026 : même règle, 5 par heure). Un raid ne prend une place que si le jeu annonce son reset.
+  Reset fait par un autre personnage du groupe pendant que tu es déconnecté : compté à ta reconnexion, et le run se termine.
+  GFT le voit à la salle où tu réapparais, au message du GFT de l'autre compte, ou au plus tard quand un boss déjà tué
+  meurt encore. Le chef qui réinitialise sans être entré le voit compté aussi.
 - Après un **Reset**, un **Annuler** ou une réinitialisation du donjon, tous les boss s'affichent de nouveau vivants.
 - **Reset** (onglet Donjon) réinitialise aussi le donjon dans le jeu, comme le menu clic droit sur ton portrait :
   dehors seulement, et chef du groupe si tu es en groupe. **Reset GFT**, à côté de l'engrenage, ne touche pas au donjon du jeu.
