@@ -52,13 +52,16 @@ function S.New()
   }
 end
 
--- Deux sessions : « farm » (extérieur) et « dungeon » (run de donjon). Sans précision, celle qui
--- enregistre : dungeon en donjon, et dehors tant que son chrono tourne ou qu'il s'est arrêté en sortant (entre
+-- Trois sessions : « farm » (extérieur), « dungeon » (run de donjon) et « craft » (métiers, voir Craft.lua). Sans précision,
+-- celle qui enregistre : craft quand son chrono tourne (jamais en donjon), dungeon en donjon, et dehors tant que son chrono tourne ou qu'il s'est arrêté en sortant (entre
 -- deux runs, rien ne compte), sauf si le farm a été relancé à la main.
 -- S.In(mode, fn) travaille sur l'autre (affichage, boutons).
+S.MODES = { "farm", "dungeon", "craft" }
+local SLOT = { farm = "session", dungeon = "run", craft = "craft" }
 function S.Mode()
   if S.forced then return S.forced end
-  local run, farm = ns.char.run, ns.char.session
+  local run, farm, craft = ns.char.run, ns.char.session, ns.char.craft
+  if type(craft) == "table" and craft.running and not ns.char.inDungeon then return "craft" end
   if type(run) ~= "table" then return ns.char.inDungeon and "dungeon" or "farm" end
   local away = run.away and not (type(farm) == "table" and farm.running)
   return (ns.char.inDungeon or run.running or away) and "dungeon" or "farm"
@@ -73,7 +76,7 @@ function S.In(mode, fn, ...)
   return a, b, c
 end
 
-local function slot() return S.Mode() == "dungeon" and "run" or "session" end
+local function slot() return SLOT[S.Mode()] end
 
 function S.Set(s) ns.char[slot()] = s end
 
@@ -108,7 +111,7 @@ end
 function S.State()
   local s = S.Get()
   if s.running then return "running" end
-  if (s.elapsed or 0) > 0 or s.kills > 0 or s.money > 0 or next(s.items) then return "paused" end
+  if (s.elapsed or 0) > 0 or s.kills > 0 or s.money > 0 or next(s.items) or s.trades and #s.trades > 0 then return "paused" end
   return "stopped"
 end
 
@@ -118,7 +121,7 @@ function S.Start()
   if S.State() == "stopped" then -- vrai début : pas l'heure ni l'or du dernier Reset / Annuler
     s.created, s.walletStart, s.hold = ns.now(), ns.Call("GetMoney"), nil
   end
-  s.running, s.autoPaused, s.away = true, nil, nil
+  s.running, s.autoPaused, s.away, s.byCraft = true, nil, nil, nil
   s.runStart = ns.now()
   s.zone = s.zone or zoneName()
   if not s.walletStart then s.walletStart = ns.Call("GetMoney") end
@@ -139,15 +142,43 @@ function S.Toggle()
   if S.Get().running then S.Pause() else S.Start() end
 end
 
+-- Un seul chrono tourne à la fois : celui-ci démarre, les autres s'arrêtent.
+function S.StartOnly(mode)
+  for _, m in ipairs(S.MODES) do
+    if m ~= mode then
+      S.In(m, function()
+        local s = S.Get()
+        local was = s.running
+        S.Pause()
+        if m == "farm" and mode == "craft" then s.byCraft = was or s.byCraft end -- le prochain monstre le relancera
+        if m == "craft" and mode == "farm" then s.autoPaused = nil end -- choix du joueur : il ne reviendra pas tout seul
+      end)
+    end
+  end
+  S.In(mode, S.Start)
+end
+
+-- Métiers tourne encore et un monstre meurt, une plante est cueillie : retour au farm, sauf s'il avait été arrêté à la main.
+local function leaveCraft()
+  if S.Mode() ~= "craft" or not ns.db.autoStart then return end
+  local farm = S.In("farm", S.Get)
+  if not farm.byCraft and (farm.hold or S.In("farm", S.State) ~= "stopped") then return end
+  S.StartOnly("farm")
+  if ns.char.view == "craft" then ns.UI.SetView("farm") end
+  ns.Print(ns.L"retour au farm : Métiers est en pause.")
+end
+local OUTDOOR = { herb = true, mining = true, skinning = true }
+
 -- Faut-il enregistrer ce kill / ce butin ? En pause : non. Arrêté + démarrage auto : on démarre.
 function S.Accepting()
+  if S.Mode() == "craft" then return false end -- Métiers ne compte que les paiements
   local s = S.Get()
   if s.running then return true end
   -- Annuler bloque le démarrage auto dehors (monstres au passage), jamais en donjon.
   local dungeon = S.Mode() == "dungeon" and ns.char.inDungeon
   local auto = ns.db.autoStart
   if dungeon then auto = ns.Dungeon.AutoStart() end
-  if S.State() == "stopped" and auto and (not s.hold or dungeon) then
+  if auto and (S.State() == "stopped" and (not s.hold or dungeon) or s.byCraft) then
     S.Start()
     return true
   end
@@ -235,6 +266,7 @@ end
 local function mob(name) return bucket(S.Get().mobs, name) end
 
 function S.AddKill(name)
+  leaveCraft()
   if not S.Accepting() then return false end
   local s = S.Get()
   s.kills = s.kills + 1
@@ -247,6 +279,7 @@ end
 
 -- Une action de récolte / fouille (une prise de pêche, un filon, une malle ouverte...).
 function S.AddAction(cat, containerName)
+  if OUTDOOR[cat] then leaveCraft() end
   if not cat or not S.Accepting() then return false end
   local s = S.Get()
   bucket(s.cats, cat).n = bucket(s.cats, cat).n + 1
@@ -533,7 +566,7 @@ function S.Archive()
   for id, e in pairs(s.items) do kept[id] = S.Kept(e) end
   entry.loot = S.LootSnapshot(kept)
   entry.used, entry.cost = ns.Supplies.Snapshot() -- total et or par heure ci-dessus : coût déjà retiré
-  entry.trades, entry.share = ns.Trade.Snapshot()
+  if S.Mode() == "craft" then ns.Craft.Archive(entry) else entry.trades, entry.share = ns.Trade.Snapshot() end
   entry.rest = st.rest > 0 and st.rest or nil -- effets pas finis : pas comptés dans l'or par heure
   if S.Mode() == "dungeon" then
     local D = ns.Dungeon
@@ -595,8 +628,8 @@ end
 -- Historique regroupé par zone, la plus rentable en premier. Or / heure = or total / temps total (sans les effets pas finis).
 -- Les zones avec moins de 10 minutes en tout passent à la fin.
 function S.ZoneList()
-  local byName, list, dungeon = {}, {}, S.Mode() == "dungeon"
-  for _, h in ipairs(ns.char.history or {}) do if (h.dungeon or false) == dungeon then
+  local byName, list, mode = {}, {}, S.Mode()
+  for _, h in ipairs(ns.char.history or {}) do if (h.dungeon and "dungeon" or h.craft and "craft" or "farm") == mode then
     local name = (h.zone and h.zone ~= "" and h.zone ~= "?") and h.zone or "Zone inconnue"
     local z = byName[name]
     if not z then
@@ -634,7 +667,7 @@ end
 -- Déconnexion / reload : on fige le chrono pour ne pas compter le temps hors ligne.
 --------------------------------------------------------------------------------
 function S.OnLogout()
-  for _, mode in ipairs({ "farm", "dungeon" }) do
+  for _, mode in ipairs(S.MODES) do
     S.In(mode, function()
       local s = S.Get()
       if s.running then
@@ -646,7 +679,7 @@ function S.OnLogout()
 end
 
 function S.OnLogin()
-  for _, mode in ipairs({ "farm", "dungeon" }) do
+  for _, mode in ipairs(S.MODES) do
     S.In(mode, function()
       local s = S.Get()
       if s.resumeOnLogin then

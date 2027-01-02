@@ -185,7 +185,8 @@ end
 function Su.Add(id)
   local S = ns.Session
   local s, mode = S.Get(), S.Mode()
-  local on = s.running or ns.char.inDungeon or mode == "dungeon" and s.away
+  -- Métiers n'a pas de consommables : bu en capitale, c'est pour le farm ou le donjon qui suit.
+  local on = mode ~= "craft" and (s.running or ns.char.inDungeon or mode == "dungeon" and s.away)
   if on then Su.Put(id, 1) end
   if not ns.char.inDungeon then
     local list = recent()
@@ -198,6 +199,7 @@ end
 function Su.TakePrep(enter)
   local S = ns.Session
   local mode = S.Mode()
+  if mode == "craft" then return end
   for _, p in ipairs(recent()) do
     if not p.mode or enter and p.mode == "farm" then
       if p.mode then S.In("farm", Su.Put, p.id, -1) end

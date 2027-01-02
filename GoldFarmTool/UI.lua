@@ -26,14 +26,17 @@ UI.DateText = dateText
 -- Prix en gris, sans les couleurs des pièces (prix HV vieux de plusieurs jours, prix non compté).
 function UI.Grey(text) return MUTED .. text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") .. "|r" end
 
--- Onglet du haut affiché : « farm » ou « dungeon ».
-function UI.View() return ns.char.view == "dungeon" and "dungeon" or "farm" end
+-- Onglet du haut affiché : « farm », « dungeon » ou « craft ».
+function UI.View()
+  local v = ns.char.view
+  return (v == "dungeon" or v == "craft") and v or "farm"
+end
 
 -- Bouton du chrono : agit sur l'onglet affiché. Un seul chrono tourne à la fois.
 function UI.ToggleTimer()
   local S, view = ns.Session, UI.View()
   if not S.In(view, S.Get).running then
-    if view == "farm" and ns.char.inDungeon then
+    if view ~= "dungeon" and ns.char.inDungeon then
       ns.Print(L"tu es en donjon : c'est l'onglet Donjon qui compte.")
       return
     elseif view == "dungeon" and not ns.char.inDungeon and S.In(view, S.State) == "stopped" then
@@ -44,9 +47,10 @@ function UI.ToggleTimer()
         or L"entre dans un donjon : le chrono démarrera au premier combat.")
       return
     end
-    S.In(view == "farm" and "dungeon" or "farm", S.Pause)
+    S.StartOnly(view)
+    return
   end
-  S.In(view, S.Toggle)
+  S.In(view, S.Pause)
 end
 
 local function savePoint(f)
@@ -293,7 +297,7 @@ function UI.CreateOptions()
   eb:SetScript("OnEnterPressed", apply)
   eb:SetScript("OnEditFocusLost", function(self) UI.SetGoldGoal(tonumber(self:GetText()) or 0) end)
   eb:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-  UI.Tooltip(eb, K"Or à gagner pendant la session (Farming ou Donjon). Vide ou 0 : pas d'objectif.")
+  UI.Tooltip(eb, K"Or à gagner pendant la session (chaque onglet a la sienne). Vide ou 0 : pas d'objectif.")
 
   local junk = T.Text(o, "Small", T.muted)
   junk:SetPoint("TOPLEFT", 14, -286)
@@ -523,7 +527,7 @@ function UI.SetGoldGoal(n)
   n = math.max(0, math.floor(tonumber(n) or 0))
   if n == ns.db.goldGoal then return end
   ns.db.goldGoal = n
-  for _, v in ipairs({ "farm", "dungeon" }) do ns.Session.In(v, function() ns.Session.Get().targetAlerted = false end) end
+  for _, v in ipairs(ns.Session.MODES) do ns.Session.In(v, function() ns.Session.Get().targetAlerted = false end) end
   UI.MarkChoices()
   UI.Layout()
   UI.Refresh()
@@ -645,19 +649,17 @@ function UI.Create()
   end
   f:SetScale(ns.db.scale or 1)
 
-  -- Tout en haut : Farming | Donjon, puis l'engrenage et la croix
-  UI.views = { farm = T.Tab(f, "Farming", T.gold, true), dungeon = T.Tab(f, K"Donjon", T.violet, true) }
+  -- Tout en haut : Farming | Donjon | Métiers, puis l'engrenage et la croix
+  UI.views = { farm = T.Tab(f, "Farming", T.gold, true), dungeon = T.Tab(f, K"Donjon", T.violet, true), craft = T.Tab(f, K"Métiers", T.green, true) }
   UI.viewBar = T.TabBar(f)
   UI.viewBar:SetPoint("TOPLEFT", UI.views.farm, "TOPLEFT", 0, 0)
-  UI.viewBar:SetPoint("BOTTOMRIGHT", UI.views.dungeon, "BOTTOMRIGHT", 0, 0)
+  UI.viewBar:SetPoint("BOTTOMRIGHT", UI.views.craft, "BOTTOMRIGHT", 0, 0)
   UI.views.farm:SetPoint("TOPLEFT", PAD, -6)
-  UI.views.farm:SetWidth(64)
   UI.views.dungeon:SetPoint("LEFT", UI.views.farm, "RIGHT", 0, 0)
-  UI.views.dungeon:SetWidth(64)
-  UI.views.farm:SetScript("OnClick", function() UI.SetView("farm") end)
-  UI.views.dungeon:SetScript("OnClick", function() UI.SetView("dungeon") end)
+  UI.views.craft:SetPoint("LEFT", UI.views.dungeon, "RIGHT", 0, 0)
+  for _, v in ipairs(ns.Session.MODES) do UI.views[v]:SetScript("OnClick", function() UI.SetView(v) end) end
   UI.state = T.Text(f, "Small")
-  UI.state:SetPoint("LEFT", UI.views.dungeon, "RIGHT", 10, 0)
+  UI.state:SetPoint("LEFT", UI.views.craft, "RIGHT", 7, 0)
   local close = T.Close(f, function() UI.Hide() end)
   close:SetPoint("TOPRIGHT", -8, -7)
   UI.closeBtn = close
@@ -793,6 +795,7 @@ function UI.Create()
   UI.bottomScroll = T.List(f, "GPHScrollFrame", 72)
 
   UI.CreateDungeon(f)
+  UI.CreateCraft(f)
 
   -- Bords et coins redimensionnables + poignée visible en bas à droite
   UI.edges = {}
@@ -898,6 +901,16 @@ function UI.IsCompact()
   return UI.mode == "compact"
 end
 
+-- Les trois onglets du haut et « Reset GFT » : tout tient sur une ligne, même fenêtre étroite.
+local NARROW = { farm = 58, dungeon = 61, craft = 59 } -- le mot le plus long fait 57 pixels (« Dungeon »)
+function UI.FitViews(w)
+  for _, v in ipairs(ns.Session.MODES) do UI.views[v]:SetWidth(w < 320 and NARROW[v] or w < 352 and 61 or 64) end
+  local b = UI.resetOnlyBtn
+  b:SetText(w < 340 and "GFT" or "Reset GFT")
+  b:SetWidth(w < 320 and 30 or w < 340 and 36 or w < 352 and 62 or 68)
+  if w < 328 then UI.state:Hide() else UI.state:Show() end -- « en pause » toucherait la flèche
+end
+
 -- Place les blocs dans la hauteur disponible ; ce qui ne tient pas est caché (jamais hors de la fenêtre).
 -- Ordre de priorité : chrono, totaux, « Objets ramassés » + sa liste, onglets + leur liste.
 local SECTION_MIN = 40 -- hauteur minimale utile d'une liste
@@ -908,8 +921,10 @@ function UI.Layout()
   local inner = w - 2 * PAD
   local all = { UI.stats, UI.mini, UI.lootCheck, UI.lootScroll, UI.bottomScroll, UI.histScroll, UI.bossPane, UI.resetBar, UI.tabBar }
   for _, b in ipairs(UI.dungeonTabs) do all[#all + 1] = b end
+  for _, b in ipairs(UI.craftTabs) do all[#all + 1] = b end
   for _, b in ipairs(UI.tabs) do all[#all + 1] = b end
   showAll(all, false)
+  UI.FitViews(w)
   UI.mini:SetWidth(inner)
   T.FitDecor(f)
   local top = HEADER_H + 4 + layoutStats(inner) + 4
@@ -922,6 +937,7 @@ function UI.Layout()
   end
   UI.stats:Show()
   if UI.View() == "dungeon" then UI.LayoutDungeon(w, h, top); return end
+  if UI.View() == "craft" then UI.LayoutCraft(w, h, top); return end
   local y = top
   local avail = h - y - 10
   local showLoot = ns.db.showLoot ~= false
@@ -1275,12 +1291,16 @@ local function sessionTip(G, e)
     if e.clear and #(e.runs or {}) < 2 then pair(G, L"Fini en", ns.FormatTime(e.clear)) end
   end
   if (e.kills or 0) > 0 then pair(G, "Kills", tostring(e.kills)) end
+  if e.craft then
+    pair(G, L"Commissions", tostring(e.pays.n))
+    if e.pays.n > 0 then pair(G, L"Par commission", M(e.pays.trade / e.pays.n)) end
+  end
   for _, c in ipairs(ns.Session.CATS) do
     local n = e.counts and e.counts[c.key] or 0
     if n > 0 and c.key ~= "mobs" and c.key ~= "other" then pair(G, L(c.title), tostring(n)) end
   end
   if e.topItem then pair(G, L"Meilleur objet", e.topItem) end
-  G:AddLine(L"Clic : le détail du butin", 0.45, 1, 0.55)
+  G:AddLine(e.craft and L"Clic : les clients" or L"Clic : le détail du butin", 0.45, 1, 0.55)
 end
 
 -- Croix rouge : supprime une zone entière ou une seule session, après confirmation.
@@ -1338,7 +1358,8 @@ end
 
 local function drawStats(dungeon)
   local st = ns.Session.Stats()
-  UI.tileData = dungeon and UI.DungeonTiles(st) or UI.FarmTiles(st)
+  local craft = UI.View() == "craft"
+  UI.tileData = dungeon and UI.DungeonTiles(st) or craft and UI.CraftTiles(st) or UI.FarmTiles(st)
   if #UI.tileData ~= UI.tileCount then UI.tileCount = #UI.tileData; UI.Layout() end
   for i = 1, math.max(#UI.tiles, #UI.tileData) do
     local t, d = getTile(i), UI.tileData[i]
@@ -1369,7 +1390,7 @@ local function drawStats(dungeon)
     p.place:SetWidth(math.max(40, frameSize(UI.frame) - 2 * PAD - 24 - (p.count:GetStringWidth() or 0)))
   end
   if st.target then UI.DrawGoal(st) end
-  local c = done >= 1 and T.green or dungeon and T.violet or T.gold
+  local c = (done >= 1 or craft) and T.green or dungeon and T.violet or T.gold
   T.PaintBar(UI.progress, c)
   local full = frameSize(UI.frame) - 2 * PAD
   UI.progress:SetWidth(math.max(0.1, full * math.min(1, done)))
@@ -1415,8 +1436,7 @@ function UI.Draw()
   if not f or not f:IsShown() then return end
   local state, dungeon = ns.Session.State(), UI.View() == "dungeon"
   local running = state == "running"
-  T.SetTab(UI.views.farm, not dungeon)
-  T.SetTab(UI.views.dungeon, dungeon)
+  for _, v in ipairs(ns.Session.MODES) do T.SetTab(UI.views[v], v == UI.View()) end
   if dungeon then UI.resetOnlyBtn:Show() else UI.resetOnlyBtn:Hide() end
   UI.timer:SetText(ns.FormatTime(ns.Session.Elapsed()))
   T.Color(UI.timer, running and T.text or T.muted)
@@ -1426,6 +1446,7 @@ function UI.Draw()
   drawStats(dungeon)
   if UI.mode == "compact" then UI.mini:SetText(UI.MiniText()); return end
   if dungeon then UI.DrawDungeon(); return end
+  if UI.View() == "craft" then UI.DrawCraft(); return end
   if UI.lootScroll:IsShown() then T.SetRows(UI.lootScroll, UI.WithShare(UI.LootRows()), L"Aucun objet.") end
   if not UI.bottomScroll:IsShown() and not UI.histScroll:IsShown() then return end
   local tab = (ns.db.tab == "history" or ns.db.tab == "sources" or ns.db.tab == "used") and ns.db.tab or "mobs"
@@ -1480,7 +1501,7 @@ function UI.Init()
     tick = tick + 1
     ns.Alerts.CheckGoal()
     ns.Alerts.CheckTarget()
-    for _, m in ipairs({ "farm", "dungeon" }) do ns.Session.In(m, ns.Session.Sample) end
+    for _, m in ipairs(ns.Session.MODES) do ns.Session.In(m, ns.Session.Sample) end
     if T.Check and tick % 5 == 0 then T.Check() end -- l'heure avance, le lieu change (thèmes dynamiques)
     -- Entrée ratée par les événements du jeu : rattrapée à la seconde suivante.
     if ns.Dungeon.inside then ns.Dungeon.Sync() elseif tick % 3 == 0 then ns.Dungeon.Check() end

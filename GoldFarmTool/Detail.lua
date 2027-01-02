@@ -318,6 +318,7 @@ UI.RunNet = runNet
 -- Lignes du détail d'une session archivée.
 function UI.SessionRows(e)
   local rows = {}
+  if e.craft then return UI.CraftRows(e) end
   if not e.loot then return rows end
   UI.AddBalance(rows, (e.total or 0) + (e.cost or 0), e.cost)
   if (e.money or 0) > 0 then rows[#rows + 1] = { icon = COIN, h = 22, left = L"Or ramassé", right = M(e.money) } end
@@ -503,7 +504,7 @@ function UI.ShowSession(e)
   local sub = { dateText(e.date), minutes(e.duration), M(e.total or 0) }
   if e.gph then sub[#sub + 1] = M(e.gph) .. " / h" end
   UI.ShowDetail({ key = e, title = ns.ZoneText(e.zone or "?"), sub = table.concat(sub, SEP), rows = UI.SessionRows(e),
-    empty = e.loot and L"Aucun objet ramassé." or L"Détail non enregistré : les sessions d'avant la version 1.3.0 ne gardent que leur total." })
+    empty = e.craft and L"Aucun paiement." or e.loot and L"Aucun objet ramassé." or L"Détail non enregistré : les sessions d'avant la version 1.3.0 ne gardent que leur total." })
 end
 
 -- Run fini de la session en cours (clic dans l'Historique du donjon).

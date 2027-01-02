@@ -47,7 +47,7 @@ function A.CheckBags()
 end
 
 function A.CheckGoal()
-  if ns.Session.Mode() == "dungeon" then return end -- l'objectif d'une heure ne concerne que le farming
+  if ns.Session.Mode() ~= "farm" then return end -- l'objectif d'une heure ne concerne que le farming
   local s = ns.Session.Get()
   local goal = (ns.db.goalMinutes or 0) * 60
   if goal <= 0 or s.goalAlerted or not s.running then return end

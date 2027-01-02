@@ -40,7 +40,7 @@ end
 -- Change la source : le butin et les consommables en cours sont réévalués tout de suite.
 function Pr.SetSource(source)
   ns.db.ahSource = source
-  for _, mode in ipairs({ "farm", "dungeon" }) do ns.Session.In(mode, ns.Session.RefreshPrices) end
+  for _, mode in ipairs(ns.Session.MODES) do ns.Session.In(mode, ns.Session.RefreshPrices) end
   ns.Fire("GPH_UPDATE")
 end
 

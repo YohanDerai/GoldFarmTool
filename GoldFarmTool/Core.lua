@@ -3,7 +3,7 @@ local ADDON_NAME, ns = ...
 ns = ns or {}
 _G.GoldFarmTool = ns
 
-ns.VERSION = "2.0.4"
+ns.VERSION = "2.1.0"
 ns.NAME = ADDON_NAME or "GoldFarmTool"
 
 -- Réglages communs à tous les personnages (GPHDB).
@@ -14,7 +14,7 @@ ns.DEFAULTS = {
   autoStart = true,      -- le chrono démarre tout seul au premier kill / butin
   dungeonStart = "combat", -- chrono Donjon : "combat" = au premier combat | "enter" = dès l'entrée | "manual" = à la main
   goalMinutes = 60,      -- durée d'un run : alerte quand elle est atteinte
-  goldGoal = 0,          -- objectif d'or d'une session (Farming ou Donjon), en pièces d'or (0 = off)
+  goldGoal = 0,          -- objectif d'or d'une session (chaque onglet a la sienne), en pièces d'or (0 = off)
   sellJunk = true,       -- vend les objets gris chez le marchand (sauf si un autre addon s'en charge)
   bagAlert = 2,          -- alerte quand il reste ce nombre de places libres (0 = off)
   poolMinutes = 70,      -- minuteur des remous élémentaires (0 = off)
@@ -35,6 +35,7 @@ ns.DEFAULTS = {
   shown = true,
   tab = "mobs",          -- onglet du bas (Farming) : mobs | sources | history
   dungeonTab = "bosses", -- onglet du bas (Donjon) : bosses | loot | history
+  craftTab = "pays",     -- onglet du bas (Métiers) : pays | clients | history
   showLoot = true,       -- case « Afficher les objets ramassés »
   bgAlpha = 0.75,        -- opacité du fond : 0 = transparent, 1 = noir
   portraitSize = 28,     -- portraits des boss (onglet Donjon), en pixels

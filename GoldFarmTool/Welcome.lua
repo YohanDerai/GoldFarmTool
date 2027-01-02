@@ -35,8 +35,8 @@ local TEXT = {
 -- view : onglet du haut à montrer. at : ce qu'on entoure (caché, par exemple fenêtre trop petite : toute la fenêtre).
 local STEPS = {
   { view = "farm", at = function() return UI.views.farm, UI.views.dungeon end,
-    fr = { "Farming et Donjon", "Deux onglets, deux compteurs séparés : chacun a son chrono, son or et son historique.\n\nEn entrant dans un donjon, Gold Farm Tool passe tout seul sur Donjon et met le farm en pause." },
-    en = { "Farming and Dungeon", "Two tabs, two separate counters: each has its own timer, gold and history.\n\nWhen you enter a dungeon, Gold Farm Tool switches to Dungeon by itself and pauses the farm." } },
+    fr = { "Farming et Donjon", "Chaque onglet a son compteur : son chrono, son or et son historique.\n\nEn entrant dans un donjon, Gold Farm Tool passe tout seul sur Donjon et met le farm en pause." },
+    en = { "Farming and Dungeon", "Each tab is a separate counter: it has its own timer, gold and history.\n\nWhen you enter a dungeon, Gold Farm Tool switches to Dungeon by itself and pauses the farm." } },
   { view = "farm", at = function() return UI.startBtn end,
     fr = { "Démarrer / Pause", "Lance ou met en pause le chrono.\n\nPas besoin d'y penser en farm : il démarre tout seul au premier monstre tué ou au premier butin. En pause, plus rien n'est compté." },
     en = { "Start / Pause", "Starts or pauses the timer.\n\nNo need to think about it while farming: it starts by itself at the first kill or loot. While paused, nothing is counted." } },
@@ -91,6 +91,9 @@ local STEPS = {
   { view = "dungeon", at = function() return UI.resetBar end,
     fr = { "La barre des resets", "Le jeu autorise 5 resets par heure, tous donjons confondus, raids compris. Une case pleine est disponible ; les autres affichent le temps d'attente.\n\nUn clic réinitialise le donjon dans le jeu, et le chrono continue : parfait pour enchaîner les runs." },
     en = { "The resets bar", "The game allows 5 resets per hour, all dungeons together, raids included. A full slot is available; the others show the waiting time.\n\nOne click resets the dungeon in the game and the timer keeps going: perfect for back-to-back runs." } },
+  { view = "craft", at = function() return UI.views.craft end,
+    fr = { "L'onglet Métiers", "Pour ceux qui enchantent ou fabriquent pour les autres, posés en capitale.\n\nClique sur Démarrer : l'or reçu en échange et l'or pris dans le courrier sont comptés, avec le nom du client. Les composants qu'il fournit ne comptent pas.\n\nUn paiement en trop ? La croix rouge le retire." },
+    en = { "The Crafting tab", "For those who enchant or craft for other players, standing in a city.\n\nClick Start: the gold you receive in trades and take from the mailbox is counted, with the customer's name. The materials they provide are not counted.\n\nA payment that should not be there? The red cross removes it." } },
   { view = "farm", at = function() return UI.gear end,
     fr = { "Les options", "Fond, taille des portraits, taille générale, langue, thème, et ce tutoriel. Un clic droit sur la fenêtre les ouvre aussi.\n\nLa fenêtre se déplace à la souris et se redimensionne par ses bords." },
     en = { "Options", "Background, portrait size, overall size, language, theme, and this tutorial. Right-clicking the window opens them too.\n\nDrag the window to move it, and drag its edges to resize it." } },

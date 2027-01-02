@@ -171,6 +171,7 @@ local function boot(opts)
     UseContainerItem = function(bag, slot) if W.onUse then W.onUse(bag, slot) end end,
   }
   G.hooksecurefunc = function(tbl, name, fn)
+    if type(tbl) == "string" then tbl, name, fn = _G, tbl, name end
     local orig = tbl[name]
     tbl[name] = function(...) local r = orig(...); fn(...); return r end
   end
@@ -235,7 +236,12 @@ local function mobGUID(n) return ("Creature-0-5250-0-10-%d-0000%04d"):format(100
 -- Mini framework
 --------------------------------------------------------------------------------
 local passed, failed = 0, 0
+-- lua run_tests.lua 2/4 : seulement le 2e quart des tests (quatre en même temps : plus rapide). Un mot : ceux qui le contiennent.
+local part, parts = (arg and arg[1] or ""):match("^(%d+)/(%d+)$")
+local word, count = not part and arg and arg[1], 0
 local function test(name, fn)
+  count = count + 1
+  if part and count % tonumber(parts) ~= tonumber(part) % tonumber(parts) or word and not name:find(word, 1, true) then return end
   local ok, err = pcall(fn)
   if ok then passed = passed + 1; print("ok   " .. name)
   else failed = failed + 1; print("FAIL " .. name .. "\n     " .. tostring(err)) end
@@ -1409,7 +1415,7 @@ test("donjon : chrono au premier combat même après un Annuler, une pause ou un
   -- /gft etat : tout sur quelques lignes
   W.chat = {}; UI.cancelBtn.scripts.OnClick(); go(nil); ns.Commands.Handle("etat")
   local out = table.concat(W.chat, "\n")
-  assert(out:find("version 2.0.4", 1, true) and out:find("dehors", 1, true) and out:find("chrono Donjon : arrêté (bloqué par Annuler)", 1, true)
+  assert(out:find("version 2.1.0", 1, true) and out:find("dehors", 1, true) and out:find("chrono Donjon : arrêté (bloqué par Annuler)", 1, true)
     and out:find("démarrage auto", 1, true), out)
 end)
 
@@ -1721,7 +1727,7 @@ test("resets : même copie ou non, par la salle, le boss ou le message du deuxi�
   local sent = {}
   _G.C_ChatInfo = { SendAddonMessage = function(_, m, ch) sent[#sent + 1] = m .. "@" .. ch end, RegisterAddonMessagePrefix = noop }
   _G.IsInGroup, _G.UnitIsGroupLeader = function() return true end, function() return true end
-  ns = boot(); fire("CHAT_MSG_SYSTEM", "Pic Rochenoire a été réinitialisé."); wait(12); fire("CHAT_MSG_ADDON", "GFTRESET", "Q", "PARTY", "X"); eq(sent[1], "R|12|Pic Rochenoire@PARTY")
+  ns = boot(); fire("CHAT_MSG_SYSTEM", "Pic Rochenoire a été réinitialisé."); wait(12); fire("CHAT_MSG_ADDON", "GFTRESET", "Q", "PARTY", "X"); eq(sent[1], "R|0|Pic Rochenoire@PARTY", "annoncé tout de suite"); eq(sent[2], "R|12|Pic Rochenoire@PARTY")
   sent = {}; start(); relog(30, true); eq(sent[1], "Q@PARTY", "dès la connexion"); flushAfters(); wait(5)
   fire("CHAT_MSG_ADDON", "GFTRESET", "R|2000|Pic Rochenoire", "PARTY"); fire("CHAT_MSG_ADDON", "GFTRESET", "R|20|Zul'Farrak", "PARTY"); fire("CHAT_MSG_ADDON", "AUTRE", "R|20|Pic Rochenoire", "PARTY"); fire("CHAT_MSG_ADDON", "GFTRESET", "R|20|Pic Rochenoire", "WHISPER"); eq(left(), 5)
   fire("CHAT_MSG_ADDON", "GFTRESET", "R|20|Pic Rochenoire", "PARTY"); fire("CHAT_MSG_ADDON", "GFTRESET", "R|20|Pic Rochenoire", "PARTY"); eq(left(), 4); eq(#ns.char.entries, 2)
@@ -1732,6 +1738,21 @@ test("resets : même copie ou non, par la salle, le boss ou le message du deuxi�
   -- Deux inconnus groupés après leurs donjons : le reset de l'un ne touche pas l'autre, même donjon ou pas.
   ns = boot(); fire("PLAYER_ENTERING_WORLD", true, false); fire("CHAT_MSG_ADDON", "GFTRESET", "R|20|Pic Rochenoire", "PARTY"); eq(left(), 5, "jamais entré")
   sub = "Entrée"; start(); go(nil); wait(60); go(LBRS); wait(30); fire("CHAT_MSG_ADDON", "GFTRESET", "R|60|Pic Rochenoire", "PARTY"); eq(left(), 5, "sorti et revenu, rien demandé")
+  -- Sorti à pied sans se déconnecter : le mage réinitialise, le druide dehors le compte aussitôt.
+  local party = { party1 = "Shintzel", party2 = "Kim" }
+  local function duo()
+    start(); local oldName = _G.UnitName
+    _G.UnitName = function(u) if u:match("^party") then return party[u] end return oldName(u) end
+  end
+  local function R(sec, who, name) fire("CHAT_MSG_ADDON", "GFTRESET", ("R|%d|%s"):format(sec, name or "Pic Rochenoire"), "PARTY", who) end
+  duo(); go(nil); wait(20); R(0, "Shintzel-Sandwich"); eq(left(), 4); eq(ns.Dungeon.Instance(), nil, "run fini"); eq(#ns.Session.In("dungeon", ns.Session.Get).runs, 1)
+  eq(ns.char.entries[1].resetAt, W.t); R(0, "Shintzel-Sandwich"); eq(left(), 4, "une seule fois")
+  go(LBRS); eq(#ns.char.entries, 2, "instance neuve"); eq(left(), 4); wait(60); R(0, "Shintzel"); eq(left(), 4, "dedans : pas de reset possible")
+  -- Message manqué (écran de chargement) : redemandé en rentrant.
+  duo(); go(nil); wait(60); go(LBRS); wait(2); R(30, "Shintzel"); eq(left(), 4); eq(ns.char.entries[1].resetAt, W.t - 30)
+  -- Un inconnu invité après le run réinitialise le même donjon : rien. Autre donjon : rien. Nom pas encore reçu : on accepte.
+  duo(); go(nil); party = { party1 = "Bob" }; wait(20); R(0, "Bob-Lennon"); eq(ns.char.entries[1].with.Kim, true); eq(left(), 5, "inconnu"); R(0, "Shintzel", "Zul'Farrak"); eq(left(), 5)
+  party = { party1 = "Inconnu" }; duo(); go(nil); wait(20); R(0, "Shintzel"); eq(left(), 4)
   _G.C_ChatInfo, _G.IsInGroup, _G.UnitIsGroupLeader = nil, nil, nil
   _G.GetMinimapZoneText, _G.GetSubZoneText = nil, nil
 end)
@@ -2408,7 +2429,7 @@ test("langue : tout est traduit, anglais hors client français, choix dans les o
     if not a:find("%%H") then eq(spec(b), spec(a), a) end
     eq(b:match("%s*$"), a:match("%s*$"), a); assert(not b:find("[\128-\255]"), b)
   end
-  for _, f in ipairs({ "Core", "Prices", "Pools", "Dungeon", "Alerts", "Junk", "Theme", "UI", "DungeonUI", "Hud", "Detail", "Rares", "Commands", "Session", "Supplies", "Trade", "Disenchant", "Kills", "Loot", "Bosses", "Welcome" }) do
+  for _, f in ipairs({ "Core", "Prices", "Pools", "Dungeon", "Alerts", "Junk", "Theme", "UI", "DungeonUI", "Hud", "Detail", "Rares", "Commands", "Session", "Supplies", "Trade", "Craft", "CraftUI", "Disenchant", "Kills", "Loot", "Bosses", "Welcome" }) do
     local h = assert(io.open(ADDON_DIR .. f .. ".lua")); local text = h:read("a"); h:close()
     for k in text:gmatch('[^%w_][LK]"(.-[^\\])"') do
       local v = assert(load('return "' .. k .. '"'))(); assert(ns.EN[v], f .. " : " .. k)
@@ -3289,6 +3310,127 @@ test("désenchantement : matériaux, chances et valeur au survol d'un objet du b
   W.ah[50] = 100000; ns.Prices.Refresh(ns.Session.Get().items[50]); text = hover(50); assert(text:find("Le vendre rapporte plus (9po 50pa).", 1, true), text)
   over.GetLeft = function() return 1800 end; hover(50); local pt = UI.itemCard.points[1]; assert(pt[4] < 1800 and pt[4] >= 4, tostring(pt[4]))
   _G.Enum.TooltipDataLineType, _G.GameTooltip.SetHyperlink = nil, nil
+end)
+
+--------------------------------------------------------------------------------
+-- Onglet Métiers
+--------------------------------------------------------------------------------
+local function craftSetup(opts)
+  -- Boîte aux lettres : W.mail[i] = { sender, subject, money, invoice = { type, objet, caution } } ; l'or arrive après.
+  _G.GetInboxHeaderInfo = function(i) local m = W.mail[i]; if m then return "icon", "paper", m[1], m[2], m[3], 0, 29, 0 end end
+  _G.GetInboxInvoiceInfo = function(i) local v = W.mail[i] and W.mail[i].invoice; if v then return v[1], v[2], "Acheteur", 0, 0, v[3], 0 end end
+  _G.TakeInboxMoney = function(i) W.took = (W.took or 0) + W.mail[i][3] end
+  _G.AutoLootMailItem = _G.TakeInboxMoney
+  _G.AUCTION_OUTBID_MAIL_SUBJECT = "Enchère dépassée pour %s"
+  opts = opts or {}
+  local ns = boot(opts)
+  W.mail = {}
+  W.zone = "Orgrimmar"; W.units.player = { name = "Moi" }
+  W.items[16204] = { name = "Poussière d'illusion", sell = 0, quality = 1 }; W.ah[16204] = 5000
+  fire("PLAYER_ENTERING_WORLD")
+  return ns
+end
+local function gold(c) W.money = W.money + c; fire("PLAYER_MONEY") end
+local function arrive() local n = W.took or 0; W.took = 0; gold(n) end
+
+test("métiers : commissions de joueurs hors groupe, composants pas comptés, rendu de monnaie, croix, historique", function()
+  local ns = craftSetup()
+  local S, UI = ns.Session, ns.UI
+  trade("Zoé", {}, {}, { gold = 50000 }); eq(S.In("craft", S.State), "stopped", "onglet Farming : rien ne change"); eq(S.State(), "stopped")
+  UI.views.craft.scripts.OnClick(); eq(UI.View(), "craft"); UI.startBtn.scripts.OnClick()
+  eq(S.Mode(), "craft"); eq(S.In("craft", S.State), "running"); eq(S.In("farm", S.State), "stopped")
+  wait(600); trade("Zoé", { { 16204, 4 } }, {}, { gold = 50000 })
+  wait(600); trade("Ana", {}, { { 16204, 1 } }, { gold = 100000, pay = 20000 })
+  wait(600); trade("Zoé", {}, {}, { gold = 30000 }); trade("Ana", { { 16204, 9 } }, {}) -- composants seuls : pas une commission
+  local st = S.In("craft", S.Stats)
+  eq(st.total, 160000); eq(st.items, 0, "composants du client : pas du gain"); eq(st.gph, 320000); eq(st.cost, 0)
+  UI.Refresh(); eq(plain(UI.totalCard.value.text), "16po"); eq(plain(UI.tiles[1].value.text), "3 · 6 / h"); eq(plain(UI.tiles[2].value.text), "5po 33pa"); eq(plain(UI.tiles[3].value.text), "16po")
+  local r = UI.bottomScroll.rows
+  assert(plain(r[1].left.text):find("Zoé", 1, true)); eq(plain(r[1].right.text), "+3po"); eq(plain(r[2].right.text), "+8po"); assert(not r[4] or not r[4].shown, "3 lignes")
+  for _, d in ipairs(S.In("craft", UI.PayRows)) do d.tip(_G.GameTooltip) end
+  -- la croix retire un paiement, puis le remet
+  r[1].data.del(); eq(S.In("craft", S.Stats).total, 130000); eq(r[1].right.text, "pas compté"); r[1].data.del(); eq(S.In("craft", S.Stats).total, 160000)
+  UI.craftTabs.clients.scripts.OnClick(); assert(plain(r[1].left.text):find("^%d+:%d+  2× Zoé$"), r[1].left.text)
+  trade("Petit", {}, {}, { gold = 100 }); UI.Refresh(); assert(plain(r[1].left.text):find("1× Petit", 1, true), "le dernier qui paie en haut, même pour peu"); assert(plain(r[3].left.text):find("1× Ana", 1, true))
+  trade("Ana", {}, {}, { gold = 100 }); UI.Refresh(); assert(plain(r[1].left.text):find("2× Ana", 1, true), "un ancien client qui repaie remonte")
+  local tr = S.In("craft", S.Get).trades; tr[#tr], tr[#tr - 1] = nil, nil
+  -- gardé après /reload, puis rangé à part dans l'historique
+  ns = boot({ charDB = ns.char, db = ns.db, t = W.t, items = W.items, ah = W.ah }); S, UI = ns.Session, ns.UI
+  W.zone = "Orgrimmar"; eq(S.In("craft", S.Get).running, true); eq(UI.View(), "craft")
+  UI.resetBtn.scripts.OnClick(); local h = ns.char.history[1]
+  eq(h.craft, true); eq(h.total, 160000); eq(h.pays.n, 3); eq(#h.clients, 2); eq(h.zone, "Orgrimmar")
+  eq(#S.In("farm", S.ZoneList), 0); eq(#S.In("dungeon", S.ZoneList), 0); eq(#S.In("craft", S.ZoneList), 1)
+  UI.craftTabs.history.scripts.OnClick(); eq(UI.histRows[1].left.text, "Orgrimmar"); UI.histRows[2].data.tip(_G.GameTooltip); UI.histRows[2].data.click()
+  eq(plain(UI.detail.rows[1].left.text), "Échanges"); eq(plain(UI.detail.rows[1].right.text), "16po"); eq(plain(UI.detail.rows[2].left.text), "Clients")
+end)
+
+test("métiers : or du courrier, vente HV sans la caution, mise rendue et personnage à soi pas comptés", function()
+  local ns = craftSetup({ db = { myChars = { Banque = true } } })
+  local S, UI = ns.Session, ns.UI
+  local function total() return S.In("craft", S.Stats).total end
+  W.mail = { { "Bob", "merci !", 50000 } }; fire("MAIL_SHOW"); _G.TakeInboxMoney(1); arrive(); eq(S.In("craft", S.State), "stopped", "chrono jamais lancé, onglet Farming")
+  UI.SetView("craft"); S.StartOnly("craft"); wait(60)
+  _G.TakeInboxMoney(1); eq(total(), 0, "pas avant que l'or arrive"); arrive(); eq(total(), 50000)
+  W.mail = { { "Hôtel des ventes", "Vendu", 104500, invoice = { "seller", "Épée", 4500 } } }
+  _G.AutoLootMailItem(1); arrive(); eq(total(), 150000, "la caution était déjà à moi")
+  -- double clic sur le même courrier : compté une fois
+  W.mail = { { "Léa", "enchant", 20000 } }; _G.TakeInboxMoney(1); W.took = 0; _G.TakeInboxMoney(1); arrive(); eq(total(), 170000)
+  wait(20)
+  W.mail = { { "Hôtel des ventes", "Enchère dépassée pour Épée", 70000 }, { "Banque", "", 990000 } }
+  _G.TakeInboxMoney(1); arrive(); _G.TakeInboxMoney(2); arrive(); eq(total(), 170000)
+  assert(chatHas("ta mise rendue par l'HV") and chatHas("un de tes personnages"))
+  -- deux courriers arrivés ensemble
+  W.mail = { { "Ana", "", 10000 }, { "Eve", "", 25000 } }; _G.TakeInboxMoney(1); _G.TakeInboxMoney(2); arrive(); eq(total(), 205000)
+  -- courrier pris par un addon sans passer par nous : compté, sans nom ; timbre payé : rien
+  gold(5000); eq(total(), 210000); gold(-30); eq(total(), 210000)
+  -- échange devant la boîte aux lettres : une seule fois
+  trade("Max", {}, {}, { gold = 40000 }); gold(40000); eq(total(), 250000)
+  fire("MAIL_CLOSED"); wait(10); gold(12345); eq(total(), 250000, "marchand, boîte fermée : rien")
+  UI.Refresh(); eq(plain(UI.tiles[3].value.text), "4po"); eq(plain(UI.tiles[4].value.text), "11po"); eq(plain(UI.tiles[5].value.text), "10po")
+  -- en pause : plus rien
+  UI.startBtn.scripts.OnClick(); fire("MAIL_SHOW"); gold(5000); trade("Max", {}, {}, { gold = 40000 }); eq(total(), 250000)
+  -- une mise rendue se recompte d'un clic
+  for _, d in ipairs(S.In("craft", UI.PayRows)) do if d.muted then d.del(); break end end
+  eq(total(), 1240000)
+end)
+
+test("métiers : un seul chrono, démarre au premier paiement, rend la main au farm et au donjon", function()
+  local ns = craftSetup()
+  local S, UI = ns.Session, ns.UI
+  W.items[10] = { name = "Soie", sell = 150 }
+  -- onglet Métiers affiché : le premier paiement lance le chrono ; après Annuler, non
+  UI.SetView("craft"); trade("Zoé", {}, {}, { gold = 50000 }); eq(S.Mode(), "craft"); eq(S.In("craft", S.Stats).total, 50000)
+  UI.cancelBtn.scripts.OnClick(); trade("Zoé", {}, {}, { gold = 50000 }); eq(S.Mode(), "farm"); eq(S.In("craft", S.State), "stopped")
+  -- farm en cours : un paiement ne le coupe pas ; Démarrer sur Métiers le met en pause
+  S.StartOnly("farm"); trade("Zoé", {}, {}, { gold = 50000 }); eq(S.Mode(), "farm"); eq(S.In("craft", S.State), "stopped")
+  UI.startBtn.scripts.OnClick(); eq(S.Mode(), "craft"); eq(S.In("farm", S.Get).running, false)
+  fire("CHAT_MSG_LOOT", lootMsg(10, 3)); eq(S.In("farm", S.Get).items[10], nil); eq(S.In("craft", S.Get).items[10], nil, "Métiers ne compte pas le butin")
+  -- un monstre tué : retour au farm
+  S.AddKill("Bandit"); eq(S.Mode(), "farm"); eq(S.Get().kills, 1); eq(S.Get().running, true); eq(UI.View(), "farm"); eq(S.In("craft", S.Get).running, false)
+  -- farm arrêté à la main : il le reste
+  S.Pause(); UI.SetView("craft"); UI.startBtn.scripts.OnClick(); S.AddKill("Bandit"); eq(S.Mode(), "craft"); eq(S.In("farm", S.Get).kills, 1)
+  for _, c in ipairs({ "stats", "etat", "pause", "start", "metiers", "historique" }) do ns.Commands.Handle(c) end
+  eq(S.In("craft", S.Get).running, true)
+  -- donjon : Métiers en pause, puis reprend en sortant si le donjon n'a rien compté
+  ns = dungeonSetup(); S, UI = ns.Session, ns.UI
+  UI.SetView("craft"); S.StartOnly("craft"); go(RAID); eq(S.Mode(), "dungeon"); eq(UI.View(), "dungeon"); eq(S.In("craft", S.Get).running, false)
+  go(nil); eq(S.Mode(), "craft"); eq(UI.View(), "craft")
+  -- conso bue en capitale : pas pour Métiers
+  W.items[13444] = { name = "Potion de mana majeure", sell = 500, class = 0 }; ns.Supplies.Add(13444); eq(next(S.In("craft", S.Get).used), nil)
+end)
+
+test("métiers : trois onglets en haut, rien ne se chevauche ni ne dépasse, à toutes les tailles", function()
+  local ns = craftSetup()
+  local UI, f = ns.UI, ns.UI.frame
+  UI.SetView("craft"); ns.Session.StartOnly("craft"); trade("Zoé", {}, {}, { gold = 50000 })
+  for w = UI.MIN_W, UI.MAX_W, 2 do
+    f:SetSize(w, 600)
+    local right = 12 + UI.views.farm.width + UI.views.dungeon.width + UI.views.craft.width
+    assert(right <= w - 79 - UI.resetOnlyBtn.width, "largeur " .. w .. " : onglets sur Reset GFT")
+  end
+  for h = 80, 900, 5 do f:SetSize(340, h); UI.Refresh(); assert(UI.used <= h - 6, h); eq(UI.craftTabs.pays.shown, UI.mode == "tabs"); eq(UI.tabs.mobs.shown, false); eq(UI.lootCheck.shown, false) end
+  for _, v in ipairs(ns.Session.MODES) do UI.SetView(v); for _, x in ipairs(ns.Session.MODES) do eq(UI.views[x].active, x == v) end end
+  UI.SetView("farm"); eq(UI.craftTabs.pays.shown, false)
 end)
 
 test("autonome : aucun autre addon nommé dans le code, sauf Auctionator en option", function()

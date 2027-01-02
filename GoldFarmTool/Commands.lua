@@ -7,7 +7,7 @@ local HELP = {
   "/gft  - affiche / cache la fenêtre",
   "/gft start | pause | reset  - chrono (reset = enregistre la session dans l'historique)",
   "/gft annuler  - remet à zéro sans enregistrer ; dehors le chrono attend « Démarrer », en donjon il repart au combat",
-  "/gft farming | donjon  - choisit l'onglet du haut (automatique en entrant dans un donjon)",
+  "/gft farming | donjon | metiers  - choisit l'onglet du haut (automatique en entrant dans un donjon)",
   "/gft stats  - résumé dans le chat",
   "/gft historique  - 10 dernières sessions (et le record)",
   "/gft prix auto | hv | vendeur  - source des prix des objets",
@@ -47,9 +47,10 @@ function C.PrintState()
   local inst = D.Instance()
   ns.Print((L"addon : %s | donjon : %s | aile : %s"):format(ns.char.inDungeon and L"en donjon" or L"dehors",
     inst and tostring(ns.ZoneText(inst.name)) or L"aucun", inst and tostring(inst.key or L"inconnue") or "-"))
-  for _, mode in ipairs({ "dungeon", "farm" }) do
+  local names = { farm = "Farming", dungeon = L"Donjon", craft = L"Métiers" }
+  for _, mode in ipairs(S.MODES) do
     local s = S.In(mode, S.Get)
-    ns.Print((L"chrono %s : %s%s | %s"):format(mode == "dungeon" and L"Donjon" or "Farming", L(STATES[S.In(mode, S.State)]),
+    ns.Print((L"chrono %s : %s%s | %s"):format(names[mode], L(STATES[S.In(mode, S.State)]),
       s.hold and L" (bloqué par Annuler)" or "", ns.FormatTime(S.In(mode, S.Elapsed))))
   end
   ns.Print((L"démarrage auto : %s | en combat : %s"):format(onOff(ns.db.autoStart), onOff(ns.Call("UnitAffectingCombat", "player"))))
@@ -58,6 +59,12 @@ end
 function C.PrintStats()
   local st = ns.Session.Stats()
   local M = ns.FormatMoney
+  if ns.Session.Mode() == "craft" then
+    local c = ns.Craft.Totals()
+    ns.Print((L"%s | %d commissions | échanges %s + courrier %s + ventes HV %s = %s | %s/h"):format(ns.FormatTime(st.elapsed), c.n,
+      M(c.trade, true), M(c.mail, true), M(c.sale, true), M(st.total, true), st.gph and M(st.gph, true) or "-"))
+    return
+  end
   ns.Print((L"%s | or %s + objets %s = %s | %s/h | %d kills (%s/h) | %s/kill"):format(
     ns.FormatTime(st.elapsed), M(st.money, true), M(st.items, true), M(st.total, true),
     st.gph and M(st.gph, true) or "-", st.kills, st.kph and ("%.0f"):format(st.kph) or "-",
@@ -84,27 +91,32 @@ function C.PrintHistory()
   if best then ns.Print((L"record (run de 10 min ou plus) : %s/h à %s"):format(ns.FormatMoney(best.gph, true), ns.ZoneText(best.zone or "?"))) end
 end
 
+-- Session visée par les commandes : Métiers si son onglet est affiché, sinon celle qui enregistre.
+local function target() return ns.UI.View() == "craft" and not ns.char.inDungeon and "craft" or ns.Session.Mode() end
+
 function C.Handle(input)
   local cmd, arg = (input or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
   local S, db = ns.Session, ns.db
   if cmd == "" or cmd == "show" or cmd == "toggle" then
     ns.UI.Toggle()
   elseif cmd == "start" or cmd == "go" then
-    S.Start(); ns.Print(L"chrono démarré.")
+    S.StartOnly(target()); ns.Print(L"chrono démarré.")
   elseif cmd == "pause" or cmd == "stop" then
-    S.Pause(); ns.Print(L"chrono en pause (kills et butin ne sont plus comptés).")
+    S.In(target(), S.Pause); ns.Print(L"chrono en pause (kills et butin ne sont plus comptés).")
   elseif cmd == "reset" then
-    ns.UI.DoReset(); ns.Print(L"nouvelle session.")
+    ns.UI.DoReset(target()); ns.Print(L"nouvelle session.")
   elseif cmd == "annuler" or cmd == "cancel" then
-    ns.UI.ConfirmCancel()
+    ns.UI.ConfirmCancel(target())
   elseif cmd == "farming" or cmd == "farm" then
     ns.UI.Show(); ns.UI.SetView("farm")
   elseif cmd == "donjon" or cmd == "dungeon" then
     ns.UI.Show(); ns.UI.SetView("dungeon")
+  elseif cmd == "metiers" or cmd == "métiers" or cmd == "crafting" then
+    ns.UI.Show(); ns.UI.SetView("craft")
   elseif cmd == "etat" or cmd == "état" or cmd == "state" then
     C.PrintState()
   elseif cmd == "stats" then
-    C.PrintStats()
+    S.In(target(), C.PrintStats)
   elseif cmd == "historique" or cmd == "history" or cmd == "record" then
     C.PrintHistory()
   elseif cmd == "prix" or cmd == "price" then

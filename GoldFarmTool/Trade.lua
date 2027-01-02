@@ -147,7 +147,7 @@ local function apply(s, tr, sign)
 end
 
 -- Regroupe les piles d'un même objet.
-local function merge(list)
+function Tr.Merge(list)
   local out, by = {}, {}
   for _, r in ipairs(list) do
     if by[r.id] then by[r.id].n = by[r.id].n + r.n
@@ -174,14 +174,15 @@ local function session()
 end
 
 function Tr.Commit(t)
+  if ns.Craft.Takes(t) then return end -- commission payée : onglet Métiers
   local s = session()
   local why = not t.mate and L"pas dans ton groupe" or not s and L"aucune session en cours" or nil
   local tr
   if not why then
     tr = { who = t.who or "?", t = ns.now(), got = {}, gave = {}, gotMoney = t.gotMoney, gaveMoney = t.gaveMoney }
-    for _, r in ipairs(merge(t.got)) do if isLoot(r) then tr.got[#tr.got + 1] = r end end
+    for _, r in ipairs(Tr.Merge(t.got)) do if isLoot(r) then tr.got[#tr.got + 1] = r end end
     apply(s, tr, 1) -- reçu d'abord : on peut rendre un objet dans le même échange
-    for _, r in ipairs(merge(t.gave)) do
+    for _, r in ipairs(Tr.Merge(t.gave)) do
       local e = s.items[r.id]
       r.n = e and math.min(r.n, ns.Session.Kept(e)) or 0
       if r.n > 0 then e.given = (e.given or 0) + r.n; tr.gave[#tr.gave + 1] = r end

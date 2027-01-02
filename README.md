@@ -20,7 +20,7 @@ Le dossier des addons de WoW Forever est
 2. L'ouvrir : il contient un dossier `GoldFarmTool-main`.
 3. Copier le dossier `GoldFarmTool` qui est **dedans** vers le dossier `AddOns` (le reste ne sert pas au jeu).
 
-**Option 2 : avec le zip de l'addon** (par exemple `GoldFarmTool-2.0.4.zip` reçu d'un ami)
+**Option 2 : avec le zip de l'addon** (par exemple `GoldFarmTool-2.1.0.zip` reçu d'un ami)
 
 1. Clic droit sur le zip, « Extraire tout… », et choisir le dossier `AddOns` comme destination.
 2. C'est tout : le zip contient directement le dossier `GoldFarmTool`.
@@ -111,9 +111,22 @@ Une zone avec moins de 10 minutes en tout est grisée et placée à la fin.
 La **croix rouge** supprime une zone entière, ou une seule session, après confirmation (définitif).
 Une session est rangée dans la zone où il y a eu le plus de kills et de récoltes.
 
+## Onglet Métiers
+
+Pour ceux qui enchantent ou fabriquent pour les autres, posés en capitale. **Démarrer**, puis tout se compte seul :
+
+- **Échanges** : l'or reçu de n'importe quel joueur, moins l'or rendu. Les composants du client sont notés, jamais comptés.
+- **Courrier** : l'or pris dans la boîte aux lettres, avec le nom de l'expéditeur. Pas comptés : les mises rendues par l'HV et l'or
+  envoyé par tes autres personnages (ceux déjà connectés avec Gold Farm Tool sur ce compte).
+- **Ventes HV** : l'or d'une vente, sans la caution rendue (elle était déjà à toi).
+- **Croix rouge** : retire un paiement du total, ou le remet.
+- Onglets du bas : **Paiements**, **Clients** (total par joueur, le dernier qui a payé en haut), **Historique**.
+- Onglet affiché et rien d'autre en cours : le premier paiement lance le chrono. Un monstre tué ou une récolte relance le farm.
+- Pas comptés : les composants que tu fournis toi-même.
+
 ## Onglet Donjon
 
-Deux onglets tout en haut : **Farming** (extérieur) et **Donjon**. Chacun a son chrono, son or et son historique.
+Trois onglets tout en haut : **Farming** (extérieur), **Donjon** et **Métiers**. Chacun a son chrono, son or et son historique.
 Gold Farm Tool passe seul sur Donjon quand tu entres dans un donjon (le farm se met en pause). Il y reste à la sortie tant que tu n'as pas fait **Reset**.
 Les 35 donjons et ailes, leurs boss et leurs loots sont dans Gold Farm Tool (`Data.lua`), plus Onyxia (raid, sans loot pour l'instant).
 Portrait absent de `Data.lua` : Gold Farm Tool le demande au jeu. Donjon ou raid inconnu : le run est compté, sans portraits.
@@ -143,7 +156,7 @@ Ailes (Monastère, Stratholme, Pic Rochenoire, Hache-tripes) : reconnues par la 
 - **Run 3 · 8:12** (en haut à droite) : le run en cours, de l'entrée à la dernière sortie. Un run se termine quand le donjon
   est réinitialisé, quand tu entres dans un autre, ou après 30 min dehors. Son temps s'affiche dans le chat,
   dans « Temps moyen » et en haut de l'onglet Historique. Moins de 5 min sans aucun boss : pas compté comme un run.
-- **Un seul chrono à la fois** : démarrer Farming met Donjon en pause, et inversement.
+- **Un seul chrono à la fois** : démarrer un onglet met les autres en pause.
 - **Resets** (barre du bas) : le jeu autorise 5 resets par heure, tous donjons confondus (constaté en jeu le 14/12/2026).
   Chaque reset prend une place, rendue 1 h plus tard ; entrer dans un donjon neuf ne coûte rien, et un donjon que le jeu
   réinitialise seul (30 min dehors) non plus. Case pleine : disponible ; sinon elle se remplit et affiche le temps restant.
@@ -151,6 +164,7 @@ Ailes (Monastère, Stratholme, Pic Rochenoire, Hache-tripes) : reconnues par la 
   et prévient quand un reset revient après un blocage. Compté par personnage.
   Raids compris (constaté le 30/12/2026 : même règle, 5 par heure). Un raid ne prend une place que si le jeu annonce son reset.
   Reset fait par un autre personnage du groupe pendant que tu es déconnecté : compté à ta reconnexion, et le run se termine.
+  Sorti à pied sans te déconnecter : compté aussitôt si l'autre personnage a GFT aussi et était dans ton groupe pendant le run.
   GFT le voit à la salle où tu réapparais, au message du GFT de l'autre compte, ou au plus tard quand un boss déjà tué
   meurt encore. Le chef qui réinitialise sans être entré le voit compté aussi.
 - Après un **Reset**, un **Annuler** ou une réinitialisation du donjon, tous les boss s'affichent de nouveau vivants.

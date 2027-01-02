@@ -278,7 +278,14 @@ end
 
 local function trackLeave()
   local e = lastEntry()
-  if e then e.left = e.left or ns.now() end
+  if not e then return end
+  e.left = e.left or ns.now()
+  -- with : le groupe de ce run. Seul quelqu'un qui en était peut avoir réinitialisé ce donjon-là. nil : groupe illisible.
+  e.with = {}
+  ns.Trade.OnRoster()
+  for name in pairs(ns.Trade.members) do e.with[name] = true end
+  local unknown = e.with[_G.UNKNOWNOBJECT or "Unknown"] or e.with.Inconnu -- nom pas encore reçu par le jeu
+  if unknown or not next(e.with) and ns.Call("IsInGroup") then e.with = nil end
 end
 
 -- Dernier donjon visité, et secondes avant le retour de chaque place prise (tous donjons), la plus proche d'abord.
@@ -491,11 +498,13 @@ function D.Enter(map, name, raid)
   local S, inst, now = ns.Session, D.Instance(), ns.now()
   trackEnter(map, name, raid)
   D.inside = true
-  -- Le farm en extérieur se met en pause tout seul.
-  S.In("farm", function()
-    local s = S.Get()
-    if s.running then S.Pause(); s.autoPaused = true end
-  end)
+  -- Le farm en extérieur et Métiers se mettent en pause tout seuls.
+  for _, m in ipairs({ "farm", "craft" }) do
+    S.In(m, function()
+      local s = S.Get()
+      if s.running then S.Pause(); s.autoPaused = true end
+    end)
+  end
   ns.char.inDungeon = true
   S.In("dungeon", function()
     local s = S.Get()
@@ -525,9 +534,10 @@ function D.Leave()
   D.inside, ns.char.inDungeon = false, nil
   trackLeave()
   if inst then inst.leftAt = inst.leftAt or ns.now() end
-  if S.In("dungeon", S.State) == "stopped" then -- rien en cours : retour au farm
-    S.In("farm", function() if S.Get().autoPaused then S.Start() end end)
-    ns.UI.SetView("farm")
+  if S.In("dungeon", S.State) == "stopped" then -- rien en cours : retour au farm, ou à Métiers
+    local back = S.In("craft", S.Get).autoPaused and "craft" or "farm"
+    S.In(back, function() if S.Get().autoPaused then S.Start() end end)
+    ns.UI.SetView(back)
     return
   end
   local s = S.In("dungeon", S.Get)
@@ -575,7 +585,7 @@ function D.OnLogin()
   local e, inside, inst = lastEntry(), ns.char.inDungeon, D.Instance()
   local seat = inside and inst and inst.room
   D.Check()
-  if inside then D.AskResets() end
+  D.AskResets(true)
   if D.inside and seat and D.Instance() == inst then D.seat = { room = seat, to = ns.now() + 3 }; D.Sync() end
   if not inside or ns.char.inDungeon or not e or e.reset or e.saved then return end
   if not e.left or ns.now() - e.left >= OUTSIDE_MAX then return end
@@ -610,6 +620,13 @@ local function resetName(msg)
   return name ~= "" and msg == before .. name .. after and name or nil
 end
 
+local PREFIX = "GFTRESET"
+local function send(msg)
+  local C = _G.C_ChatInfo
+  if not C or not C.SendAddonMessage or not ns.Call("IsInGroup") then return end
+  pcall(C.SendAddonMessage, PREFIX, msg, ns.Call("IsInRaid") and "RAID" or "PARTY")
+end
+
 -- Reset fait pour le groupe par un personnage qui n'est pas entré dans ce donjon (deuxième compte, chef resté dehors) :
 -- aucune instance connue à marquer, le reset compte quand même.
 local function addReset(name)
@@ -618,6 +635,7 @@ local function addReset(name)
   local e = { name = name, t = now, left = now, mine = true } -- mine : reset vu par ce personnage
   table.insert(entries(), e)
   markReset(e, now)
+  send("R|0|" .. name)
 end
 
 -- « Zul'Farrak a été réinitialisé. », ou le refus : joueurs encore dedans, hors ligne, en train d'entrer.
@@ -641,6 +659,7 @@ function D.OnSystemMessage(msg)
     if is(e.name) and not (e.reset and ns.now() - (resetTime(e) or 0) > 10) then -- moins de 10 s : le même reset
       markReset(e, ns.now())
       known, e.mine = true, true
+      send("R|0|" .. e.name)
       break
     end
   end
@@ -650,25 +669,27 @@ function D.OnSystemMessage(msg)
 end
 
 --------------------------------------------------------------------------------
--- Entre GFT du même groupe : celui qui se reconnecte demande les resets faits pendant son absence (« Q »), celui qui
--- en a fait répond « R|secondes écoulées|donjon ». Messages d'addon, invisibles dans le chat.
+-- Entre GFT du même groupe : celui qui réinitialise l'annonce (« R|0|donjon »), car le jeu ne le dit qu'à lui. Après un
+-- écran de chargement (connexion, entrée, sortie), on demande les resets manqués (« Q ») ; celui qui en a fait répond
+-- « R|secondes écoulées|donjon ». Messages d'addon, invisibles dans le chat.
 --------------------------------------------------------------------------------
-local PREFIX = "GFTRESET"
-local function send(msg)
-  local C = _G.C_ChatInfo
-  if not C or not C.SendAddonMessage or not ns.Call("IsInGroup") then return end
-  pcall(C.SendAddonMessage, PREFIX, msg, ns.Call("IsInRaid") and "RAID" or "PARTY")
-end
-
 -- Dès la connexion. Le groupe n'est pas toujours connu tout de suite : redemandé jusqu'à la réponse, 10 secondes au plus.
-function D.AskResets()
+function D.AskResets(login)
+  local e = lastEntry()
+  if not e or ns.now() - (e.left or ns.now()) >= OUTSIDE_MAX then return end
   D.answered, D.askEnd = nil, ns.now() + 12
   send("Q")
   if not _G.C_Timer then return end
-  for _, sec in ipairs({ 0.5, 1, 2, 4, 7, 10 }) do _G.C_Timer.After(sec, function() if not D.answered then send("Q") end end) end
+  for _, sec in ipairs(login and { 0.5, 1, 2, 4, 7, 10 } or { 1, 5 }) do _G.C_Timer.After(sec, function() if not D.answered then send("Q") end end) end
 end
 
-function D.OnAddonMessage(prefix, msg, channel)
+-- Ce joueur était-il dans mon groupe pendant ce run ? « Prénom-Nom » ou « Prénom-Royaume » : le début suffit.
+local function wasWith(e, sender)
+  if not e.with or type(sender) ~= "string" or ns.IsSecret(sender) then return true end
+  return e.with[sender] or e.with[sender:match("^[^%-%s]+") or ""] or false
+end
+
+function D.OnAddonMessage(prefix, msg, channel, sender)
   if channel ~= "PARTY" and channel ~= "RAID" then return end -- le groupe seulement
   if ns.IsSecret(prefix) or ns.IsSecret(msg) or prefix ~= PREFIX then return end
   local now = ns.now()
@@ -679,11 +700,23 @@ function D.OnAddonMessage(prefix, msg, channel)
     return
   end
   local sec, name = msg:match("^R|(%d+)|(.+)$")
-  -- Seulement la réponse à ma propre question : le reset d'un inconnu invité ensuite ne me concerne pas.
-  if not sec or not D.askEnd or now > D.askEnd then return end
-  local at, inst, fresh = now - tonumber(sec), D.Instance(), D.fresh
-  if fresh and lower(name) == lower(fresh.e.name) and at >= fresh.from - 2 and at <= fresh.to + 2 then -- déjà vu : l'heure exacte
+  sec = tonumber(sec)
+  if not sec or sec > 2 and (not D.askEnd or now > D.askEnd) then return end -- annonce du moment, ou réponse à ma question
+  local at, inst, fresh, mine = now - sec, D.Instance(), D.fresh, nil
+  for _, e in ipairs(entries()) do if lower(e.name) == lower(name) then mine = e end end
+  -- Le reset d'un inconnu invité après le run ne me concerne pas.
+  if not mine then return end
+  if fresh and wasWith(fresh.e, sender) and lower(name) == lower(fresh.e.name) and at >= fresh.from - 2 and at <= fresh.to + 2 then -- déjà vu : l'heure exacte
     fresh.e.resetAt, D.answered = at, true
+    ns.Fire("GPH_UPDATE")
+    return
+  end
+  if not wasWith(mine, sender) then return end
+  if not D.inside then -- sorti à pied, le donjon est réinitialisé derrière moi
+    if mine.reset or mine.saved or mine.mine or not mine.left or at < mine.left - 2 or now - mine.left >= OUTSIDE_MAX then return end
+    D.answered = true
+    if inst and inst.map == mine.map then D.CloseRun() end
+    markReset(mine, at)
     ns.Fire("GPH_UPDATE")
     return
   end
@@ -730,10 +763,10 @@ function D.Init()
     if e.reset and e.manual == false and not e.resetAt and n and n.map == e.map and n.t == e.left then e.resetAt = e.left end
   end
   if _G.C_ChatInfo and _G.C_ChatInfo.RegisterAddonMessagePrefix then pcall(_G.C_ChatInfo.RegisterAddonMessagePrefix, PREFIX) end
-  ns.On("CHAT_MSG_ADDON", function(_, prefix, msg, channel) D.OnAddonMessage(prefix, msg, channel) end)
+  ns.On("CHAT_MSG_ADDON", function(_, prefix, msg, channel, sender) D.OnAddonMessage(prefix, msg, channel, sender) end)
   ns.On("PLAYER_ENTERING_WORLD", function(_, login, reload)
     D.reloading = reload == true
-    if login == true then D.OnLogin() else D.Check() end
+    if login == true then D.OnLogin() else D.Check(); D.AskResets() end
     D.reloading = nil
   end)
   for _, e in ipairs({ "PLAYER_ALIVE", "PLAYER_UNGHOST", "ZONE_CHANGED_NEW_AREA" }) do

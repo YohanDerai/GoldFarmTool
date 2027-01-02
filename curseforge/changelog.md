@@ -1,3 +1,12 @@
+# 2.1.0
+
+- New tab: Crafting, for enchanters and crafters who work for tips in a city. Click Start: the gold other players give you in trades and the gold you take from the mailbox is counted, with the customer's name, your average per commission and your gold per hour.
+- The materials a customer provides are noted, never counted as profit. Auction sales are shown apart, without the returned deposit. Your own bids returned by the auction house and gold sent by your other characters are not counted.
+- A payment that should not be there? The red cross removes it, and puts it back.
+- Crafting has its own history. It pauses by itself when you enter a dungeon or go back to farming.
+- Walk out of the dungeon and let another character of your group reset it: your reset counter now follows right away, without logging out. Both characters need GFT 2.1.0.
+- Only someone who was in your group during that run can count as having reset your dungeon.
+
 # 2.0.4
 
 - Resets made by another character of your group while you were logged out are now counted. When you log back in, GFT notices that the dungeon is a new copy (you are back at the entrance, or a boss you already killed dies again), ends the run and takes one reset.
