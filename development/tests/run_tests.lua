@@ -1694,7 +1694,7 @@ test("resets : fait par le deuxième compte pendant que le principal est déconn
   _G.IsInGroup, _G.UnitIsGroupLeader = function() return group end, function() return leader end
   eq(ns.Dungeon.ResetsLeft(), 5); fire("CHAT_MSG_SYSTEM", RESET); eq(ns.Dungeon.ResetsLeft(), 4); eq(ns.Dungeon.ResetList()[1].name, "Pic Rochenoire")
   ns.UI.Refresh(); wait(600); fire("CHAT_MSG_SYSTEM", RESET); eq(ns.Dungeon.ResetsLeft(), 3)
-  fire("CHAT_MSG_SYSTEM", "Kim a rejoint le groupe."); eq(ns.Dungeon.ResetsLeft(), 3)
+  fire("CHAT_MSG_SYSTEM", "Lou a rejoint le groupe."); eq(ns.Dungeon.ResetsLeft(), 3)
   leader = false; wait(600); fire("CHAT_MSG_SYSTEM", RESET); eq(ns.Dungeon.ResetsLeft(), 3, "pas chef, jamais entré : ne le concerne pas")
   wait(2401); eq(ns.Dungeon.ResetsLeft(), 4, "rendue une heure après")
   _G.IsInGroup, _G.UnitIsGroupLeader = nil, nil
@@ -1739,20 +1739,20 @@ test("resets : même copie ou non, par la salle, le boss ou le message du deuxi�
   ns = boot(); fire("PLAYER_ENTERING_WORLD", true, false); fire("CHAT_MSG_ADDON", "GFTRESET", "R|20|Pic Rochenoire", "PARTY"); eq(left(), 5, "jamais entré")
   sub = "Entrée"; start(); go(nil); wait(60); go(LBRS); wait(30); fire("CHAT_MSG_ADDON", "GFTRESET", "R|60|Pic Rochenoire", "PARTY"); eq(left(), 5, "sorti et revenu, rien demandé")
   -- Sorti à pied sans se déconnecter : le mage réinitialise, le druide dehors le compte aussitôt.
-  local party = { party1 = "Shintzel", party2 = "Kim" }
+  local party = { party1 = "Max", party2 = "Lou" }
   local function duo()
     start(); local oldName = _G.UnitName
     _G.UnitName = function(u) if u:match("^party") then return party[u] end return oldName(u) end
   end
   local function R(sec, who, name) fire("CHAT_MSG_ADDON", "GFTRESET", ("R|%d|%s"):format(sec, name or "Pic Rochenoire"), "PARTY", who) end
-  duo(); go(nil); wait(20); R(0, "Shintzel-Sandwich"); eq(left(), 4); eq(ns.Dungeon.Instance(), nil, "run fini"); eq(#ns.Session.In("dungeon", ns.Session.Get).runs, 1)
-  eq(ns.char.entries[1].resetAt, W.t); R(0, "Shintzel-Sandwich"); eq(left(), 4, "une seule fois")
-  go(LBRS); eq(#ns.char.entries, 2, "instance neuve"); eq(left(), 4); wait(60); R(0, "Shintzel"); eq(left(), 4, "dedans : pas de reset possible")
+  duo(); go(nil); wait(20); R(0, "Max-Dupont"); eq(left(), 4); eq(ns.Dungeon.Instance(), nil, "run fini"); eq(#ns.Session.In("dungeon", ns.Session.Get).runs, 1)
+  eq(ns.char.entries[1].resetAt, W.t); R(0, "Max-Dupont"); eq(left(), 4, "une seule fois")
+  go(LBRS); eq(#ns.char.entries, 2, "instance neuve"); eq(left(), 4); wait(60); R(0, "Max"); eq(left(), 4, "dedans : pas de reset possible")
   -- Message manqué (écran de chargement) : redemandé en rentrant.
-  duo(); go(nil); wait(60); go(LBRS); wait(2); R(30, "Shintzel"); eq(left(), 4); eq(ns.char.entries[1].resetAt, W.t - 30)
+  duo(); go(nil); wait(60); go(LBRS); wait(2); R(30, "Max"); eq(left(), 4); eq(ns.char.entries[1].resetAt, W.t - 30)
   -- Un inconnu invité après le run réinitialise le même donjon : rien. Autre donjon : rien. Nom pas encore reçu : on accepte.
-  duo(); go(nil); party = { party1 = "Bob" }; wait(20); R(0, "Bob-Lennon"); eq(ns.char.entries[1].with.Kim, true); eq(left(), 5, "inconnu"); R(0, "Shintzel", "Zul'Farrak"); eq(left(), 5)
-  party = { party1 = "Inconnu" }; duo(); go(nil); wait(20); R(0, "Shintzel"); eq(left(), 4)
+  duo(); go(nil); party = { party1 = "Bob" }; wait(20); R(0, "Bob-Lennon"); eq(ns.char.entries[1].with.Lou, true); eq(left(), 5, "inconnu"); R(0, "Max", "Zul'Farrak"); eq(left(), 5)
+  party = { party1 = "Inconnu" }; duo(); go(nil); wait(20); R(0, "Max"); eq(left(), 4)
   _G.C_ChatInfo, _G.IsInGroup, _G.UnitIsGroupLeader = nil, nil, nil
   _G.GetMinimapZoneText, _G.GetSubZoneText = nil, nil
 end)
